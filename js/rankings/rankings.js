@@ -1,0 +1,870 @@
+// What the Ai rankings. One system for every game on the site.
+//
+// A game describes one result (a "record") and how two results compare. This
+// file does everything else the same way everywhere: the player's name, the
+// records kept on this device, the shared boards, and the words a result
+// screen uses. The panel that shows a board is in panel.js, and the list of
+// boards is in boards.js.
+//
+// Pure functions are safe to import in Node tests; browser APIs are only
+// touched inside functions that need them.
+import { openPanel } from "./panel.js?v=1";
+
+/* ------------------------------------------------------------------ site */
+
+// The site's Firebase project. Boards are read and written over Firestore's
+// REST interface, so no game has to download the Firebase SDK.
+const DOCUMENTS = "projects/cosmicdodge-5ae20/databases/(default)/documents";
+const ENDPOINT = `https://firestore.googleapis.com/v1/${DOCUMENTS}`;
+const LIVE_HOSTS = ["whatthe.ai", "www.whatthe.ai"];
+
+/** Shared boards are only used on the real site, so previews and copies never write to them. */
+export const isLiveSite = (place = globalThis.location) =>
+  !!place && LIVE_HOSTS.includes(place.hostname);
+
+export class RankingsError extends Error {
+  /** @param {string} code "preview", "invalid", "offline", "timeout" or a Firestore status */
+  constructor(code, message = code) {
+    super(message);
+    this.name = "RankingsError";
+    this.code = code;
+  }
+}
+
+/** UTC calendar day, e.g. "2026-11-21". Daily boards share it. */
+export const dayKey = (date = new Date()) => date.toISOString().slice(0, 10);
+
+export function runId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/* ---------------------------------------------------------------- words */
+
+const TEXT = {
+  en: {
+    locale: "en-US",
+    title: "Rankings",
+    by: (game, model) => `${game} by ${model}`,
+    everyone: "Everyone",
+    today: "Today",
+    device: "This device",
+    close: "Close rankings",
+    you: "you",
+    anonymous: "Anonymous",
+    loading: "Loading the rankings…",
+    empty: (noun) => `No ${noun[1]} here yet. Be the first.`,
+    emptyToday: (noun) => `Nobody has finished today’s ${noun[0]} yet. Be the first.`,
+    emptyDevice: (noun) => `No ${noun[1]} on this device yet.`,
+    preview: "Online rankings work on whatthe.ai. This copy keeps your records on this device.",
+    failed: "The rankings did not answer.",
+    retry: "Try again",
+    more: (count) => `Show the top ${count}`,
+    total: (count, noun) => `${count} ${noun[Number(count !== "1")]} played worldwide.`,
+    scope: "Scores count for this edition only.",
+    playingAs: "Playing as",
+    change: "Change name",
+    nameLabel: "Your name in the rankings",
+    nameHelp: "Up to 16 characters. New scores use it in every game on whatthe.ai.",
+    nameBlocked: "Please pick a different name.",
+    save: "Save name",
+    cancel: "Cancel",
+    savedDevice: "Saved on this device.",
+    notStored: "This browser blocks storage, so this result lasts until you close the tab.",
+    previewShort: "Online rankings work on whatthe.ai.",
+    sending: "Sending your result to the rankings…",
+    placed: (place) => `You are number ${place} in the rankings.`,
+    sent: "Your result is in the rankings.",
+    unreachable: "Could not reach the rankings.",
+    refused: "The rankings did not accept this result.",
+  },
+  de: {
+    locale: "de-CH",
+    title: "Rangliste",
+    by: (game, model) => `${game} von ${model}`,
+    everyone: "Alle",
+    today: "Heute",
+    device: "Dieses Gerät",
+    close: "Rangliste schliessen",
+    you: "du",
+    anonymous: "Anonym",
+    loading: "Rangliste wird geladen …",
+    empty: () => "Hier steht noch nichts. Hol dir den ersten Platz.",
+    emptyToday: () => "Heute steht hier noch nichts. Hol dir den ersten Platz.",
+    emptyDevice: () => "Auf diesem Gerät steht noch nichts.",
+    preview:
+      "Die Online-Rangliste gibt es auf whatthe.ai. Diese Kopie merkt sich deine Ergebnisse auf diesem Gerät.",
+    failed: "Die Rangliste antwortet gerade nicht.",
+    retry: "Nochmal versuchen",
+    more: (count) => `Die besten ${count} zeigen`,
+    total: (count, noun) => `${count} ${noun[Number(count !== "1")]} weltweit gespielt.`,
+    scope: "Die Punkte zählen nur für diese Ausgabe.",
+    playingAs: "Du spielst als",
+    change: "Namen ändern",
+    nameLabel: "Dein Name in der Rangliste",
+    nameHelp: "Bis zu 16 Zeichen. Neue Ergebnisse tragen ihn in jedem Spiel auf whatthe.ai.",
+    nameBlocked: "Bitte wähle einen anderen Namen.",
+    save: "Namen speichern",
+    cancel: "Abbrechen",
+    savedDevice: "Auf diesem Gerät gespeichert.",
+    notStored: "Dieser Browser speichert nichts. Das Ergebnis bleibt, bis du den Tab schliesst.",
+    previewShort: "Die Online-Rangliste gibt es auf whatthe.ai.",
+    sending: "Dein Ergebnis wird in die Rangliste eingetragen …",
+    placed: (place) => `Du bist auf Platz ${place} der Rangliste.`,
+    sent: "Dein Ergebnis steht in der Rangliste.",
+    unreachable: "Die Rangliste war nicht erreichbar.",
+    refused: "Die Rangliste hat dieses Ergebnis nicht angenommen.",
+  },
+};
+
+/** The words for a language; anything but German reads in English. */
+export const words = (lang) => TEXT[lang === "de" ? "de" : "en"];
+
+/* ---------------------------------------------------------------- names */
+
+export const NAME_MAX = 16;
+/** What a record carries when the player gave no name. Stored in English on every board. */
+export const ANONYMOUS = "Anonymous";
+
+// Control characters, angle brackets, and the invisible marks that can hide
+// or reorder the letters of a name.
+const UNSAFE = /[\u0000-\u001f\u007f-\u009f<>​-‏‪-‮⁠-⁩﻿]/g;
+
+/** Tidies a typed name. Cuts by whole characters, so an emoji is never halved. */
+export function cleanName(raw, max = NAME_MAX) {
+  const text = String(raw ?? "")
+    .replace(UNSAFE, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  let name = "";
+  for (const character of text) {
+    if (name.length + character.length > max) break;
+    name += character;
+  }
+  return name.trimEnd();
+}
+
+/**
+ * Checks a name against the site's blocklist (js/common/blocklist.js). Short
+ * words must match a whole word, so "Thomas", "Cassie" and "Michelle" pass.
+ */
+export function nameAllowed(name, blocklist) {
+  const list =
+    blocklist ?? (typeof offensiveWords !== "undefined" ? offensiveWords : []); // eslint-disable-line no-undef
+  const lower = String(name).toLowerCase();
+  const squashed = lower.replace(/[^a-z0-9]/g, "");
+  const tokens = lower.split(/[^a-z0-9]+/).filter(Boolean);
+  return !list.some((word) => {
+    const w = String(word).replace(/\s+/g, "");
+    if (!w) return false;
+    if (w.length >= 5) return squashed.includes(w);
+    return tokens.includes(w) || squashed === w;
+  });
+}
+
+// Pages that take typed names load the blocklist themselves. This covers a
+// page that forgot: the list arrives long before anyone has typed a name.
+function wantBlocklist() {
+  if (typeof document === "undefined" || typeof offensiveWords !== "undefined") return; // eslint-disable-line no-undef
+  if (document.querySelector('script[src*="common/blocklist.js"]')) return;
+  const script = document.createElement("script");
+  script.src = "/js/common/blocklist.js";
+  script.async = true;
+  document.head.append(script);
+}
+
+/** A name as a board shows it: tidy, never rude, and never empty. */
+export function displayName(raw, lang) {
+  const name = cleanName(raw);
+  if (!name || name === ANONYMOUS || !nameAllowed(name)) return words(lang).anonymous;
+  return name;
+}
+
+/* -------------------------------------------------------------- storage */
+
+/** localStorage wrapper that never throws (private mode, blocked storage). */
+function box(storage) {
+  const at = () => storage ?? globalThis.localStorage;
+  return {
+    get(key) {
+      try {
+        return at().getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    set(key, value) {
+      try {
+        at().setItem(key, value);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    json(key, fallback = null) {
+      try {
+        const value = at().getItem(key);
+        return value ? JSON.parse(value) : fallback;
+      } catch {
+        return fallback;
+      }
+    },
+  };
+}
+
+/* --------------------------------------------------------------- player */
+
+const PLAYER_KEY = "whattheai.player";
+// Where editions used to keep a name of their own. Read once, so nobody has
+// to type their name again.
+const OLD_NAME_KEYS = [
+  "cd_fable_name",
+  "hm_fable_name",
+  "cc_fable_name",
+  "bn_fable_name",
+  "ken_fable_name",
+  "cosmic_dodge_astra_pilot",
+  "cosmic_dodge_grok_pilot",
+  "crazy_clicker_grok_pilot",
+  "hammurabi_astra_name",
+  "banana_astra_name",
+];
+
+/** The player's name: one for the whole site, kept on this device. */
+export function createPlayer({ storage, blocklist } = {}) {
+  const saved = box(storage);
+  const listeners = new Set();
+  let unsaved = null; // the name for this visit when storage is blocked
+
+  function adopt() {
+    for (const key of OLD_NAME_KEYS) {
+      let old = saved.get(key);
+      if (!old) continue;
+      if (old.startsWith('"')) {
+        try {
+          old = JSON.parse(old);
+        } catch {
+          /* Keep it as typed. */
+        }
+      }
+      const name = cleanName(old);
+      if (name && name !== ANONYMOUS && nameAllowed(name, blocklist)) {
+        saved.set(PLAYER_KEY, name);
+        return name;
+      }
+    }
+    return "";
+  }
+  const read = () => {
+    if (unsaved !== null) return unsaved;
+    const name = saved.get(PLAYER_KEY);
+    return name === null ? adopt() : cleanName(name);
+  };
+
+  if (typeof addEventListener === "function" && !storage)
+    addEventListener("storage", (event) => {
+      if (event.key === PLAYER_KEY) for (const fn of listeners) fn(read());
+    });
+
+  return {
+    /** The name, or "" when the player has not given one. */
+    get name() {
+      return read();
+    },
+    /** The name a record carries. */
+    get recordName() {
+      return read() || ANONYMOUS;
+    },
+    /** Checks and keeps a typed name. An empty name is allowed: it plays as Anonymous. */
+    set(raw) {
+      const name = cleanName(raw);
+      if (name && !nameAllowed(name, blocklist)) return { ok: false, name: read() };
+      unsaved = saved.set(PLAYER_KEY, name) ? null : name;
+      for (const fn of listeners) fn(name);
+      return { ok: true, name };
+    },
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
+}
+
+export const player = createPlayer();
+
+/**
+ * Wires a game's own name field to the site name. The field stays where the
+ * game put it and keeps its look; it only gains the shared rules.
+ * Returns commit(): call it when the player starts a game. It is false, with
+ * a message in `error`, when the name has to change.
+ */
+export function bindNameField(input, { error = null, lang = "en", who = player } = {}) {
+  wantBlocklist();
+  input.maxLength = NAME_MAX;
+  input.value = who.name;
+  const stop = who.subscribe((name) => {
+    if (input !== input.ownerDocument?.activeElement) input.value = name;
+  });
+  const say = (message) => error && (error.textContent = message);
+  input.addEventListener("input", () => say(""));
+  return {
+    commit() {
+      const result = who.set(input.value);
+      if (!result.ok) {
+        say(words(typeof lang === "function" ? lang() : lang).nameBlocked);
+        input.focus();
+        return false;
+      }
+      input.value = result.name;
+      say("");
+      return true;
+    },
+    stop,
+  };
+}
+
+/* ------------------------------------------------------------ Firestore */
+
+/** A JavaScript value as Firestore's REST interface writes it (as the SDK did). */
+export function toValue(value) {
+  if (value === null) return { nullValue: null };
+  if (typeof value === "boolean") return { booleanValue: value };
+  if (typeof value === "string") return { stringValue: value };
+  if (typeof value === "number" && Number.isFinite(value))
+    return Number.isSafeInteger(value) && !Object.is(value, -0)
+      ? { integerValue: String(value) }
+      : { doubleValue: value };
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(toValue) } };
+  if (typeof value === "object") return { mapValue: { fields: toFields(value) } };
+  throw new RankingsError("invalid");
+}
+export function toFields(object) {
+  const fields = {};
+  for (const [key, value] of Object.entries(object))
+    if (value !== undefined) fields[key] = toValue(value);
+  return fields;
+}
+export function fromValue(value) {
+  if (!value || typeof value !== "object") return undefined;
+  if ("integerValue" in value) return Number(value.integerValue);
+  if ("doubleValue" in value) return Number(value.doubleValue);
+  if ("stringValue" in value) return value.stringValue;
+  if ("booleanValue" in value) return value.booleanValue;
+  if ("timestampValue" in value) return value.timestampValue;
+  if ("nullValue" in value) return null;
+  if ("mapValue" in value) return fromFields(value.mapValue?.fields);
+  if ("arrayValue" in value) return (value.arrayValue?.values ?? []).map(fromValue);
+  return undefined;
+}
+export function fromFields(fields) {
+  const object = {};
+  for (const [key, value] of Object.entries(fields ?? {})) object[key] = fromValue(value);
+  return object;
+}
+
+async function request(path, body, { fetch = globalThis.fetch, timeout = 9000, keepalive } = {}) {
+  if (typeof fetch !== "function") throw new RankingsError("offline");
+  const control = new AbortController();
+  const timer = setTimeout(() => control.abort(), timeout);
+  try {
+    const response = await fetch(ENDPOINT + path, {
+      method: body ? "POST" : "GET",
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+      keepalive,
+      signal: control.signal,
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      const problem = (Array.isArray(data) ? data[0] : data)?.error;
+      throw new RankingsError(problem?.status ?? `HTTP_${response.status}`, problem?.message);
+    }
+    return data;
+  } catch (error) {
+    if (error instanceof RankingsError) throw error;
+    throw new RankingsError(control.signal.aborted ? "timeout" : "offline");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const field = (name) => ({ fieldPath: name });
+
+export function queryBody({ collection, order, where, limit }) {
+  const query = { from: [{ collectionId: collection }], limit };
+  if (where)
+    query.where = {
+      fieldFilter: { field: field(where[0]), op: where[2] ?? "EQUAL", value: toValue(where[1]) },
+    };
+  if (order) query.orderBy = [{ field: field(order), direction: "DESCENDING" }];
+  return { structuredQuery: query };
+}
+
+/**
+ * One atomic write: the new row, which must not exist yet, and the board's
+ * play counter. Sending it twice changes nothing, so a retry cannot count a
+ * game twice.
+ */
+export function commitBody({ collection, id, fields, timestamp, stats }) {
+  const row = {
+    update: { name: `${DOCUMENTS}/${collection}/${id}`, fields: toFields(fields) },
+    currentDocument: { exists: false },
+  };
+  if (timestamp)
+    row.updateTransforms = [{ fieldPath: "timestamp", setToServerValue: "REQUEST_TIME" }];
+  const writes = [row];
+  if (stats)
+    writes.push({
+      update: {
+        name: `${DOCUMENTS}/globalStats/${stats.doc}`,
+        fields: toFields({ gameTitle: stats.gameTitle, version: stats.version }),
+      },
+      updateMask: { fieldPaths: ["gameTitle", "version"] },
+      updateTransforms: [{ fieldPath: "totalGamesPlayed", increment: { integerValue: "1" } }],
+    });
+  return { writes };
+}
+
+/** Counts the rows that beat a score. Rows above `ceiling` are not ones a game could have made. */
+export function countBody({ collection, order, above, ceiling }) {
+  const beats = { fieldFilter: { field: field(order), op: "GREATER_THAN", value: toValue(above) } };
+  const real = { fieldFilter: { field: field(order), op: "LESS_THAN_OR_EQUAL", value: toValue(ceiling ?? 0) } };
+  return {
+    structuredAggregationQuery: {
+      structuredQuery: {
+        from: [{ collectionId: collection }],
+        where: Number.isFinite(ceiling) ? { compositeFilter: { op: "AND", filters: [beats, real] } } : beats,
+      },
+      aggregations: [{ alias: "n", count: { upTo: "100000" } }],
+    },
+  };
+}
+
+/* ------------------------------------------------------------- rankings */
+
+const OUTBOX_KEY = "whattheai.rankings.outbox";
+const OUTBOX_DAYS = 14;
+const SAFE_ID = /^[A-Za-z0-9_-]{1,80}$/;
+const REFUSALS = ["PERMISSION_DENIED", "INVALID_ARGUMENT", "invalid"];
+const count = (n, lang) => Math.floor(n).toLocaleString(words(lang).locale);
+
+/**
+ * The rankings of one edition of one game.
+ *
+ * @param {object} board  Where its results live: one entry of boards.js.
+ * @param {object} rules  What the game knows about a result.
+ * @param {(record: object) => boolean} rules.valid  Is this a result the game could have produced?
+ * @param {(a: object, b: object) => number} [rules.compare]  Best first. Default: higher score.
+ * @param {(record: object, lang: string) => {score?: string, detail?: string}} [rules.row]
+ *        How a result reads on a board.
+ * @param {(record: object) => object} [rules.wire]  The fields a board stores. Default: the record.
+ * @param {(record: object) => string} [rules.rowId]  The row's id on the board. Default: the record's.
+ * @param {(fields: object, part: object|null) => object} [rules.read]  A stored row as a record.
+ * @param {(record: object) => object|null} [rules.partOf]  Which of the edition's boards a
+ *        result belongs to, for editions with one board per course or world.
+ * @param {Array} [rules.parts]  Those boards, as menus: [{ key, label, options: [[value, label]] }].
+ * @param {(record: object) => boolean} [rules.daily]  Does it belong on the daily board?
+ * @param {(records: object[]) => object[]} [rules.reduce]  Folds rows before ranking.
+ * @param {number} [rules.ceiling]  The highest value the board's ordering field can really have.
+ * @param {(read: (key: string) => any) => object[]} [rules.adopt]  Old device records to keep.
+ * @param {string | (() => string)} [rules.lang]  "en" or "de".
+ * @param {object} [env]  For tests: { storage, fetch, live, player }.
+ */
+export function createRankings(board, rules, env = {}) {
+  const saved = box(env.storage);
+  const who = env.player ?? player;
+  const live = () => env.live ?? isLiveSite();
+  const send = (path, body, options) => request(path, body, { fetch: env.fetch, ...options });
+  const lang = () => (typeof rules.lang === "function" ? rules.lang() : rules.lang) ?? "en";
+  const nameField = board.nameField ?? "playerName";
+  const order = board.order ?? "score";
+  const keep = board.keep ?? 10;
+  const deviceKey = `whattheai.rankings.${board.id}`;
+  if (board.names !== "picker") wantBlocklist();
+
+  const valid = (record) => {
+    try {
+      return !!record && typeof record.id === "string" && SAFE_ID.test(record.id) && !!rules.valid(record);
+    } catch {
+      return false;
+    }
+  };
+  const compare = rules.compare ?? ((a, b) => b[order] - a[order]);
+  // Between equal results the earlier one keeps its place.
+  const earlier = (a, b) => {
+    const x = a.timestamp ?? a.createdAt,
+      y = b.timestamp ?? b.createdAt;
+    return x && y && typeof x === typeof y ? (x < y ? -1 : x > y ? 1 : 0) : 0;
+  };
+  const best = (a, b) => compare(a, b) || earlier(a, b);
+  const partOf = (record) => rules.partOf?.(record) ?? null;
+  const partKey = (part) =>
+    part
+      ? Object.keys(part)
+          .sort()
+          .map((key) => `${key}=${part[key]}`)
+          .join("&")
+      : "";
+  const samePart = (record, part) => partKey(partOf(record)) === partKey(part ?? null);
+
+  /* ----- this device ----- */
+
+  let memory = null; // the device records when storage is blocked
+
+  function rank(records) {
+    const groups = new Map();
+    const seen = new Set();
+    for (const record of records) {
+      if (!valid(record) || seen.has(record.id)) continue;
+      seen.add(record.id);
+      const key = partKey(partOf(record));
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(record);
+    }
+    return [...groups.values()].flatMap((group) => group.sort(best).slice(0, keep));
+  }
+  function load() {
+    if (memory) return memory;
+    const state = saved.json(deviceKey);
+    if (state && Array.isArray(state.records))
+      return { records: rank(state.records), sent: Array.isArray(state.sent) ? state.sent : [] };
+    // First visit since the shared rankings: keep what the edition had saved.
+    const old = [];
+    for (const key of board.oldKeys ?? []) {
+      const list = saved.json(key);
+      if (Array.isArray(list)) old.push(...list);
+    }
+    try {
+      old.push(...(rules.adopt?.((key) => saved.json(key)) ?? []));
+    } catch {
+      /* Old data in an unexpected shape is simply not carried over. */
+    }
+    const records = rank(old);
+    const state0 = { records, sent: records.map((record) => record.id) };
+    if (records.length) store(state0);
+    return state0;
+  }
+  function store(state) {
+    const persisted = saved.set(deviceKey, JSON.stringify(state));
+    memory = persisted ? null : state;
+    return persisted;
+  }
+  function device(part = null) {
+    return load()
+      .records.filter((record) => samePart(record, part))
+      .sort(best);
+  }
+  function addDevice(record) {
+    const state = load();
+    const records = rank([...state.records.filter((r) => r.id !== record.id), record]);
+    return store({ records, sent: state.sent });
+  }
+  function markSent(id) {
+    const state = load();
+    if (state.sent.includes(id)) return;
+    store({ records: state.records, sent: [id, ...state.sent].slice(0, 200) });
+  }
+  const mine = () => {
+    const state = load();
+    return new Set([...state.sent, ...state.records.map((record) => record.id)]);
+  };
+
+  /* ----- the shared boards ----- */
+
+  function collection(part, daily = false) {
+    const name = board.collection.replace(/\{(\w+)\}/g, (_, key) => {
+      const value = String(part?.[key] ?? "");
+      const menu = rules.parts?.find((entry) => entry.key === key);
+      if (!/^[a-z0-9_]{1,40}$/i.test(value) || (menu && !menu.options.some(([v]) => String(v) === value)))
+        throw new RankingsError("invalid");
+      return value;
+    });
+    return daily ? name + board.daily.suffix : name;
+  }
+  const isDaily = (record) => !!board.daily && (rules.daily ? rules.daily(record) : record.mode === "daily");
+  const wire = (record) => ({ ...(rules.wire ? rules.wire(record) : record), ...(board.stamp ?? {}) });
+  const fromRow = (document, part) => {
+    const fields = fromFields(document.fields);
+    const id = document.name.split("/").pop();
+    return rules.read ? rules.read({ ...fields, id }, part) : { ...fields, id };
+  };
+
+  const cache = new Map();
+  /** The best shared results. scope: "everyone" or "today". */
+  function top({ scope = "everyone", part = null, limit = 25 } = {}) {
+    const key = `${scope}|${partKey(part)}|${limit}`;
+    const hit = cache.get(key);
+    if (hit && Date.now() - hit.at < 15000) return hit.rows;
+    const rows = (async () => {
+      if (!live()) throw new RankingsError("preview");
+      const sources =
+        scope === "today"
+          ? [{ collection: collection(part, true), where: [board.daily.field, dayKey()], limit: 200 }]
+          : [collection(part), ...(board.daily ? [collection(part, true)] : [])].map((name) => ({
+              collection: name,
+              order,
+              limit: Math.min(100, Math.max(limit + 15, board.fetch ?? 0)),
+            }));
+      const answers = await Promise.all(sources.map((source) => send(":runQuery", queryBody(source))));
+      let records = answers
+        .flatMap((rows) => (Array.isArray(rows) ? rows : []))
+        .flatMap((row) => (row.document ? [fromRow(row.document, part)] : []))
+        .filter(valid);
+      if (rules.reduce) records = rules.reduce(records);
+      return records.sort(best).slice(0, limit);
+    })();
+    cache.set(key, { at: Date.now(), rows });
+    rows.catch(() => cache.delete(key));
+    return rows;
+  }
+
+  /** Puts one result on its shared board. Safe to repeat. */
+  async function submit(record) {
+    if (!valid(record)) throw new RankingsError("invalid");
+    if (!live()) throw new RankingsError("preview");
+    const fields = wire(record);
+    const id = rules.rowId ? rules.rowId(record) : record.id;
+    if (!SAFE_ID.test(id)) throw new RankingsError("invalid");
+    const body = (name) =>
+      commitBody({
+        collection: collection(partOf(record), isDaily(record)),
+        id,
+        fields: name === undefined ? fields : { ...fields, [nameField]: name },
+        timestamp: board.timestamp !== false,
+        stats: board.stats,
+      });
+    const write = (name) =>
+      send(":commit", body(name), { keepalive: true }).catch((error) => {
+        if (error.code !== "ALREADY_EXISTS") throw error; // an earlier try did arrive
+      });
+    try {
+      await write();
+    } catch (error) {
+      // Older boards took ten characters. Should one still insist, send the short form.
+      const name = fields[nameField];
+      const short = board.nameMax && typeof name === "string" ? cleanName(name, board.nameMax) : name;
+      if (error.code !== "PERMISSION_DENIED" || short === name) throw error;
+      await write(short);
+    }
+    markSent(record.id);
+    cache.clear();
+    totals.clear();
+  }
+
+  /** Where a result stands among everyone's: one more than the number of better scores. */
+  async function placeOf(record) {
+    if (!live() || board.placement === false) return null;
+    const above = wire(record)[order];
+    const part = partOf(record);
+    const names = [collection(part), ...(board.daily ? [collection(part, true)] : [])];
+    const counts = await Promise.all(
+      names.map((name) =>
+        send(":runAggregationQuery", countBody({ collection: name, order, above, ceiling: rules.ceiling })),
+      ),
+    );
+    return (
+      1 +
+      counts.reduce(
+        (sum, rows) => sum + Number(rows?.[0]?.result?.aggregateFields?.n?.integerValue ?? 0),
+        0,
+      )
+    );
+  }
+
+  const totals = new Map();
+  /** How many games the board has counted, or null when it keeps no count. */
+  function total() {
+    if (!board.stats || board.total === false || !live()) return Promise.resolve(null);
+    if (!totals.has("n"))
+      totals.set(
+        "n",
+        send(`/globalStats/${board.stats.doc}`).then(
+          (document) => Number(document?.fields?.totalGamesPlayed?.integerValue ?? 0) || null,
+          () => (totals.clear(), null),
+        ),
+      );
+    return totals.get("n");
+  }
+
+  /* ----- results made while offline ----- */
+
+  const outbox = () => (saved.json(OUTBOX_KEY) ?? []).filter((entry) => entry && entry.record);
+  function keepForLater(record) {
+    const fresh = Date.now() - OUTBOX_DAYS * 864e5;
+    const waiting = outbox().filter(
+      (entry) => entry.at > fresh && !(entry.board === board.id && entry.record.id === record.id),
+    );
+    saved.set(OUTBOX_KEY, JSON.stringify([...waiting, { board: board.id, record, at: Date.now() }].slice(-20)));
+  }
+  function forget(id) {
+    const waiting = outbox();
+    const rest = waiting.filter((entry) => !(entry.board === board.id && entry.record.id === id));
+    if (rest.length !== waiting.length) saved.set(OUTBOX_KEY, JSON.stringify(rest));
+  }
+  /** Sends what could not be sent last time. Runs by itself when a game opens on the live site. */
+  async function flush() {
+    if (!live()) return;
+    for (const entry of outbox().filter((entry) => entry.board === board.id)) {
+      try {
+        await submit(entry.record);
+        forget(entry.record.id);
+      } catch (error) {
+        if (REFUSALS.includes(error.code) || Date.now() - entry.at > OUTBOX_DAYS * 864e5) forget(entry.record.id);
+        else break; // still offline; try again next visit
+      }
+    }
+  }
+
+  /* ----- the end of a game ----- */
+
+  let last = null;
+  /**
+   * Call once when a game ends. Keeps the result on this device and, on the
+   * live site, sends it to its board. `onStatus(message, state)` receives the
+   * line for the result screen, in the same words in every game.
+   * With `post: false` nothing is sent until the returned `post()` is called.
+   */
+  function finish(record, { post = true, onStatus = () => {} } = {}) {
+    const text = words(lang());
+    const result = { record, state: "invalid", message: "", place: null, first: false, improved: false, persisted: false };
+    const say = (state, message) => {
+      result.state = state;
+      result.message = message;
+      try {
+        onStatus(message, state, result);
+      } catch {
+        /* A result screen that is already gone. */
+      }
+      return result;
+    };
+    const idle = (state, message) => {
+      result.done = Promise.resolve(say(state, message));
+      return result;
+    };
+    result.post = () => result.done;
+    if (!valid(record)) return idle("invalid", "");
+
+    const before = device(partOf(record))[0] ?? null;
+    result.first = !before;
+    result.improved = !!before && compare(record, before) < 0;
+    result.persisted = addDevice(record);
+    last = result;
+    const local = result.persisted ? text.savedDevice : text.notStored;
+    if (!live()) return idle("preview", `${local} ${text.previewShort}`);
+
+    result.post = () => {
+      say("sending", text.sending);
+      result.done = submit(record).then(
+        async () => {
+          forget(record.id);
+          result.place = await placeOf(record).catch(() => null);
+          return say("saved", result.place ? text.placed(count(result.place, lang())) : text.sent);
+        },
+        (error) => {
+          if (REFUSALS.includes(error.code)) return say("refused", `${text.refused} ${local}`);
+          keepForLater(record);
+          return say("failed", `${text.unreachable} ${local}`);
+        },
+      );
+      return result.done;
+    };
+    if (!post) return idle("device", local);
+    result.post();
+    return result;
+  }
+
+  /* ----- the panel ----- */
+
+  const noun = () => board.noun?.[lang() === "de" ? "de" : "en"] ?? board.noun?.en ?? ["game", "games"];
+  function row(record, index) {
+    const cells = rules.row?.(record, lang()) ?? {};
+    return {
+      id: record.id,
+      place: count(index + 1, lang()),
+      name: board.names === "picker" ? cleanName(record[nameField], 40) : displayName(record[nameField], lang()),
+      detail: cells.detail ?? "",
+      score: cells.score ?? count(record[order], lang()),
+    };
+  }
+  /**
+   * Opens the rankings. scope: "everyone", "today" or "device"; by default
+   * the shared board on the live site and this device's records elsewhere.
+   */
+  function open({ scope, part = null, onClose } = {}) {
+    const text = words(lang());
+    const tabs = [["everyone", text.everyone]];
+    if (board.daily) tabs.unshift(["today", text.today]);
+    tabs.push(["device", text.device]);
+    return openPanel({
+      text,
+      color: board.color,
+      subtitle: text.by(board.game, board.edition),
+      tabs,
+      tab: scope ?? (live() ? "everyone" : "device"),
+      menus: (rules.parts ?? []).map((menu) => ({
+        ...menu,
+        label: typeof menu.label === "function" ? menu.label(lang()) : menu.label,
+        options: menu.options.map(([value, label]) => [String(value), typeof label === "function" ? label(lang()) : label]),
+        value: String((part ?? (last ? partOf(last.record) : null) ?? {})[menu.key] ?? menu.options[0][0]),
+      })),
+      player: board.names === "picker" ? null : who,
+      onClose,
+      /** The rows of one tab, and the lines under them. */
+      async rows({ tab, part: chosen, limit }) {
+        const state = load();
+        const latest = last?.record.id;
+        if (tab === "device")
+          return {
+            rows: device(chosen).map((record, index) => ({ ...row(record, index), focus: record.id === latest })),
+            empty: text.emptyDevice(noun()),
+          };
+        const ids = mine();
+        const records = await top({ scope: tab, part: chosen, limit });
+        const rows = records.map((record, index) => ({ ...row(record, index), mine: ids.has(record.id) }));
+        const result = { rows, empty: tab === "today" ? text.emptyToday(noun()) : text.empty(noun()) };
+        // One row is the player's: the game just played, or else their best.
+        const at = (id) => rows.find((entry) => entry.id === id);
+        let own = at(latest);
+        if (!own && tab === "everyone") {
+          const fresh = last?.state === "saved" && samePart(last.record, chosen) ? last : null;
+          const record = fresh?.record ?? device(chosen).find((candidate) => state.sent.includes(candidate.id));
+          own = record && at(record.id);
+          if (record && !own) {
+            // Not on the list above: show where it stands anyway.
+            const place = fresh?.place ?? (await placeOf(record).catch(() => null));
+            if (place) result.pinned = { ...row(record, place - 1), mine: true, focus: true };
+          }
+        }
+        own ??= result.pinned ? null : rows.find((entry) => entry.mine);
+        if (own) own.focus = true;
+        if (tab !== "everyone") return result;
+        result.more = records.length >= limit && limit < 100;
+        const played = await total();
+        result.note = [played ? text.total(count(played, lang()), noun()) : "", text.scope].filter(Boolean).join(" ");
+        return result;
+      },
+    });
+  }
+
+  if (live() && typeof setTimeout === "function" && !env.fetch) setTimeout(() => flush().catch(() => {}), 2500);
+
+  return {
+    board,
+    /** Records on this device, best first. */
+    device,
+    valid,
+    compare: best,
+    finish,
+    submit,
+    top,
+    placeOf,
+    total,
+    flush,
+    open,
+    /** The result of the last finished game, if any. */
+    get last() {
+      return last;
+    },
+  };
+}
