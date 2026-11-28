@@ -1,8 +1,11 @@
-// Run records: this device, all time, and today's shared seed.
-import { createBoard } from "../../../js/fable/kit.js?v=1";
+// Run records: what one run looks like and how two compare. Keeping them on
+// this device, the shared boards and the rankings panel are the site's
+// (js/rankings).
+import { createRankings, player, bindNameField } from "../../../js/rankings/rankings.js?v=1";
+import { BOARDS } from "../../../js/rankings/boards.js?v=1";
 import { RULESET } from "./engine.js?v=1";
 
-export const SLUG = "cosmic_dodge_claude_fable_5_2_v1";
+export const BOARD = BOARDS["cosmic_dodge/claude_fable_5_2"];
 const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
 
 export const validRecord = (r) =>
@@ -41,10 +44,11 @@ export function makeRecord(run, playerName, id) {
   };
 }
 
-export const board = createBoard({
-  slug: SLUG,
-  game: "cosmic_dodge",
+export const rules = {
   valid: validRecord,
   compare: compareRecords,
-  keep: 10,
-});
+  row: (r) => ({ detail: `Level ${r.level}` }),
+  ceiling: 9_999_999,
+};
+export const rankings = createRankings(BOARD, rules);
+export { player, bindNameField };

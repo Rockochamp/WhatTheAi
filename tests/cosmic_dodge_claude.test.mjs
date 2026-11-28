@@ -5,7 +5,8 @@ import {
   Run, autopilot, STEP, H, REF_W, MIN_W, MAX_W, GRAZE, PLAYER_R, FLOW_FLOOR, WARP_SCALE,
   fieldWidth, speedAt, rateAt, multiplierAt, dailySeed, sweptDistance, barDistance, SECTORS,
 } from "../games/cosmic_dodge/claude_fable_5_2/engine.js";
-import { validRecord, compareRecords, makeRecord, board } from "../games/cosmic_dodge/claude_fable_5_2/records.js";
+import { validRecord, compareRecords, makeRecord, rules, BOARD } from "../games/cosmic_dodge/claude_fable_5_2/records.js";
+import { createRankings } from "../js/rankings/rankings.js";
 import { cleanName, nameAllowed, rng, hashString, dayKey, prefs } from "../js/fable/kit.js";
 
 const fly = (run, seconds, pilot = (r) => autopilot(r, 0)) => {
@@ -335,16 +336,21 @@ test("records validate, rank and round-trip through storage", () => {
   assert.deepEqual(sorted.map((r) => r.id), ["c", "b", "a"]);
   const data = new Map(),
     storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
-  for (let i = 0; i < 14; i++) board.addLocal({ ...record, id: `r${i}`, score: i * 10 }, storage);
-  board.addLocal({ ...record, id: "r13", score: 130 }, storage);
-  const local = board.readLocal(storage);
+  // The site's rankings keep the ten best on this device, by this game's rules.
+  const device = createRankings(BOARD, rules, { storage, live: false });
+  for (let i = 0; i < 14; i++) device.finish({ ...record, id: `r${i}`, score: i * 10 });
+  device.finish({ ...record, id: "r13", score: 130 });
+  const local = device.device();
   assert.equal(local.length, 10);
   assert.equal(local[0].score, 130);
   assert.equal(new Set(local.map((r) => r.id)).size, 10);
   const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
-  assert.deepEqual(board.readLocal(blocked), []);
-  assert.equal(board.addLocal(record, blocked).persisted, false);
-  assert.equal(board.collection, "leaderboard_cosmic_dodge_claude_fable_5_2_v1");
+  const unsaved = createRankings(BOARD, rules, { storage: blocked, live: false });
+  assert.deepEqual(unsaved.device(), []);
+  assert.equal(unsaved.finish(record).persisted, false);
+  assert.equal(BOARD.collection, "leaderboard_cosmic_dodge_claude_fable_5_2_v1");
+  assert.deepEqual(BOARD.daily, { suffix: "_daily", field: "day" }, "today's run has a board of its own");
+  assert.deepEqual(rules.row(record), { detail: "Level 5" });
 });
 
 test("kit: names, generator and preferences", () => {

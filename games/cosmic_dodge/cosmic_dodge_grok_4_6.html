@@ -10,7 +10,7 @@
     <link rel="icon" href="/images/favicon.ico" />
     <link rel="stylesheet" href="grok_4_6/game.css" />
     <script src="/js/common/blocklist.js" defer></script>
-    <script type="module" src="grok_4_6/game.js"></script>
+    <script type="module" src="grok_4_6/game.js?v=2"></script>
 <title>Cosmic Dodge — Grok 4.6 | What the Ai</title>
 <meta name="description" content="Dodge asteroids and gravity wells in Cosmic Dodge by Grok 4.6. Use Burst, chase close calls and climb a separate browser-game leaderboard." />
 <link rel="canonical" href="https://whatthe.ai/games/cosmic_dodge/cosmic_dodge_grok_4_6.html" />
@@ -155,14 +155,14 @@
               Drag anywhere to steer · tap Burst for protection
             </p>
             <div class="ranking-links" aria-label="Rankings">
-              <button type="button" data-ranking="session">
-                Session ranking
+              <button type="button" data-ranking="device">
+                This device
               </button>
-              <button type="button" data-ranking="global">
+              <button type="button" data-ranking="everyone">
                 Global ranking <span aria-hidden="true">↗</span>
               </button>
             </div>
-            <button class="personal-record" type="button" data-ranking="local">
+            <button class="personal-record" type="button" data-ranking="device">
               PERSONAL BEST <strong id="personal-best">—</strong>
               <span id="personal-best-caption"
                 >Your best runs on this device.</span
@@ -200,10 +200,10 @@
               ONCE MORE <span aria-hidden="true">↗</span>
             </button>
             <div class="ranking-links" aria-label="Round rankings">
-              <button type="button" data-ranking="session">
-                Session ranking
+              <button type="button" data-ranking="device">
+                This device
               </button>
-              <button type="button" data-ranking="global">
+              <button type="button" data-ranking="everyone">
                 Global ranking <span aria-hidden="true">↗</span>
               </button>
             </div>
@@ -263,40 +263,6 @@
           DANGER</span
         ><span class="credit">MADE WITH GROK 4.6</span>
       </footer>
-      <dialog id="records-dialog" aria-labelledby="records-title">
-        <div class="dialog-heading">
-          <div>
-            <p class="eyebrow">MAKE YOUR MARK</p>
-            <h2 id="records-title">Rankings</h2>
-          </div>
-          <button
-            class="icon-button close-dialog"
-            type="button"
-            aria-label="Close rankings"
-          >
-            ×
-          </button>
-        </div>
-        <div class="tabs" role="group" aria-label="Leaderboard scope">
-          <button
-            id="session-tab"
-            class="active"
-            type="button"
-            aria-pressed="true"
-          >
-            Session
-          </button>
-          <button id="global-tab" type="button" aria-pressed="false">
-            Global
-          </button>
-          <button id="local-tab" type="button" aria-pressed="false">
-            Device bests
-          </button>
-        </div>
-        <h3 class="board-heading" id="board-heading">Session ranking</h3>
-        <ol id="leaderboard"></ol>
-        <p id="board-status" role="status"></p>
-      </dialog>
       <dialog id="help-dialog" aria-labelledby="help-title">
         <div class="dialog-heading">
           <div>

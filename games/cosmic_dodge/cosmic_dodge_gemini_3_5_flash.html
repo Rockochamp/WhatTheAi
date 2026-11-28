@@ -509,99 +509,6 @@
             user-select: none;
         }
 
-        /* Modal Overlay System */
-        .modal-overlay {
-            display: none;
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(0, 0, 0, 0.85);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            z-index: 100;
-            justify-content: center;
-            align-items: center;
-            padding: 20px;
-        }
-
-        .modal-panel {
-            background: #0d0a1b;
-            border: 1px solid var(--neon-cyan);
-            border-radius: 20px;
-            width: 100%;
-            max-width: 500px;
-            max-height: 85vh;
-            display: flex;
-            flex-direction: column;
-            box-shadow: 0 0 40px rgba(0, 242, 254, 0.3);
-            animation: modalSlide 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        @keyframes modalSlide {
-            from { transform: translateY(30px); opacity: 0; }
-            to { transform: translateY(0); opacity: 1; }
-        }
-
-        .modal-header {
-            padding: 20px 25px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            position: relative;
-            text-align: center;
-        }
-
-        .modal-header h3 {
-            font-family: var(--font-display);
-            font-size: 1.3em;
-            letter-spacing: 1.5px;
-            text-transform: uppercase;
-            color: var(--neon-cyan);
-            text-shadow: 0 0 10px rgba(0, 242, 254, 0.4);
-        }
-
-        .modal-close {
-            position: absolute;
-            top: 15px;
-            right: 20px;
-            background: transparent;
-            border: none;
-            color: #8e88a5;
-            font-size: 1.8em;
-            cursor: pointer;
-            transition: color 0.2s ease;
-        }
-
-        .modal-close:hover {
-            color: var(--neon-pink);
-        }
-
-        .modal-body {
-            padding: 25px;
-            overflow-y: auto;
-            flex: 1;
-        }
-
-        /* Modal custom scrollbar */
-        .modal-body::-webkit-scrollbar {
-            width: 8px;
-        }
-
-        .modal-body::-webkit-scrollbar-track {
-            background: rgba(0, 0, 0, 0.2);
-            border-radius: 4px;
-        }
-
-        .modal-body::-webkit-scrollbar-thumb {
-            background: var(--border-glow);
-            border-radius: 4px;
-            border: 2px solid #0d0a1b;
-        }
-
-        .modal-body::-webkit-scrollbar-thumb:hover {
-            background: var(--neon-cyan);
-        }
-
         /* Floating total text */
         .total-counter {
             font-size: 0.85em;
@@ -661,9 +568,6 @@
             }
         }
     </style>
-    <!-- Firebase Legacy compat SDKs -->
-    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
 <title>Cosmic Dodge — Gemini 3.5 Flash (High) | What the Ai</title>
 <meta name="description" content="Play the Gemini 3.5 Flash edition of Cosmic Dodge: dodge and shoot meteors, collect weapons and shields, and chase a high score online." />
 <link rel="canonical" href="https://whatthe.ai/games/cosmic_dodge/cosmic_dodge_gemini_3_5_flash.html" />
@@ -702,7 +606,7 @@
         <div id="startScreen">
             <div class="input-group">
                 <label for="playerName">Pilot Signature</label>
-                <input type="text" id="playerName" maxlength="10" placeholder="ENTER INITIALS..." />
+                <input type="text" id="playerName" maxlength="16" placeholder="ENTER YOUR NAME..." autocomplete="nickname" />
             </div>
             
             <button id="startGameBtn" class="cyber-btn">Initialize Warp Drive</button>
@@ -733,7 +637,7 @@
             <div id="sidebar">
                 <!-- Session Local Board -->
                 <div id="localBoard" class="glass-panel sidebar-board">
-                    <h2>Session Log</h2>
+                    <h2>Flight Log</h2>
                     <div id="localRankingsContent">No flights logged.</div>
                 </div>
 
@@ -759,31 +663,6 @@
         </div>
     </div>
 
-    <!-- MODAL POPUPS FOR SCROLLABLE HIGH SCORES (TOP 100) -->
-    <div id="globalModal" class="modal-overlay">
-        <div class="modal-panel">
-            <div class="modal-header">
-                <h3>Global Top 100 Pilots</h3>
-                <button class="modal-close" id="closeGlobalModalBtn">&times;</button>
-            </div>
-            <div class="modal-body" id="globalModalBody">
-                <!-- Will be loaded dynamic -->
-            </div>
-        </div>
-    </div>
-
-    <div id="localModal" class="modal-overlay">
-        <div class="modal-panel">
-            <div class="modal-header">
-                <h3>Flight Session Top 100</h3>
-                <button class="modal-close" id="closeLocalModalBtn">&times;</button>
-            </div>
-            <div class="modal-body" id="localModalBody">
-                <!-- Will be loaded dynamic -->
-            </div>
-        </div>
-    </div>
-
     <!-- Audio Element for background loop -->
     <audio id="backgroundMusic" loop>
         <source src="/music/PixelRush.m4a" type="audio/mp4">
@@ -794,25 +673,29 @@
 
     <script>
         /***************************************************
-         *          FIREBASE CONFIG & STORAGE KEYS          *
+         *          SITE RANKINGS & STORAGE KEYS            *
          ***************************************************/
-        const firebaseConfig = {
-             apiKey: "AIzaSyBop7YMrZIO05yknhCm_mqjbtXP_Gl58sE",
-             authDomain: "cosmicdodge-5ae20.firebaseapp.com",
-             projectId: "cosmicdodge-5ae20",
-             storageBucket: "cosmicdodge-5ae20.appspot.com",
-             messagingSenderId: "940230809594",
-             appId: "1:940230809594:web:0b3b1dabe1e5c2f5f47643"
-        };
+        // The pilot's name, the flights logged on this device, the galaxy rank and the
+        // rankings panel are the site's (js/rankings). This page keeps its own small lists
+        // and fills them from there. Should the module fail to load, the game still flies.
+        let site = null;
+        const siteReady = Promise.all([import('/js/rankings/rankings.js?v=1'), import('/js/rankings/boards.js?v=1')])
+            .then(([{ createRankings, bindNameField, player, displayName, autoId }, { BOARDS }]) => {
+                const rankings = createRankings(BOARDS['cosmic_dodge/gemini_3_5_flash'], {
+                    // A row is a name and the level reached, as this edition has always stored it.
+                    valid: (r) => typeof r.playerName === 'string' && Number.isSafeInteger(r.level) && r.level >= 1 && r.level <= 100000,
+                    wire: (r) => ({ playerName: r.playerName, level: r.level }),
+                    row: (r) => ({ score: `Level ${r.level}` }),
+                    ceiling: 100000,
+                });
+                // A name the site refuses is announced the way this page always has: with an alert.
+                const nameField = bindNameField(document.getElementById('playerName'), { error: { set textContent(message) { if (message) alert(message.toUpperCase()); } } });
+                site = { rankings, nameField, player, displayName, autoId };
+                return site;
+            })
+            .catch((error) => { console.warn('Cosmic Dodge: the rankings could not be loaded.', error); return null; });
 
-        firebase.initializeApp(firebaseConfig);
-        const db = firebase.firestore();
-
-        // Separate Version Collection from ChatGPT's to avoid database pollution
-        const version = 'gemini_3_5_flash';
         const gameTitle = 'cosmic_dodge';
-        const leaderboardCollection = `leaderboard_${gameTitle}_${version}`;
-        const statsDoc = `stats_${gameTitle}_${version}`;
         
         // Persistent audio storage keys
         const volumeKey = `${gameTitle}_volume`;
@@ -1056,203 +939,71 @@
         }
 
         /***************************************************
-         *              FIRESTORE LEADERBOARD LOGIC        *
+         *              RANKINGS ON THIS PAGE              *
          ***************************************************/
-        let globalRankingsData = [];
+        // One list in this page's own style: rank, name, level. Text only, never markup.
+        function leaderboardList(rows) {
+            const list = document.createElement('ul');
+            list.className = 'leaderboard-list';
+            rows.forEach(([name, level], index) => {
+                const item = document.createElement('li');
+                for (const [className, text] of [['rank', `#${index + 1}`], ['name', name], ['score', `LVL ${level}`]]) {
+                    const cell = document.createElement('span');
+                    cell.className = className;
+                    cell.textContent = text;
+                    item.append(cell);
+                }
+                list.append(item);
+            });
+            return list;
+        }
+        function boardNote(text, className = '') {
+            const note = document.createElement(className ? 'div' : 'p');
+            if (className) note.className = className;
+            else note.style.cssText = 'text-align:center;font-style:italic;color:#8e88a5;padding:10px;';
+            note.textContent = text;
+            return note;
+        }
+        const globalLists = () => [document.getElementById('globalListStart'), document.getElementById('globalListGame')].filter(Boolean);
 
+        // The five best pilots worldwide. A click on a panel opens the site's rankings with the rest.
         function queryGlobalLeaderboard() {
-            const queryLimit = 150;
-            const inlineMax = 5;
-            const modalMax = 100;
-
-            db.collection(leaderboardCollection)
-                .orderBy("level", "desc")
-                .limit(queryLimit)
-                .get()
-                .then((snap) => {
-                    globalRankingsData = [];
-                    const duplicateFilt = new Set();
-
-                    if (!snap.empty) {
-                        snap.forEach((doc) => {
-                            const data = doc.data();
-                            if (data && data.level !== undefined) {
-                                // Unique levels/records only
-                                const hash = `${data.playerName}_${data.level}`;
-                                if (!duplicateFilt.has(hash) && globalRankingsData.length < modalMax) {
-                                    globalRankingsData.push({
-                                        name: data.playerName || 'ANON',
-                                        level: data.level
-                                    });
-                                    duplicateFilt.add(hash);
-                                }
-                            }
-                        });
-                    }
-
-                    renderGlobalLeaderboards(inlineMax);
-                })
-                .catch((e) => {
-                    console.error("Firebase fetch error: ", e);
-                    const errStr = `<div class="panel-loader">Database offline.</div>`;
-                    document.getElementById('globalListStart').innerHTML = errStr;
-                    document.getElementById('globalListGame').innerHTML = errStr;
-                });
-        }
-
-        function renderGlobalLeaderboards(inlineMax) {
-            const listStart = document.getElementById('globalListStart');
-            const listGame = document.getElementById('globalListGame');
-            const modalBody = document.getElementById('globalModalBody');
-
-            let inlineHtml = '<ul class="leaderboard-list">';
-            let modalHtml = '<ul class="leaderboard-list">';
-
-            if (globalRankingsData.length > 0) {
-                // Start screen top 5
-                inlineHtml += globalRankingsData.slice(0, inlineMax).map((p, idx) => `
-                    <li>
-                        <span class="rank">#${idx + 1}</span>
-                        <span class="name">${p.name}</span>
-                        <span class="score">LVL ${p.level}</span>
-                    </li>
-                `).join('');
-                inlineHtml += '</ul>';
-
-                // Modal screen top 100
-                modalHtml += globalRankingsData.map((p, idx) => `
-                    <li>
-                        <span class="rank">#${idx + 1}</span>
-                        <span class="name">${p.name}</span>
-                        <span class="score">LEVEL ${p.level}</span>
-                    </li>
-                `).join('');
-                modalHtml += '</ul>';
-            } else {
-                const emptyMsg = '<p style="text-align:center;font-style:italic;color:#8e88a5;padding:10px;">No ranks reported yet. Make history!</p>';
-                inlineHtml = emptyMsg;
-                modalHtml = emptyMsg;
-            }
-
-            if (listStart) listStart.innerHTML = inlineHtml;
-            if (listGame) listGame.innerHTML = inlineHtml; // Mirrors identical inline structure
-            if (modalBody) modalBody.innerHTML = modalHtml;
-        }
-
-        function uploadGlobalRecord(finalLevel) {
-            const playerSignature = playerName.toUpperCase();
-            if (!playerSignature) return;
-
-            db.collection(leaderboardCollection).add({
-                playerName: playerSignature,
-                level: Math.max(1, finalLevel),
-                version: version,
-                timestamp: firebase.firestore.FieldValue.serverTimestamp()
-            })
-            .then(() => {
-                console.log("Stats logged in neural net.");
-                queryGlobalLeaderboard();
-            })
-            .catch((e) => console.error("Firebase write error: ", e));
-        }
-
-        function incrementWarpGamesCount() {
-            db.collection("globalStats").doc(statsDoc).set({
-                totalGamesPlayed: firebase.firestore.FieldValue.increment(1),
-                gameTitle: gameTitle,
-                version: version
-            }, { merge: true })
-            .then(() => {
-                displayWarpStatsCount();
-            })
-            .catch(console.error);
+            siteReady.then((loaded) => {
+                if (!loaded) throw new Error('unavailable');
+                return loaded.rankings.top({ limit: 5 });
+            }).then((records) => {
+                for (const box of globalLists())
+                    box.replaceChildren(records.length ? leaderboardList(records.map((r) => [site.displayName(r.playerName), r.level])) : boardNote('No ranks reported yet. Make history!'));
+            }).catch((error) => {
+                const text = error?.code === 'preview' ? 'The galaxy rank is on whatthe.ai.' : 'Database offline.';
+                for (const box of globalLists()) box.replaceChildren(boardNote(text, 'panel-loader'));
+            });
         }
 
         function displayWarpStatsCount() {
-            db.collection("globalStats").doc(statsDoc).get()
-            .then((doc) => {
-                const count = doc.exists ? (doc.data().totalGamesPlayed || 0) : 0;
-                const fmtStr = `Worldwide Flights: ${count}`;
-                document.getElementById('globalGamesPlayedStart').innerText = fmtStr;
-                document.getElementById('globalGamesPlayedGame').innerText = fmtStr;
-            })
-            .catch((e) => {
-                const errStr = `Worldwide Flights: Offline`;
-                document.getElementById('globalGamesPlayedStart').innerText = errStr;
-                document.getElementById('globalGamesPlayedGame').innerText = errStr;
+            siteReady.then((loaded) => (loaded ? loaded.rankings.total() : null)).then((count) => {
+                const text = count === null ? '' : `Worldwide Flights: ${count}`;
+                document.getElementById('globalGamesPlayedStart').innerText = text;
+                document.getElementById('globalGamesPlayedGame').innerText = text;
             });
         }
 
         /***************************************************
-         *              SESSION LOCAL RANKINGS              *
+         *              FLIGHT LOG (THIS DEVICE)            *
          ***************************************************/
-        let sessionFlightsLog = {}; // Stores highest level by round num
-        let flightRoundIndex = 0;
-
-        function logLocalSessionFlight(round, finalLevel) {
-            sessionFlightsLog[round] = finalLevel;
-            renderLocalLeaderboard();
-        }
-
         function renderLocalLeaderboard() {
             const container = document.getElementById('localRankingsContent');
-            const modalBody = document.getElementById('localModalBody');
-            
-            const logEntries = Object.entries(sessionFlightsLog).map(([round, val]) => ({
-                round: parseInt(round),
-                level: val
-            }));
-
-            // Sort entries highest level first
-            logEntries.sort((a, b) => b.level - a.level);
-
-            let inlineHtml = '<ul class="leaderboard-list">';
-            let modalHtml = '<ul class="leaderboard-list">';
-
-            if (logEntries.length > 0) {
-                // Top 5 inline
-                inlineHtml += logEntries.slice(0, 5).map((e, idx) => `
-                    <li>
-                        <span class="rank">#${idx + 1}</span>
-                        <span class="name">ROUND ${e.round}</span>
-                        <span class="score">LVL ${e.level}</span>
-                    </li>
-                `).join('');
-                inlineHtml += '</ul>';
-
-                // Top 100 modal
-                modalHtml += logEntries.slice(0, 100).map((e, idx) => `
-                    <li>
-                        <span class="rank">#${idx + 1}</span>
-                        <span class="name">WARP CRUISE ROUND ${e.round}</span>
-                        <span class="score">LEVEL ${e.level}</span>
-                    </li>
-                `).join('');
-                modalHtml += '</ul>';
-            } else {
-                const emptyMsg = '<p style="text-align:center;font-style:italic;color:#8e88a5;padding:10px;">Ready for take-off.</p>';
-                inlineHtml = emptyMsg;
-                modalHtml = emptyMsg;
-            }
-
-            if (container) container.innerHTML = inlineHtml;
-            if (modalBody) modalBody.innerHTML = modalHtml;
+            if (!container) return;
+            const records = site ? site.rankings.device().slice(0, 5) : [];
+            container.replaceChildren(records.length ? leaderboardList(records.map((r) => [site.displayName(r.playerName), r.level])) : boardNote('Ready for take-off.'));
         }
 
-        // Profanity Check
-        function isNameOffensive(name) {
-            if (typeof offensiveWords === 'undefined') {
-                console.warn("Safety blocklist not loaded!");
-                return false;
-            }
-            if (!name) return false;
-            const term = name.toLowerCase();
-            for (const badWord of offensiveWords) {
-                if (term.includes(badWord)) {
-                    return true;
-                }
-            }
-            return false;
+        // A finished flight is kept on this device and, on whatthe.ai, sent to the galaxy rank.
+        function recordFlight(finalLevel) {
+            if (!site) return;
+            const result = site.rankings.finish({ id: site.autoId(), playerName: site.player.recordName, level: Math.max(1, finalLevel) });
+            renderLocalLeaderboard();
+            result.done.then(() => { queryGlobalLeaderboard(); displayWarpStatsCount(); });
         }
 
         /***************************************************
@@ -1783,17 +1534,9 @@
          *               CORE ENGINE TIMERS & LOOPS        *
          ***************************************************/
         function initWarpStartSequence() {
-            const initials = document.getElementById('playerName').value.trim();
-            if (initials === "") {
-                alert("PLEASE ENTER YOUR PILOT SIGNATURE TO BEGIN!");
-                return;
-            }
-            if (isNameOffensive(initials)) {
-                alert("PILOT SIGNATURE DETECTED AS ILLEGAL BY SECTOR DIRECTIVES! SELECT ANOTHER.");
-                return;
-            }
-
-            playerName = initials.toUpperCase().substring(0, 10);
+            // The signature is the pilot's name on the whole site. Without one they fly as Anonymous.
+            if (site && !site.nameField.commit()) return;
+            playerName = site ? site.player.recordName : document.getElementById('playerName').value.trim();
             
             // Switch layouts with animation
             document.getElementById('startScreen').style.display = 'none';
@@ -1809,15 +1552,11 @@
             gameStarted = true;
             gameOver = false;
             isSavingRound = false;
-            flightRoundIndex = 1;
             score = 0;
             level = 1;
 
             createParallaxStarfield();
             resetFlightParameters();
-            
-            // Increment worldwide stats
-            incrementWarpGamesCount();
 
             // Run loops
             lastTime = performance.now();
@@ -1849,12 +1588,10 @@
             
             gameOver = false;
             isSavingRound = false;
-            flightRoundIndex++;
             score = 0;
             level = 1;
             
             resetFlightParameters();
-            incrementWarpGamesCount();
             
             lastTime = performance.now();
             requestAnimationFrame(hyperdriveEngineLoop);
@@ -1922,8 +1659,7 @@
             if (gameOver) {
                 // Game Over Screen States
                 if (!isSavingRound) {
-                    logLocalSessionFlight(flightRoundIndex, level);
-                    uploadGlobalRecord(level);
+                    recordFlight(level);
                     isSavingRound = true;
                 }
 
@@ -2313,58 +2049,18 @@
         }
 
         /***************************************************
-         *              MODAL INTERACTION & BINDINGS       *
+         *              THE SITE'S RANKINGS PANEL           *
          ***************************************************/
-        function configureOverlayModals() {
-            const glStart = document.getElementById('startLeaderboard');
-            const glGame = document.getElementById('gameLeaderboardBoard');
-            const lcBoard = document.getElementById('localBoard');
-
-            const gModal = document.getElementById('globalModal');
-            const lModal = document.getElementById('localModal');
-            
-            const gClose = document.getElementById('closeGlobalModalBtn');
-            const lClose = document.getElementById('closeLocalModalBtn');
-
-            // Open Global Top 100 Modals
-            if (glStart) {
-                glStart.addEventListener('click', () => {
-                    queryGlobalLeaderboard();
-                    gModal.style.display = 'flex';
-                });
+        // The three boards on this page open the site's rankings panel, the same in every game on whatthe.ai.
+        function configureRankingPanels() {
+            for (const [id, scope] of [['startLeaderboard', 'everyone'], ['gameLeaderboardBoard', 'everyone'], ['localBoard', 'device']]) {
+                const box = document.getElementById(id);
+                if (!box) continue;
+                const open = () => siteReady.then((loaded) => loaded?.rankings.open({ scope }));
+                box.tabIndex = 0;
+                box.addEventListener('click', open);
+                box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); open(); } });
             }
-            if (glGame) {
-                glGame.addEventListener('click', () => {
-                    queryGlobalLeaderboard();
-                    gModal.style.display = 'flex';
-                });
-            }
-
-            // Open Local Round Modals
-            if (lcBoard) {
-                lcBoard.addEventListener('click', () => {
-                    renderLocalLeaderboard();
-                    lModal.style.display = 'flex';
-                });
-            }
-
-            // Close actions
-            gClose.addEventListener('click', () => gModal.style.display = 'none');
-            lClose.addEventListener('click', () => lModal.style.display = 'none');
-
-            // Close via backdrop click
-            window.addEventListener('click', (event) => {
-                if (event.target === gModal) gModal.style.display = 'none';
-                if (event.target === lModal) lModal.style.display = 'none';
-            });
-
-            // Close via ESC
-            document.addEventListener('keydown', (event) => {
-                if (event.key === 'Escape') {
-                    gModal.style.display = 'none';
-                    lModal.style.display = 'none';
-                }
-            });
         }
 
         /***************************************************
@@ -2375,8 +2071,8 @@
             setupAudioSystem();
             queryGlobalLeaderboard();
             displayWarpStatsCount();
-            renderLocalLeaderboard();
-            configureOverlayModals();
+            siteReady.then(renderLocalLeaderboard);
+            configureRankingPanels();
             setupTouchControlEvents();
 
             // Bind pilot start actions

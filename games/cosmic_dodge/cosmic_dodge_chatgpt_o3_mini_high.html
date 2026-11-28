@@ -83,70 +83,6 @@
              #playerInfo input { margin: 0; width: 80%; max-width: 250px; text-align: center; }
         }
 
-        /* Modal Styles */
-        .modal {
-            display: none; /* Hidden by default */
-            position: fixed; /* Stay in place */
-            z-index: 100; /* Sit on top */
-            left: 0;
-            top: 0;
-            width: 100%; /* Full width */
-            height: 100%; /* Full height */
-            overflow: auto; /* Enable scroll if needed */
-            background-color: rgba(0,0,0,0.7); /* Black w/ opacity - Adjusted to match Hammurabi */
-            backdrop-filter: blur(3px);         /* Added blur effect */
-            -webkit-backdrop-filter: blur(3px); /* Added Safari compatibility */
-            padding-top: 60px; /* Location of the box */
-        }
-        .modal-content {
-            background-color: #2a2a2a;
-            margin: 5% auto; /* 5% from the top and centered */
-            padding: 20px;
-            border: 1px solid #888;
-            width: 90%; /* Could be more or less, depending on screen size */
-            max-width: 500px; /* Maximum width */
-            border-radius: 8px;
-            position: relative;
-            color: #fff;
-            max-height: 80vh; /* Limit height */
-            display: flex;
-            flex-direction: column;
-        }
-        .modal-header {
-            padding-bottom: 10px;
-            border-bottom: 1px solid #555;
-            text-align: center;
-            font-size: 1.3em;
-            margin-bottom: 15px;
-        }
-        .modal-body {
-            flex-grow: 1; /* Take available space */
-            overflow-y: auto; /* Enable scrolling for the list */
-    padding-right: 10px; /* Space for scrollbar */
-}
-.modal-body ol {
-    padding-left: 30px; /* Add space for list numbers */
-    margin: 0; /* Reset margin */
-    list-style-position: outside; /* Default, numbers outside */
-    text-align: left; /* Align text left */
-}
-.modal-body li { margin-bottom: 6px; font-size: 0.95em; }
-.modal-body p { text-align: center; font-style: italic; color: #aaa; margin: 10px 0; }
-        .close-button {
-            color: #aaa;
-            position: absolute;
-            top: 10px;
-            right: 15px;
-            font-size: 28px;
-            font-weight: bold;
-            line-height: 1;
-        }
-        .close-button:hover,
-        .close-button:focus {
-            color: #fff;
-            text-decoration: none;
-            cursor: pointer;
-        }
         /* Make leaderboard boxes clickable */
         #globalLeaderboardStart, #globalLeaderboardGame, #rankingBoard {
              cursor: pointer;
@@ -156,8 +92,6 @@
         }
 
     </style>
-    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
 <title>Cosmic Dodge — ChatGPT o3-mini-high | What the Ai</title>
 <meta name="description" content="Try the ChatGPT o3-mini-high Cosmic Dodge: a free asteroid-dodging browser game with one-life runs, rising levels and high scores." />
 <link rel="canonical" href="https://whatthe.ai/games/cosmic_dodge/cosmic_dodge_chatgpt_o3_mini_high.html" />
@@ -180,8 +114,8 @@
     <h1 id="titleBanner">Cosmic Dodge</h1>
 
     <div id="playerInfo">
-        <label for="playerName">Player Name (max 10 chars): </label>
-        <input type="text" id="playerName" maxlength="10" placeholder="Enter your name" />
+        <label for="playerName">Player Name: </label>
+        <input type="text" id="playerName" maxlength="16" placeholder="Enter your name" autocomplete="nickname" />
         <button id="startGame">Start Game</button>
     </div>
     <div id="globalLeaderboardStart">
@@ -227,26 +161,29 @@
 
     <script>
         /***********************************************
-         *          Firebase & Global Vars             *
+         *        Site Rankings & Global Vars          *
          ***********************************************/
-        // IMPORTANT: REPLACE THIS WITH YOUR *PRODUCTION* FIREBASE CONFIG
-        const firebaseConfig = {
-             apiKey: "AIzaSyBop7YMrZIO05yknhCm_mqjbtXP_Gl58sE", // REPLACE
-             authDomain: "cosmicdodge-5ae20.firebaseapp.com", // REPLACE
-             projectId: "cosmicdodge-5ae20", // REPLACE
-             storageBucket: "cosmicdodge-5ae20.appspot.com", // REPLACE
-             messagingSenderId: "940230809594", // REPLACE
-             appId: "1:940230809594:web:0b3b1dabe1e5c2f5f47643" // REPLACE
-        };
-        // --- End of config to replace ---
+        // The player's name, the records on this device, the global leaderboard and the
+        // rankings panel are the site's (js/rankings). This page keeps its two small lists
+        // and fills them from there. Should the module fail to load, the game still plays.
+        let site = null;
+        const siteReady = Promise.all([import('/js/rankings/rankings.js?v=1'), import('/js/rankings/boards.js?v=1')])
+            .then(([{ createRankings, bindNameField, player, displayName, autoId }, { BOARDS }]) => {
+                const rankings = createRankings(BOARDS['cosmic_dodge/chatgpt_o3_mini_high'], {
+                    // A row is a name and the level reached, as this edition has always stored it.
+                    valid: (r) => typeof r.playerName === 'string' && Number.isSafeInteger(r.level) && r.level >= 1 && r.level <= 100000,
+                    wire: (r) => ({ playerName: r.playerName, level: r.level }),
+                    row: (r) => ({ score: `Level ${r.level}` }),
+                    ceiling: 100000,
+                });
+                // A name the site refuses is announced the way this page always has: with an alert.
+                const nameField = bindNameField(playerNameInput, { error: { set textContent(message) { if (message) alert(message); } } });
+                site = { rankings, nameField, player, displayName, autoId };
+                return site;
+            })
+            .catch((error) => { console.warn('Cosmic Dodge: the rankings could not be loaded.', error); return null; });
 
-        firebase.initializeApp(firebaseConfig);
-        const db = firebase.firestore();
-
-        const version = 'chatgpt_o3_mini_high'; // Keeping existing version
         const gameTitle = 'cosmic_dodge';
-        const leaderboardCollection = `leaderboard_${gameTitle}_${version}`;
-        const statsDoc = `stats_${gameTitle}_${version}`;
         // Corrected volume key to match original script
         const volumeKey = `${gameTitle}_volume`;
         // Added mute key specific to this game
@@ -264,7 +201,6 @@
         // --- END: iOS Detection Function ---
 
         let playerName = ""; let gameStarted = false; let gameOver = false; let roundRecorded = false;
-        let currentSessionRoundNumber = 0; let localSessionRankings = {};
         let frameCount = 0, titleOffsetX = 0, titleOffsetY = 0, gameOverOffsetX = 0, gameOverOffsetY = 0;
         let lastTime = null; let ship = { x: 0, y: 0, width: 40, height: 20, velocity: 0, acceleration: 0.5, maxVelocity: 15, friction: 0.9 };
         let asteroids = []; let score = 0; let level = 1; let leftPressed = false, rightPressed = false, touchRestartPending = false;
@@ -294,7 +230,6 @@
         const globalLeaderboardStartBox = document.getElementById('globalLeaderboardStart');
         const globalLeaderboardGameBox = document.getElementById('globalLeaderboardGame');
         const rankingBoardBox = document.getElementById('rankingBoard');
-        // NOTE: Modal elements will be assigned inside DOMContentLoaded
 
 
         /***********************************************
@@ -358,135 +293,54 @@
          }
 
         /***********************************************
-         *       Firestore Leaderboard & Stats         *
+         *            Rankings on this page            *
          ***********************************************/
+        const listOf = (lines) => { const ol = document.createElement('ol'); for (const line of lines) { const li = document.createElement('li'); li.textContent = line; ol.append(li); } return ol; };
+        const note = (text) => { const p = document.createElement('p'); p.textContent = text; return p; };
+        const globalBoxes = () => [globalRankingContentStart, globalRankingContentGame].filter(Boolean);
+
+        // The ten best worldwide, in this page's two boxes. A click opens the site's panel with the rest.
         function updateGlobalLeaderboard() {
-            // Fetch more to allow filtering for top 100 unique
-            const fetchLimit = 200;
-            const maxDisplayInline = 10; // Max entries for the inline display
-            const maxDisplayModal = 100; // Max entries for the modal display
-
-            db.collection(leaderboardCollection).orderBy("level", "desc").orderBy("timestamp", "desc").limit(fetchLimit).get()
-            .then((querySnapshot) => {
-                const uniqueEntries = [];
-                const levelsSeen = new Set();
-
-                if (!querySnapshot.empty) {
-                    querySnapshot.forEach((doc) => {
-                        const data = doc.data();
-                        // Check data validity and if level already displayed and limit not reached
-                        if (data && data.level !== undefined && !levelsSeen.has(data.level) && uniqueEntries.length < maxDisplayModal) {
-                            uniqueEntries.push({ name: data.playerName || 'Anon', level: data.level });
-                            levelsSeen.add(data.level); // Mark level as seen
-                        }
-                    });
-                }
-
-                let inlineHtml = '<p>No scores yet. Be the first!</p>';
-                let modalHtml = '<p>No scores yet. Be the first!</p>';
-
-                if (uniqueEntries.length > 0) {
-                    // Generate HTML for inline display (Top 10)
-                    inlineHtml = '<ol>';
-                    inlineHtml += uniqueEntries.slice(0, maxDisplayInline).map(entry => `<li>${entry.name} reached level ${entry.level}</li>`).join('');
-                    inlineHtml += '</ol>';
-
-                    // Generate HTML for modal display (Top 100)
-                    modalHtml = '<ol>';
-                    modalHtml += uniqueEntries.slice(0, maxDisplayModal).map(entry => `<li>${entry.name} reached level ${entry.level}</li>`).join('');
-                    modalHtml += '</ol>';
-                }
-
-                // Update inline displays
-                if (globalRankingContentStart) globalRankingContentStart.innerHTML = inlineHtml;
-                if (globalRankingContentGame) globalRankingContentGame.innerHTML = inlineHtml;
-                // Update modal display
-                if (globalLeaderboardModalContent) globalLeaderboardModalContent.innerHTML = modalHtml;
-
+            siteReady.then((loaded) => {
+                if (!loaded) throw new Error('unavailable');
+                return loaded.rankings.top({ limit: 10 });
+            }).then((records) => {
+                for (const box of globalBoxes()) box.replaceChildren(records.length ? listOf(records.map((r) => `${site.displayName(r.playerName)} reached level ${r.level}`)) : note('No scores yet. Be the first!'));
             }).catch((error) => {
-                console.error("Error getting global leaderboard:", error);
-                const errorMsg = "<p>Error loading leaderboard.</p>";
-                // Update inline displays with error
-                if (globalRankingContentStart) globalRankingContentStart.innerHTML = errorMsg;
-                if (globalRankingContentGame) globalRankingContentGame.innerHTML = errorMsg;
-                // Update modal display with error
-                if (globalLeaderboardModalContent) globalLeaderboardModalContent.innerHTML = errorMsg;
+                const text = error?.code === 'preview' ? 'The global leaderboard is on whatthe.ai.' : 'Error loading leaderboard.';
+                for (const box of globalBoxes()) box.replaceChildren(note(text));
             });
         }
-        function addGlobalRecord(finalLevel) {
-            if (!playerName) { console.warn("Player name missing, cannot add global record."); return; }
-            const levelToSave = Math.max(1, finalLevel);
-            db.collection(leaderboardCollection).add({ playerName: playerName || "Anon", level: levelToSave, version: version, timestamp: firebase.firestore.FieldValue.serverTimestamp() })
-            .then(() => { console.log("Global record added for level:", levelToSave); updateGlobalLeaderboard(); }).catch((error) => console.error("Error adding global record:", error));
-        }
-        function incrementGlobalGamesPlayed() {
-            db.collection("globalStats").doc(statsDoc).set({ totalGamesPlayed: firebase.firestore.FieldValue.increment(1), gameTitle: gameTitle, version: version }, { merge: true })
-            .then(() => { console.log("Total games incremented."); displayGlobalGamesPlayed(); }).catch(console.error);
-        }
         function displayGlobalGamesPlayed() {
-            db.collection("globalStats").doc(statsDoc).get().then((doc) => { const total = doc.exists ? (doc.data().totalGamesPlayed || 0) : 0; const text = `(Total games played worldwide: ${total})`; if (globalGamesPlayedStart) globalGamesPlayedStart.innerText = text; if (globalGamesPlayedGame) globalGamesPlayedGame.innerText = text; })
-            .catch((error) => { console.error("Error reading total games:", error); const errorText = "(Total games played worldwide: Error)"; if (globalGamesPlayedStart) globalGamesPlayedStart.innerText = errorText; if (globalGamesPlayedGame) globalGamesPlayedGame.innerText = errorText; });
+            siteReady.then((loaded) => (loaded ? loaded.rankings.total() : null)).then((total) => {
+                const text = total === null ? '' : `(Total games played worldwide: ${total})`;
+                if (globalGamesPlayedStart) globalGamesPlayedStart.innerText = text; if (globalGamesPlayedGame) globalGamesPlayedGame.innerText = text;
+            });
         }
 
         /***********************************************
-         *      Local Ranking (Page Load Only)         *
+         *        Local Ranking (This Device)          *
          ***********************************************/
-        // Updated to populate both inline and modal displays
         function updateRankingBoard() {
-            const maxDisplayInline = 10;
-            const maxDisplayModal = 100;
-
-            if (!rankingContentEl || !localLeaderboardModalContent) return;
-
-            const rankingsList = Object.values(localSessionRankings);
-            // Sort by level descending
-            const sortedRankings = rankingsList.sort((a, b) => b.level - a.level);
-
-            let inlineHtml = '<p>No rounds completed yet.</p>';
-            let modalHtml = '<p>No rounds completed yet.</p>';
-
-            if (sortedRankings.length > 0) {
-                // Generate HTML for inline display (Top 10)
-                inlineHtml = '<ol>';
-                inlineHtml += sortedRankings.slice(0, maxDisplayInline).map(entry => `<li>Round ${entry.round}: Level ${entry.level}</li>`).join('');
-                inlineHtml += '</ol>';
-
-                // Generate HTML for modal display (Top 100)
-                modalHtml = '<ol>';
-                modalHtml += sortedRankings.slice(0, maxDisplayModal).map(entry => `<li>Round ${entry.round}: Level ${entry.level}</li>`).join('');
-                modalHtml += '</ol>';
-            }
-
-            // Update inline display
-            rankingContentEl.innerHTML = inlineHtml;
-            // Update modal display
-            localLeaderboardModalContent.innerHTML = modalHtml;
+            if (!rankingContentEl) return;
+            const records = site ? site.rankings.device() : [];
+            rankingContentEl.replaceChildren(records.length ? listOf(records.map((r) => `Level ${r.level}`)) : note('No rounds completed yet.'));
         }
-        function saveLocalRecord(roundNum, finalLevel) {
-             const levelToSave = Math.max(1, finalLevel); localSessionRankings[levelToSave] = { round: roundNum, level: levelToSave }; updateRankingBoard();
+        // A finished round is kept on this device and, on whatthe.ai, sent to the global leaderboard.
+        function recordRound(finalLevel) {
+            if (!site) return;
+            const result = site.rankings.finish({ id: site.autoId(), playerName: site.player.recordName, level: Math.max(1, finalLevel) });
+            updateRankingBoard();
+            result.done.then(() => { updateGlobalLeaderboard(); displayGlobalGamesPlayed(); });
         }
-
-         /***********************************************
-         *          Name Validation                    *
-         ***********************************************/
-         // ... (Name validation function remains unchanged) ...
-         function isNameOffensive(name) {
-             if (typeof offensiveWords === 'undefined') { console.warn("Offensive words list (blocklist.js) not loaded!"); return false; }
-             if (!name) return false; const lowerCaseName = name.toLowerCase();
-             for (const word of offensiveWords) {
-                 if (lowerCaseName.includes(word)) { console.log(`Offensive substring found: ${word} in ${name}`); return true; }
-             }
-             return false;
-         }
 
         /***********************************************
          *         Start Game / Restart Logic          *
          ***********************************************/
         function startGameNow() {
-            const nameInput = playerNameInput.value.trim();
-            if (nameInput === "") { alert("Please enter a player name."); return; }
-            if (isNameOffensive(nameInput)) { alert("Please choose a more appropriate player name."); return; }
-            playerName = nameInput.substring(0, 10);
+            // The name is the player's name on the whole site. Without one they play as Anonymous.
+            if (site && !site.nameField.commit()) return;
+            playerName = site ? site.player.recordName : playerNameInput.value.trim();
 
             document.getElementById("playerInfo").style.display = "none";
             document.getElementById("globalLeaderboardStart").style.display = "none";
@@ -497,8 +351,6 @@
             // Note: setup functions themselves already read initial state from localStorage
             // The application of this state happens *before* .play() below
 
-            currentSessionRoundNumber = 1;
-            localSessionRankings = {};
             updateGlobalLeaderboard(); displayGlobalGamesPlayed(); updateRankingBoard();
             resetGameVisuals(); lastTime = null; if (!ctx) { console.error("Canvas context not found!"); return; }
 
@@ -535,7 +387,6 @@
         function restartGame() {
              if (!gameStarted || !canvas) return;
              gameOver = false; roundRecorded = false; resetGameVisuals();
-             currentSessionRoundNumber++;
              if (backgroundMusic && backgroundMusic.paused) { backgroundMusic.play().catch(error => console.log("Cosmic Dodge: Restart music play failed:", error)); }
              lastTime = null; requestAnimationFrame(gameLoop);
         }
@@ -566,8 +417,7 @@
             if (gameOver) {
                 if (!roundRecorded) {
                     const finalLevel = Math.max(1, level);
-                    saveLocalRecord(currentSessionRoundNumber, finalLevel);
-                    addGlobalRecord(finalLevel); incrementGlobalGamesPlayed(); roundRecorded = true;
+                    recordRound(finalLevel); roundRecorded = true;
                 }
                 if (frameCount % 5 === 0) { gameOverOffsetX = (Math.random()-0.5)*10; gameOverOffsetY = (Math.random()-0.5)*10; } ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.textAlign = 'center'; const gameOverColor = frameCount % 20 < 10 ? '#ff0066' : '#ff6699'; ctx.fillStyle = gameOverColor; ctx.font = '40px Arial'; ctx.fillText('GAME OVER', canvas.width/2 + gameOverOffsetX, canvas.height/2 - 40 + gameOverOffsetY); ctx.fillStyle = '#fff'; ctx.font = '20px Arial'; ctx.fillText(`You reached level ${Math.max(1, level)}`, canvas.width/2, canvas.height/2 + 10); ctx.font = '16px Arial'; const restartText = window.matchMedia("(hover: none)").matches ? 'Tap screen to restart' : 'Press SPACE to restart'; ctx.fillText(restartText, canvas.width/2, canvas.height/2 + 50);
             } else {
@@ -583,15 +433,6 @@
          *          Initialization                     *
          ***********************************************/
         document.addEventListener('DOMContentLoaded', () => {
-             // --- Assign Modal Elements *after* DOM is ready ---
-             const globalLeaderboardModal = document.getElementById('globalLeaderboardModal');
-             const localLeaderboardModal = document.getElementById('localLeaderboardModal');
-             const globalLeaderboardModalContent = document.getElementById('globalLeaderboardModalContent');
-             const localLeaderboardModalContent = document.getElementById('localLeaderboardModalContent');
-             const closeGlobalModalButton = document.getElementById('closeGlobalModal');
-             const closeLocalModalButton = document.getElementById('closeLocalModal');
-             // --- End Assign Modal Elements ---
-
              if (!ctx) { console.error("Cosmic Dodge: Failed to get canvas context on DOMContentLoaded."); return; }
 
              console.log(`Cosmic Dodge: iOS detected: ${runningOnIOS}`);
@@ -611,153 +452,25 @@
              // --- END: Conditional UI Setup ---
 
              // Standard Init
-             currentSessionRoundNumber = 0; localSessionRankings = {};
              resetGameVisuals();
              // Volume/Mute setup functions called above based on iOS check
-             updateGlobalLeaderboard(); displayGlobalGamesPlayed(); updateRankingBoard();
+             updateGlobalLeaderboard(); displayGlobalGamesPlayed(); siteReady.then(updateRankingBoard);
              document.getElementById("startGame")?.addEventListener("click", startGameNow);
              playerNameInput?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); startGameNow(); } });
 
-             // --- Modal Event Listeners ---
-             // Open Global Modal
-             if (globalLeaderboardStartBox) {
-                 globalLeaderboardStartBox.addEventListener('click', () => {
-                     updateGlobalLeaderboard(); // Refresh data just in case
-                     if (globalLeaderboardModal) globalLeaderboardModal.style.display = 'block';
-                 });
-             }
-             if (globalLeaderboardGameBox) {
-                 globalLeaderboardGameBox.addEventListener('click', () => {
-                     updateGlobalLeaderboard(); // Refresh data just in case
-                     if (globalLeaderboardModal) globalLeaderboardModal.style.display = 'block';
-                 });
-             }
-             // Open Local Modal
-             if (rankingBoardBox) {
-                 rankingBoardBox.addEventListener('click', () => {
-                     updateRankingBoard(); // Refresh data
-                     if (localLeaderboardModal) localLeaderboardModal.style.display = 'block';
-                 });
+             // The boxes open the site's rankings panel, the same in every game on whatthe.ai.
+             for (const [box, scope] of [[globalLeaderboardStartBox, 'everyone'], [globalLeaderboardGameBox, 'everyone'], [rankingBoardBox, 'device']]) {
+                 if (!box) continue;
+                 const open = () => siteReady.then((loaded) => loaded?.rankings.open({ scope }));
+                 box.tabIndex = 0;
+                 box.addEventListener('click', open);
+                 box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); open(); } });
              }
 
-             // Close Modals via Button
-             if (closeGlobalModalButton) {
-                 closeGlobalModalButton.addEventListener('click', () => {
-                     if (globalLeaderboardModal) globalLeaderboardModal.style.display = 'none';
-                 });
-             }
-             if (closeLocalModalButton) {
-                 closeLocalModalButton.addEventListener('click', () => {
-                     if (localLeaderboardModal) localLeaderboardModal.style.display = 'none';
-                 });
-             }
-
-             // Close Modals via Background Click
-             window.addEventListener('click', (event) => {
-                 if (event.target === globalLeaderboardModal) {
-                     globalLeaderboardModal.style.display = 'none';
-                 }
-                 if (event.target === localLeaderboardModal) {
-                     localLeaderboardModal.style.display = 'none';
-                 }
-             });
-             // --- End Modal Event Listeners ---
-
-        });
-    </script>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const globalLeaderboardModal = document.getElementById('globalLeaderboardModal');
-            const localLeaderboardModal = document.getElementById('localLeaderboardModal');
-            const closeGlobalModalButton = document.getElementById('closeGlobalModal');
-            const closeLocalModalButton = document.getElementById('closeLocalModal');
-            const globalLeaderboardStartBox = document.getElementById('globalLeaderboardStart');
-            const localRankingBoardBox = document.getElementById('rankingBoard');
-
-            // Open Global Leaderboard Modal
-            globalLeaderboardStartBox.addEventListener('click', () => {
-                globalLeaderboardModal.style.display = 'block';
-                globalLeaderboardModal.setAttribute('aria-hidden', 'false');
-                closeGlobalModalButton.focus(); // Set focus to close button
-            });
-
-            // Open Local Leaderboard Modal
-            localRankingBoardBox.addEventListener('click', () => {
-                localLeaderboardModal.style.display = 'block';
-                localLeaderboardModal.setAttribute('aria-hidden', 'false');
-                closeLocalModalButton.focus(); // Set focus to close button
-            });
-
-            // Close Global Leaderboard Modal
-            closeGlobalModalButton.addEventListener('click', () => {
-                globalLeaderboardModal.style.display = 'none';
-                globalLeaderboardModal.setAttribute('aria-hidden', 'true');
-                globalLeaderboardStartBox.focus(); // Return focus to the trigger
-            });
-
-            // Close Local Leaderboard Modal
-            closeLocalModalButton.addEventListener('click', () => {
-                localLeaderboardModal.style.display = 'none';
-                localLeaderboardModal.setAttribute('aria-hidden', 'true');
-                localRankingBoardBox.focus(); // Return focus to the trigger
-            });
-
-            // Close modals when clicking outside the modal content
-            window.addEventListener('click', (event) => {
-                if (event.target === globalLeaderboardModal) {
-                    globalLeaderboardModal.style.display = 'none';
-                    globalLeaderboardModal.setAttribute('aria-hidden', 'true');
-                    globalLeaderboardStartBox.focus(); // Return focus to the trigger
-                }
-                if (event.target === localLeaderboardModal) {
-                    localLeaderboardModal.style.display = 'none';
-                    localLeaderboardModal.setAttribute('aria-hidden', 'true');
-                    localRankingBoardBox.focus(); // Return focus to the trigger
-                }
-            });
-
-            // Close modals when pressing the Escape key
-            document.addEventListener('keydown', (event) => {
-                if (event.key === 'Escape') {
-                    if (globalLeaderboardModal.style.display === 'block') {
-                        globalLeaderboardModal.style.display = 'none';
-                        globalLeaderboardModal.setAttribute('aria-hidden', 'true');
-                        globalLeaderboardStartBox.focus(); // Return focus to the trigger
-                    }
-                    if (localLeaderboardModal.style.display === 'block') {
-                        localLeaderboardModal.style.display = 'none';
-                        localLeaderboardModal.setAttribute('aria-hidden', 'true');
-                        localRankingBoardBox.focus(); // Return focus to the trigger
-                    }
-                }
-            });
         });
     </script>
 
     <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"7e23bb1be08e4d83bb66013aab939d1e"}'></script>
-
-    <!-- Global Leaderboard Modal -->
-    <div id="globalLeaderboardModal" class="modal">
-        <div class="modal-content">
-            <span class="close-button" id="closeGlobalModal">&times;</span>
-            <div class="modal-header">Global Leaderboard</div>
-            <div class="modal-body" id="globalLeaderboardModalContent">
-                <p>Loading...</p>
-            </div>
-        </div>
-    </div>
-
-    <!-- Local Leaderboard Modal -->
-    <div id="localLeaderboardModal" class="modal">
-        <div class="modal-content">
-            <span class="close-button" id="closeLocalModal">&times;</span>
-            <div class="modal-header">Local Session Ranking</div>
-            <div class="modal-body" id="localLeaderboardModalContent">
-                <p>No rounds completed yet.</p>
-            </div>
-        </div>
-    </div>
 
 </body>
 </html>

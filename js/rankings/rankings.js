@@ -39,6 +39,18 @@ export function runId() {
   return `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
 }
 
+/**
+ * An id in the form Firestore gives a row that is added without one. The
+ * site's first editions saved their rows that way, so theirs keep that form.
+ */
+export function autoId() {
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const random = globalThis.crypto?.getRandomValues?.(new Uint8Array(40)) ?? Array.from({ length: 40 }, () => Math.random() * 256);
+  let id = "";
+  for (const byte of random) if (byte < 248 && id.length < 20) id += letters[byte % 62];
+  return id.padEnd(20, "0");
+}
+
 /* ---------------------------------------------------------------- words */
 
 const TEXT = {

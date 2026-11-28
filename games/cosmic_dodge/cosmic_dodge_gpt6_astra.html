@@ -10,7 +10,7 @@
     <link rel="icon" href="/images/favicon.ico" />
     <link rel="stylesheet" href="gpt6_astra/game.css?v=4" />
     <script src="/js/common/blocklist.js" defer></script>
-    <script type="module" src="gpt6_astra/game.js?v=4"></script>
+    <script type="module" src="gpt6_astra/game.js?v=5"></script>
 <title>Cosmic Dodge — GPT-6 Astra | What the Ai</title>
 <meta name="description" content="Play Cosmic Dodge by GPT-6 Astra: dodge asteroids, use shields and Burst, and climb endless levels in this free browser arcade game." />
 <link rel="canonical" href="https://whatthe.ai/games/cosmic_dodge/cosmic_dodge_gpt6_astra.html" />
@@ -156,14 +156,14 @@
               Drag anywhere to steer · tap Burst for protection
             </p>
             <div class="ranking-links" aria-label="Rankings">
-              <button type="button" data-ranking="session">
-                Session ranking
+              <button type="button" data-ranking="device">
+                This device
               </button>
-              <button type="button" data-ranking="global">
+              <button type="button" data-ranking="everyone">
                 Global ranking <span aria-hidden="true">↗</span>
               </button>
             </div>
-            <button class="personal-record" type="button" data-ranking="local">
+            <button class="personal-record" type="button" data-ranking="device">
               PERSONAL BEST <strong id="personal-best">—</strong>
               <span id="personal-best-caption"
                 >Your best runs on this device.</span
@@ -201,10 +201,10 @@
               FLY AGAIN <span aria-hidden="true">↗</span>
             </button>
             <div class="ranking-links" aria-label="Round rankings">
-              <button type="button" data-ranking="session">
-                Session ranking
+              <button type="button" data-ranking="device">
+                This device
               </button>
-              <button type="button" data-ranking="global">
+              <button type="button" data-ranking="everyone">
                 Global ranking <span aria-hidden="true">↗</span>
               </button>
             </div>
@@ -264,40 +264,6 @@
           DANGER</span
         ><span class="credit">MADE WITH GPT-6 ASTRA</span>
       </footer>
-      <dialog id="records-dialog" aria-labelledby="records-title">
-        <div class="dialog-heading">
-          <div>
-            <p class="eyebrow">MAKE YOUR MARK</p>
-            <h2 id="records-title">Rankings</h2>
-          </div>
-          <button
-            class="icon-button close-dialog"
-            type="button"
-            aria-label="Close rankings"
-          >
-            ×
-          </button>
-        </div>
-        <div class="tabs" role="group" aria-label="Leaderboard scope">
-          <button
-            id="session-tab"
-            class="active"
-            type="button"
-            aria-pressed="true"
-          >
-            Session
-          </button>
-          <button id="global-tab" type="button" aria-pressed="false">
-            Global
-          </button>
-          <button id="local-tab" type="button" aria-pressed="false">
-            Device bests
-          </button>
-        </div>
-        <h3 class="board-heading" id="board-heading">Session ranking</h3>
-        <ol id="leaderboard"></ol>
-        <p id="board-status" role="status"></p>
-      </dialog>
       <dialog id="help-dialog" aria-labelledby="help-title">
         <div class="dialog-heading">
           <div>

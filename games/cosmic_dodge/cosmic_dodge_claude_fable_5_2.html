@@ -8,7 +8,7 @@
     <link rel="preload" href="/fonts/unbounded-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="claude_fable_5_2/game.css?v=1" />
     <script src="/js/common/blocklist.js" defer></script>
-    <script type="module" src="claude_fable_5_2/game.js?v=2"></script>
+    <script type="module" src="claude_fable_5_2/game.js?v=3"></script>
 <title>Cosmic Dodge — Claude Fable 5.2 | What the Ai</title>
 <meta name="description" content="Play Cosmic Dodge by Claude Fable 5.2: graze asteroids to build Flow, bend time to escape, and chase the daily run in this free browser arcade game." />
 <link rel="canonical" href="https://whatthe.ai/games/cosmic_dodge/cosmic_dodge_claude_fable_5_2.html" />
@@ -116,20 +116,6 @@
       <div class="banner" id="banner" role="status" aria-live="polite"></div>
       <button class="warp" id="btn-warp" type="button" hidden aria-label="Hold to warp time">Warp</button>
       <p class="credit">Made with Claude Fable 5.2</p>
-
-      <dialog id="dlg-ranks" aria-labelledby="ranks-title">
-        <div class="dlg-head">
-          <h2 id="ranks-title">Rankings</h2>
-          <button class="chip icon" type="button" data-close aria-label="Close rankings">×</button>
-        </div>
-        <div class="tabs" role="group" aria-label="Ranking">
-          <button type="button" data-board="daily" aria-pressed="false">Today</button>
-          <button type="button" data-board="global" aria-pressed="false">All time</button>
-          <button type="button" data-board="local" aria-pressed="true">This device</button>
-        </div>
-        <ol class="board" id="board"></ol>
-        <p class="status" id="board-status" role="status"></p>
-      </dialog>
 
       <dialog id="dlg-help" aria-labelledby="help-title">
         <div class="dlg-head">

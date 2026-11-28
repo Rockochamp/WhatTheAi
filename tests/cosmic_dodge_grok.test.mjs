@@ -8,14 +8,13 @@ import {
   difficultyAt,
 } from "../games/cosmic_dodge/grok_4_6/engine.js";
 import {
-  addRecord,
   rankRecords,
-  RECORD_KEY,
-  readRecords,
   isLiveSite,
-  saveGlobalRecord,
-  fetchGlobalRecords,
+  rules,
+  BOARD,
 } from "../games/cosmic_dodge/grok_4_6/records.js";
+import { createRankings } from "../js/rankings/rankings.js";
+import { fakeFirestore, fakeStorage } from "./helpers/firestore.mjs";
 
 function flight() {
   const f = new Flight({ seed: 53 });
@@ -349,14 +348,9 @@ test("long runs stay finite and cleanup keeps the simulation bounded", () => {
     assert.ok(f.level >= 7);
   }
 });
-test("record storage sorts, deduplicates runs, and survives corruption", () => {
-  let raw = null;
-  const store = {
-    getItem: () => raw,
-    setItem: (_, value) => {
-      raw = value;
-    },
-  };
+test("device records sort, deduplicate runs, and survive corruption", () => {
+  const storage = fakeStorage();
+  const key = "whattheai.rankings.cosmic_dodge/grok_4_6";
   const one = {
     id: "one",
     playerName: "<script>pilot</script>",
@@ -367,112 +361,101 @@ test("record storage sorts, deduplicates runs, and survives corruption", () => {
   };
   const two = {
     id: "two",
-    playerName: "Grok",
+    playerName: "Astra",
     score: 900,
     level: 91,
     ruleset: 1,
     elapsed: 9,
   };
-  let result = addRecord([], one, store);
-  result = addRecord(result.records, two, store);
-  result = addRecord(result.records, two, store);
-  assert.equal(result.records.length, 2);
-  assert.equal(readRecords(store)[0].score, 900);
-  raw = "{";
-  assert.deepEqual(readRecords(store), []);
-  raw = "{}";
-  assert.deepEqual(readRecords(store), []);
+  const device = createRankings(BOARD, rules, { storage, live: false });
+  device.finish(one);
+  device.finish(two);
+  device.finish(two);
+  assert.equal(device.device().length, 2);
+  assert.equal(device.device()[0].score, 900);
+  for (const broken of ["{", "{}", "[]", "null"]) {
+    storage.setItem(key, broken);
+    assert.deepEqual(
+      createRankings(BOARD, rules, { storage, live: false }).device(),
+      [],
+      broken,
+    );
+  }
 });
-test("blocked storage preserves a session record", () => {
-  const blocked = {
-    getItem() {
-      throw new Error();
-    },
-    setItem() {
-      throw new Error();
-    },
-  };
-  assert.deepEqual(readRecords(blocked), []);
-  const result = addRecord(
-    [],
-    {
-      id: "one",
-      playerName: "Grok",
-      score: 100,
-      level: 11,
-      ruleset: 1,
-      elapsed: 5,
-    },
-    blocked,
+test("runs saved before the shared rankings are still on the device", () => {
+  const storage = fakeStorage();
+  const run = (id, score) => ({
+    id,
+    playerName: "Astra",
+    score,
+    level: Math.floor(score / 10) + 1,
+    ruleset: 1,
+    elapsed: 9,
+  });
+  assert.deepEqual(BOARD.oldKeys, ["cosmic_dodge_grok_4_6_levels_v1"]);
+  storage.setItem(BOARD.oldKeys[0], JSON.stringify([run("b", 40), run("a", 90)]));
+  const device = createRankings(BOARD, rules, { storage, live: false });
+  assert.deepEqual(
+    device.device().map((r) => r.id),
+    ["a", "b"],
   );
+});
+test("blocked storage keeps a run until the tab closes", () => {
+  const device = createRankings(BOARD, rules, {
+    storage: fakeStorage({ blocked: true }),
+    live: false,
+  });
+  assert.deepEqual(device.device(), []);
+  const result = device.finish({
+    id: "one",
+    playerName: "Astra",
+    score: 100,
+    level: 11,
+    ruleset: 1,
+    elapsed: 5,
+  });
   assert.equal(result.persisted, false);
-  assert.equal(result.records.length, 1);
+  assert.equal(device.device().length, 1);
 });
 test("local test processes cannot access the production leaderboard", () => {
   assert.equal(isLiveSite(), false);
 });
-test("global retries record a run and increment the counter only once (mock database)", async () => {
-  const saved = new Map();
-  let counter = 0;
-  const fakeDB = {
-    collection(name) {
-      return {
-        doc(id) {
-          return { name, id };
-        },
-        orderBy(field, direction) {
-          assert.equal(field, "score");
-          assert.equal(direction, "desc");
-          return {
-            limit() {
-              return {
-                get: async () => ({
-                  docs: [...saved].map(([id, value]) => ({
-                    id,
-                    data: () => value,
-                  })),
-                }),
-              };
-            },
-          };
-        },
-      };
-    },
-    async runTransaction(callback) {
-      await callback({
-        get: async (ref) => ({ exists: saved.has(ref.id) }),
-        set(ref, data) {
-          if (ref.name === "globalStats") counter++;
-          else saved.set(ref.id, data);
-        },
-      });
-    },
+test("a run sent twice is recorded once and counted once (stand-in database)", async () => {
+  const db = fakeFirestore();
+  const live = createRankings(BOARD, rules, {
+    storage: fakeStorage(),
+    fetch: db.fetch,
+    live: true,
+  });
+  const record = {
+    id: "same-run",
+    round: 1,
+    playerName: "Pilot",
+    score: 700,
+    level: 71,
+    ruleset: 1,
+    elapsed: 35,
+    distance: 9000,
+    nearMisses: 4,
+    starlight: 2,
+    style: 120,
   };
-  const firestore = () => fakeDB;
-  firestore.FieldValue = {
-    serverTimestamp: () => "mock-time",
-    increment: (value) => value,
-  };
-  globalThis.location = { hostname: "whatthe.ai" };
-  globalThis.window = { firebase: { apps: [{}], firestore } };
-  try {
-    const record = {
-      id: "same-run",
-      playerName: "Pilot",
-      score: 700,
-      level: 71,
-      ruleset: 1,
-      elapsed: 35,
-    };
-    await saveGlobalRecord(record);
-    await saveGlobalRecord(record);
-    assert.equal(counter, 1);
-    assert.equal(saved.size, 1);
-    assert.equal((await fetchGlobalRecords())[0].score, 700);
-  } finally {
-    delete globalThis.location;
-    delete globalThis.window;
-  }
+  await live.submit(record);
+  await live.submit(record);
+  const rows = db.rows(BOARD.collection);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(
+    Object.keys(rows[0]).sort(),
+    ["distance", "elapsed", "id", "level", "nearMisses", "playerName", "round", "ruleset", "score", "starlight", "style", "timestamp", "version"],
+    "the row holds what this edition has always stored",
+  );
+  assert.equal(rows[0].version, BOARD.stamp.version);
+  assert.equal(db.rows("globalStats")[0].totalGamesPlayed, 1);
+  assert.equal((await live.top())[0].score, 700);
+  assert.deepEqual(rules.row(record), {
+    score: "Level 71",
+    detail: "700 asteroids, 0:35",
+  });
 });
 
 test("level rankings exclude old point runs and prefer progress over style", () => {
@@ -494,7 +477,7 @@ test("level rankings exclude old point runs and prefer progress over style", () 
     ranked.map((r) => r.id),
     ["higher", "a", "lower"],
   );
-  assert.equal(RECORD_KEY, "cosmic_dodge_grok_4_6_levels_v1");
+  assert.equal(BOARD.collection, "leaderboard_cosmic_dodge_grok_4_6_levels_v1");
 });
 
 test("close calls refund burst cooldown", () => {
@@ -590,6 +573,6 @@ test("wells freeze while paused", () => {
   assert.equal(JSON.stringify(f.wells), before);
 });
 test("Grok records are isolated from the Astra leaderboard key", () => {
-  assert.equal(RECORD_KEY, "cosmic_dodge_grok_4_6_levels_v1");
-  assert.notEqual(RECORD_KEY, "cosmic_dodge_gpt6_astra_levels_v3");
+  assert.equal(BOARD.collection, "leaderboard_cosmic_dodge_grok_4_6_levels_v1");
+  assert.notEqual(BOARD.collection, "leaderboard_cosmic_dodge_gpt6_astra_levels_v3");
 });
