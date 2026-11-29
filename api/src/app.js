@@ -8,6 +8,7 @@
 //   GET  /v1/health
 //   GET  /v1/rankings/:game/:edition          a board, best first
 //   GET  /v1/rankings/:game/:edition/place    where a score would stand
+//   GET  /v1/rankings/:game/:edition/champions  the best of each finished week
 //   POST /v1/rankings/:game/:edition          add one result
 //   GET  /v1/plays                            how often every board was played
 //   GET  /v1/said                             the board of statements
@@ -19,7 +20,7 @@
 // { error: { code, message } } and a matching status.
 import { BOARDS } from "../../js/rankings/boards.js";
 import { Problem, notFound } from "./http.js";
-import { addResult, listPlays, listResults, placeOfScore } from "./rankings.js";
+import { addResult, listChampions, listPlays, listResults, placeOfScore } from "./rankings.js";
 import { addPost, listPosts, readThread, votePost } from "./said.js";
 import { migrate } from "./schema.js";
 
@@ -96,6 +97,11 @@ async function route({ method, url, body, env, visitor, now }) {
       await allow(env.READS, visitor);
       return [200, await placeOfScore(db, board, url.searchParams)];
     }
+    if (extra === "champions") {
+      if (method !== "GET") throw wrongMethod("GET");
+      await allow(env.READS, visitor);
+      return [200, await listChampions(db, board, url.searchParams, now)];
+    }
     throw notFound();
   }
 
@@ -136,16 +142,23 @@ async function route({ method, url, body, env, visitor, now }) {
 }
 
 /**
- * A database that has just been created has no tables yet. The first request
- * that notices creates them and is then answered as if they had always been
- * there, so setting the service up never needs a separate step.
+ * A database that has just been created has no tables yet, and one from an
+ * earlier version of the service lacks what was added since. The first
+ * request that notices brings the database up to date and is then answered as
+ * if it had always been so: setting the service up, or changing what it
+ * keeps, never needs a separate step.
  */
 async function heal(env, work) {
   try {
     return await work();
   } catch (error) {
-    if (error instanceof Problem || !/no such table/i.test(String(error?.message))) throw error;
-    await migrate(env.DB);
+    if (error instanceof Problem || !/no such table|no such column|has no column named/i.test(String(error?.message))) throw error;
+    try {
+      await migrate(env.DB);
+    } catch (problem) {
+      // Two requests can notice at the same moment. The one that comes second finds the work done.
+      if (!/duplicate column name/i.test(String(problem?.message))) throw problem;
+    }
     return work();
   }
 }

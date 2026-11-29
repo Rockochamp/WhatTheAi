@@ -1,10 +1,11 @@
 // The site's service (api/): the real request handler on a real SQLite database.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PLACE_MAX } from "../api/src/rankings.js";
+import { weekKey } from "../api/src/http.js";
+import { PLACE_MAX, listPlays } from "../api/src/rankings.js";
 import { ANCESTORS_MAX, TEXT_MAX } from "../api/src/said.js";
 import { BOARDS } from "../js/rankings/boards.js";
-import { fakeService } from "./helpers/service.mjs";
+import { d1, fakeService } from "./helpers/service.mjs";
 
 const BOARD = "/v1/rankings/cosmic_dodge/claude_fable_5_2";
 const result = (id, score, more = {}) => ({ id, name: "Mira", score, ...more });
@@ -243,7 +244,7 @@ test("the daily list is today's shared runs; every run also counts for good", as
   assert.deepEqual((await service.call("GET", `${BOARD}?scope=today`)).body.rows.map((row) => row.id), ["daily-today"]);
   assert.deepEqual((await service.call("GET", BOARD)).body.rows.map((row) => row.id), ["daily-old", "daily-yesterday", "free-play", "daily-today", "daily-odd"]);
   assert.deepEqual(service.rows("cosmic_dodge/claude_fable_5_2").map((row) => row.day), [today, yesterday, null, null, null]);
-  assert.equal((await service.call("GET", `${BOARD}?scope=week`)).status, 400);
+  assert.equal((await service.call("GET", `${BOARD}?scope=month`)).status, 400);
 
   // The next day the list starts empty again.
   service.now += 864e5;
@@ -267,8 +268,7 @@ test("a hidden result is on no list and in no count, but stays counted as played
 
 test("how often every board was played, in one answer", async () => {
   const service = fakeService();
-  const UNCOUNTED = Object.keys(BOARDS).filter((id) => BOARDS[id].total === false);
-  assert.deepEqual((await service.call("GET", "/v1/plays")).body, { boards: {}, total: 0, since: null, uncounted: UNCOUNTED });
+  assert.deepEqual((await service.call("GET", "/v1/plays")).body, { boards: {}, total: 0, since: null, uncounted: [] });
 
   await service.call("POST", BOARD, result("a", 10));
   await service.call("POST", BOARD, result("b", 20));
@@ -281,16 +281,36 @@ test("how often every board was played, in one answer", async () => {
   assert.equal(plays.body.since, service.rows("cosmic_dodge/claude_fable_5_2")[0].at, "the moment the first result was taken");
 });
 
-test("a board whose rows are not one per game is named as uncounted instead of counted wrongly", async () => {
+test("a game that reaches its board in steps is one game played", async () => {
   const service = fakeService();
   const journeys = "leo_fire_evolution/claude_fable_5_2";
-  assert.equal(BOARDS[journeys].total, false, "a journey there adds a row for every place it lights");
+  assert.equal(BOARDS[journeys].run, "-p", "a journey there adds a row for every place it lights");
+  // One journey of three places, and one whose first two places never arrived.
   for (const place of [1, 2, 3]) await service.call("POST", `/v1/rankings/${journeys}`, result(`one-p${place}`, place * 100));
-  await service.call("POST", BOARD, result("a", 1));
+  await service.call("POST", `/v1/rankings/${journeys}`, result("two-p3", 250));
+  await service.call("POST", `/v1/rankings/${journeys}`, result("two-p3", 250));
+  await service.call("POST", `/v1/rankings/${journeys}`, result("two-p4", 400));
+  // Ids that only look alike are other journeys.
+  await service.call("POST", `/v1/rankings/${journeys}`, result("one-p-p1", 10));
+  await service.call("POST", `/v1/rankings/${journeys}`, result("on-p1", 10));
+  assert.equal(service.rows(journeys).length, 7, "every row is on the board");
+  assert.equal(service.plays(journeys), 4);
   const plays = await service.call("GET", "/v1/plays");
-  assert.deepEqual(plays.body.boards, { "cosmic_dodge/claude_fable_5_2": 1 });
-  assert.equal(plays.body.total, 1);
-  assert.deepEqual(plays.body.uncounted, [journeys]);
+  assert.deepEqual(plays.body.boards, { [journeys]: 4 });
+  assert.deepEqual(plays.body.uncounted, []);
+  assert.equal((await service.call("GET", `/v1/rankings/${journeys}`)).body.plays, 4);
+  // On every other board a row is a game, whatever its id looks like.
+  await service.call("POST", BOARD, result("run-p1", 1));
+  await service.call("POST", BOARD, result("run-p2", 2));
+  assert.equal(service.plays("cosmic_dodge/claude_fable_5_2"), 2);
+});
+
+test("a board whose counter would mislead is named as uncounted instead of counted wrongly", async () => {
+  const service = fakeService();
+  await service.call("POST", BOARD, result("a", 1));
+  await service.call("POST", "/v1/rankings/kenai/grokbot", result("b", 1));
+  const boards = { "cosmic_dodge/claude_fable_5_2": {}, "kenai/grokbot": { total: false } };
+  assert.deepEqual(await listPlays(d1(service.sqlite), boards), { boards: { "cosmic_dodge/claude_fable_5_2": 1 }, total: 1, since: service.rows("cosmic_dodge/claude_fable_5_2")[0].at, uncounted: ["kenai/grokbot"] });
 });
 
 test("a board that is no longer on the site is left out of the play counts", async () => {
@@ -302,11 +322,189 @@ test("a board that is no longer on the site is left out of the play counts", asy
   assert.equal(plays.body.total, 1);
 });
 
+/* ------------------------------------------------------------ weeks */
+
+const DAY = 864e5;
+const at = (iso) => Date.parse(iso);
+
+test("a week is named by its Monday, in JavaScript and in the database alike", () => {
+  assert.deepEqual(
+    ["2026-11-23T00:00:00Z", "2026-11-29T23:59:59Z", "2026-11-30T00:00:00Z", "2027-01-01T12:00:00Z", "2024-12-30T05:00:00Z", "2028-02-29T10:00:00Z"].map((iso) => weekKey(at(iso))),
+    ["2026-11-23", "2026-11-23", "2026-11-30", "2026-12-28", "2024-12-30", "2028-02-28"],
+  );
+  // The upgrade of an older database writes each row's week in SQL. Both ways have to agree on every day.
+  const { sqlite } = fakeService();
+  const inSql = sqlite.prepare("SELECT date(? / 1000, 'unixepoch', 'weekday 0', '-6 days') AS week");
+  for (let ms = at("2026-01-01T00:00:00Z"); ms < at("2029-01-10T00:00:00Z"); ms += 7 * 3600e3 + 13e3) assert.equal(inSql.get(ms).week, weekKey(ms), new Date(ms).toISOString());
+});
+
+test("this week's list is what arrived since Monday, and on Monday it starts empty again", async () => {
+  const service = fakeService();
+  service.now = at("2026-11-25T10:00:00Z"); // a Wednesday
+  service.seed("cosmic_dodge/claude_fable_5_2", { id: "old-best", score: 9000, at: at("2026-11-20T10:00:00Z") });
+  service.seed("cosmic_dodge/claude_fable_5_2", { id: "sunday-night", score: 800, at: at("2026-11-22T23:59:59Z") });
+  service.seed("cosmic_dodge/claude_fable_5_2", { id: "monday-morning", score: 700, at: at("2026-11-23T00:00:00Z") });
+  await service.call("POST", BOARD, result("now", 100));
+  await service.call("POST", BOARD, result("now-better", 300));
+  await service.call("POST", "/v1/rankings/kenai/grokbot", result("elsewhere", 1));
+  service.sqlite.exec("UPDATE results SET hidden = 1 WHERE id = 'now-better'");
+
+  const week = await service.call("GET", `${BOARD}?scope=week`);
+  assert.equal(week.body.week, "2026-11-23");
+  assert.deepEqual(week.body.rows.map((row) => row.id), ["monday-morning", "now"]);
+  assert.equal(week.body.plays, 5, "the play count stays the board's, as on every list");
+  assert.deepEqual((await service.call("GET", `${BOARD}?scope=week&max=500&limit=1`)).body.rows.map((row) => row.id), ["now"]);
+  assert.deepEqual((await service.call("GET", BOARD)).body.rows.map((row) => row.id), ["old-best", "sunday-night", "monday-morning", "now"]);
+  assert.equal((await service.call("GET", BOARD)).body.week, undefined);
+
+  service.now = at("2026-11-29T23:59:59Z");
+  assert.equal((await service.call("GET", `${BOARD}?scope=week`)).body.rows.length, 2, "Sunday night is still this week");
+  service.now = at("2026-11-30T00:00:00Z");
+  const next = await service.call("GET", `${BOARD}?scope=week`);
+  assert.deepEqual([next.body.week, next.body.rows], ["2026-11-30", []]);
+  assert.equal((await service.call("GET", BOARD)).body.rows.length, 4, "and nothing is ever taken off the board itself");
+});
+
+test("an edition with several boards has a week for each of them", async () => {
+  const service = fakeService();
+  const racer = "/v1/rankings/leo_smash_race/astra_6_2";
+  await service.call("POST", racer, result("a", 10, { part: "table=neon" }));
+  await service.call("POST", racer, result("b", 20, { part: "table=moon" }));
+  assert.deepEqual((await service.call("GET", `${racer}?scope=week&part=table%3Dneon`)).body.rows.map((row) => row.id), ["a"]);
+  assert.equal((await service.call("GET", `${racer}?scope=week`)).status, 400, "which table?");
+});
+
+test("the champions are the best of each finished week, newest week first", async () => {
+  const service = fakeService();
+  const board = "cosmic_dodge/claude_fable_5_2";
+  service.now = at("2026-11-25T10:00:00Z"); // week of 23 November
+  const seed = (id, score, iso, more = {}) => service.seed(board, { id, name: id, score, at: at(iso), ...more });
+  seed("w16-a", 500, "2026-11-16T08:00:00Z");
+  seed("w16-b", 900, "2026-11-22T20:00:00Z");
+  seed("w16-c", 900, "2026-11-22T21:00:00Z"); // as good as w16-b, and later
+  seed("w16-d", 100, "2026-11-18T08:00:00Z");
+  seed("w16-cheat", 99999, "2026-11-19T08:00:00Z", { hidden: 1 });
+  seed("w02-a", 700, "2026-11-03T08:00:00Z");
+  // Nothing in the week of 9 November.
+  seed("w26-a", 50, "2026-10-28T08:00:00Z");
+  seed("long-ago", 1, "2026-08-01T08:00:00Z");
+  await service.call("POST", BOARD, result("this-week", 123456));
+
+  const champions = await service.call("GET", `${BOARD}/champions`);
+  assert.equal(champions.status, 200);
+  assert.deepEqual(champions.body.weeks.map((entry) => [entry.week, entry.rows.map((row) => row.id)]), [
+    ["2026-11-16", ["w16-b", "w16-c", "w16-a"]],
+    ["2026-11-02", ["w02-a"]],
+    ["2026-10-26", ["w26-a"]],
+  ]);
+  assert.deepEqual(Object.keys(champions.body.weeks[0].rows[0]).sort(), ["at", "data", "id", "name", "score"]);
+  assert.deepEqual((await service.call("GET", `${BOARD}/champions?weeks=1`)).body.weeks.map((entry) => entry.week), ["2026-11-16"]);
+  assert.deepEqual((await service.call("GET", `${BOARD}/champions?weeks=99`)).body.weeks.length, 3, "at most twelve weeks back");
+  assert.deepEqual((await service.call("GET", `${BOARD}/champions?max=600`)).body.weeks[0].rows.map((row) => row.id), ["w16-a", "w16-d"]);
+
+  // The week that is still running has no champion yet. Once it is over, it has.
+  service.now = at("2026-11-30T00:00:01Z");
+  assert.deepEqual((await service.call("GET", `${BOARD}/champions`)).body.weeks[0], { week: "2026-11-23", rows: (await service.call("GET", BOARD)).body.rows.filter((row) => row.id === "this-week") });
+
+  assert.deepEqual((await service.call("GET", "/v1/rankings/kenai/grokbot/champions")).body, { week: "2026-11-30", weeks: [] });
+  assert.equal(champions.body.week, "2026-11-23", "the week that was running when it was asked");
+  const wrong = await service.call("POST", `${BOARD}/champions`, {});
+  assert.deepEqual([wrong.status, wrong.headers.get("Allow")], [405, "GET"]);
+  assert.equal((await service.call("GET", `${BOARD}/champions/more`)).status, 404);
+});
+
+test("a board whose rows fold into one result per game hands over enough rows to fold, for fewer weeks", async () => {
+  const service = fakeService();
+  const journeys = "leo_fire_evolution/claude_fable_5_2";
+  service.now = at("2026-11-25T10:00:00Z");
+  for (let place = 1; place <= 10; place++) service.seed(journeys, { id: `one-p${place}`, score: place * 10, at: at("2026-11-17T08:00:00Z") + place });
+  for (const week of ["2026-11-10", "2026-11-03", "2026-10-27"]) service.seed(journeys, { id: `w${week}-p1`, score: 5, at: at(`${week}T08:00:00Z`) });
+  const champions = await service.call("GET", `/v1/rankings/${journeys}/champions?weeks=12`);
+  assert.deepEqual(champions.body.weeks.map((entry) => [entry.week, entry.rows.length]), [["2026-11-16", 10], ["2026-11-09", 1], ["2026-11-02", 1]]);
+});
+
+/* ------------------------------------------------------------ a database from before */
+
+test("a database from the first version brings itself up to date at the first request that needs to", async () => {
+  const service = fakeService({ tables: "first" });
+  const board = "cosmic_dodge/claude_fable_5_2";
+  service.now = at("2026-12-02T09:00:00Z"); // Wednesday, week of 30 November
+  service.seed(board, { id: "first-day", score: 500, at: at("2026-11-29T14:00:00Z") });
+  service.seed(board, { id: "monday", score: 300, at: at("2026-11-30T07:00:00Z") });
+  service.seed("kenai/grokbot", { id: "k", score: 1, at: at("2026-11-29T15:00:00Z") });
+  assert.equal(service.plays(board), 2);
+  const columns = () => service.sqlite.prepare("PRAGMA table_info(results)").all().map((column) => column.name);
+  const made = (type) => service.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = ? AND name LIKE 'results%' ORDER BY name").all(type).map((row) => row.name);
+  assert.ok(!columns().includes("week"));
+
+  // Reading the lists it always had needs nothing new, and changes nothing.
+  assert.deepEqual((await service.call("GET", BOARD)).body.rows.map((row) => row.id), ["first-day", "monday"]);
+  assert.ok(!columns().includes("week"));
+
+  // Asking for this week does.
+  const week = await service.call("GET", `${BOARD}?scope=week`);
+  assert.equal(week.status, 200);
+  assert.deepEqual(week.body.rows.map((row) => row.id), ["monday"], "rows from before have the week they arrived in");
+  assert.deepEqual(columns().slice(-2), ["week", "counted"]);
+  assert.deepEqual(made("index"), ["results_day", "results_top", "results_week"]);
+  assert.deepEqual(made("trigger"), ["results_counted"], "one trigger counts, not two");
+  assert.deepEqual(service.sqlite.prepare("SELECT id, week, counted FROM results ORDER BY seq").all().map((row) => ({ ...row })), [
+    { id: "first-day", week: "2026-11-23", counted: 1 },
+    { id: "monday", week: "2026-11-30", counted: 1 },
+    { id: "k", week: "2026-11-23", counted: 1 },
+  ]);
+  assert.deepEqual((await service.call("GET", `${BOARD}/champions`)).body.weeks.map((entry) => [entry.week, entry.rows[0].id]), [["2026-11-23", "first-day"]]);
+
+  // A result added afterwards is counted once, and nothing that was there is lost.
+  assert.equal((await service.call("POST", BOARD, result("new", 400))).status, 201);
+  assert.equal(service.plays(board), 3);
+  assert.deepEqual((await service.call("GET", `${BOARD}?scope=week`)).body.rows.map((row) => row.id), ["new", "monday"]);
+  assert.equal(service.plays("kenai/grokbot"), 1);
+});
+
+test("a result is the first thing an older database is asked for: it is taken, and counted once", async () => {
+  const service = fakeService({ tables: "first" });
+  service.seed("cosmic_dodge/claude_fable_5_2", { id: "before", score: 1 });
+  const added = await service.call("POST", BOARD, result("after", 2));
+  assert.deepEqual([added.status, added.body.fresh, added.body.plays], [201, true, 2]);
+  assert.deepEqual(service.sqlite.prepare("SELECT id, week IS NOT NULL AS dated FROM results ORDER BY seq").all().map((row) => ({ ...row })), [{ id: "before", dated: 1 }, { id: "after", dated: 1 }]);
+});
+
+test("two requests that meet an older database at the same moment are both answered", async () => {
+  const service = fakeService({ tables: "first" });
+  service.seed("cosmic_dodge/claude_fable_5_2", { id: "before", score: 1 });
+  const answers = await Promise.all([1, 2, 3].map(() => service.call("GET", `${BOARD}?scope=week`)));
+  assert.deepEqual(answers.map((answer) => [answer.status, answer.body.rows?.length]), [[200, 1], [200, 1], [200, 1]]);
+});
+
+test("bringing a database up to date twice changes nothing the second time", async () => {
+  const { migrate } = await import("../api/src/schema.js");
+  for (const tables of ["first", true, false]) {
+    const service = fakeService({ tables });
+    const db = d1(service.sqlite);
+    await migrate(db);
+    if (tables !== false) service.seed("cosmic_dodge/claude_fable_5_2", { id: "a", score: 1 });
+    const picture = () => JSON.stringify(service.sqlite.prepare("SELECT type, name, sql FROM sqlite_master ORDER BY name").all()) + JSON.stringify(service.sqlite.prepare("SELECT * FROM results").all());
+    const before = picture();
+    await migrate(db);
+    assert.equal(picture(), before, `tables: ${tables}`);
+  }
+  // A database that was just created ends up exactly like one that was brought up to date.
+  const shape = (tables) => {
+    const service = fakeService({ tables });
+    return migrate(d1(service.sqlite)).then(() => service.sqlite.prepare("SELECT name FROM sqlite_master ORDER BY name").all().map((row) => row.name).concat(service.sqlite.prepare("PRAGMA table_info(results)").all().map((c) => c.name).sort()));
+  };
+  assert.deepEqual(await shape("first"), await shape(false));
+});
+
 test("every list and count is answered from an index", async () => {
   const service = fakeService();
   await service.call("POST", BOARD, result("a", 1, { day: new Date(service.now).toISOString().slice(0, 10) }));
   await service.call("GET", `${BOARD}?max=100`);
   await service.call("GET", `${BOARD}?scope=today`);
+  await service.call("GET", `${BOARD}?scope=week&max=100`);
+  await service.call("GET", `${BOARD}/champions?max=100`);
+  await service.call("POST", "/v1/rankings/leo_fire_evolution/claude_fable_5_2", result("journey-p1", 1));
   await service.call("GET", `${BOARD}/place?score=1&max=100`);
   await service.call("GET", "/v1/plays");
   const said = await service.call("POST", "/v1/said", { text: "First." });
@@ -318,8 +516,12 @@ test("every list and count is answered from an index", async () => {
   await service.call("GET", `/v1/said/${said.body.post.id}`);
   await service.call("POST", `/v1/said/${said.body.post.id}/vote`, { from: null, to: "upvote" });
 
-  const reads = service.statements.filter(({ sql }) => /\bFROM (results|said|plays)\b/.test(sql) && !/^\s*(CREATE|INSERT INTO results)/.test(sql));
-  assert.ok(reads.length >= 17);
+  // Every statement that reads, and the one row a journey's result looks for before it is added.
+  const reads = service.statements
+    .filter(({ sql }) => /\bFROM (results|said|plays)\b/.test(sql) && !/^\s*CREATE/.test(sql))
+    .map(({ sql, values }) => (/^\s*INSERT INTO results/.test(sql) ? { sql: sql.match(/NOT EXISTS \((SELECT[^)]*)\)/)?.[1], values: values.slice(-3) } : { sql, values }))
+    .filter(({ sql }) => sql);
+  assert.ok(reads.length >= 24);
   for (const { sql, values } of reads) {
     const plan = service.sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...values).map((row) => row.detail).join(" | ");
     // What a statement answers is put in order after it is found: at most ANCESTORS_MAX rows.

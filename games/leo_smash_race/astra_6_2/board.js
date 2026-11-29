@@ -2,8 +2,8 @@
 // this device, the boards, the racer's name and the rankings panel are the
 // site's own (js/rankings); this file only says what a race is here and how
 // two races compare. Every finished race goes to its table's board by itself.
-import { createRankings, player, runId } from '../../../js/rankings/rankings.js?v=1';
-import { BOARDS } from '../../../js/rankings/boards.js?v=1';
+import { createRankings, player, runId } from '../../../js/rankings/rankings.js?v=2';
+import { BOARDS } from '../../../js/rankings/boards.js?v=2';
 import { DRIVERS, TABLES } from './sim.js';
 
 export const BOARD = BOARDS['leo_smash_race/astra_6_2'];

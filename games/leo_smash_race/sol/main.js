@@ -1,7 +1,7 @@
 import { CIRCUITS, RACERS, INPUT, STEP, createRace, position, result, step } from './sim.js?v=2';
 import { RaceView, drawMap, spriteURL } from './render.js?v=2';
 import { RaceSound } from './audio.js?v=2';
-import { ALIASES, rankings, player } from './board.js?v=3';
+import { ALIASES, rankings, player } from './board.js?v=4';
 import { FACES, MOVES, createCube, faceColors, solved, turn } from './cube.js';
 
 const $ = id => document.getElementById(id);

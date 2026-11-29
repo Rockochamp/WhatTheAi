@@ -102,7 +102,7 @@ test("the rankings are imported under one address everywhere, and each edition's
     }
   for (const module of ["js/rankings/rankings.js", "js/rankings/boards.js"]) {
     const versions = new Set(addresses.get(module)?.values());
-    assert.deepEqual([...versions], ["?v=1"], `${module} is imported as ${[...versions].join(" and ")}`);
+    assert.deepEqual([...versions], ["?v=2"], `${module} is imported as ${[...versions].join(" and ")}`);
   }
   assert.equal(addresses.has("js/rankings/panel.js"), false, "the panel is opened through rankings.open(), never imported by a game");
   // A file that imports the rankings must itself be reachable under one address only,

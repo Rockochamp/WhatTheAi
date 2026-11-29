@@ -17,8 +17,12 @@
 //              one system; read once, so nobody loses their own records.
 //   noun       What one result is called, singular and plural.
 //   fetch      How many rows to read at least, where several rows fold into
-//              one result. `placement: false` and `total: false` where a
-//              row's standing or the counter would mislead for that reason.
+//              one result. `placement: false` where a row's standing would
+//              mislead for that reason.
+//   run        For such a board: what separates the id of a game from the
+//              step in a row's id ("-p" in "k3x9-p4"). The rows of one game
+//              then count as one game played, not as one each.
+//   total      `false` where the counter would mislead all the same.
 //
 // To add an edition: add its entry here, then create its rankings with
 // createRankings(BOARDS["game/edition"], rules). See README.md.
@@ -83,15 +87,15 @@ const boards = {
   "leo_smash_race/astra_6_2": { ...RACER, edition: "GPT 6.2 Astra", parts: ["table"] },
 
   /* Leo’s Fire Evolution */
-  // A journey adds a row for every place it lights, so the counter counts
-  // places, not journeys, and a row's standing cannot be counted either.
+  // A journey adds a row for every place it lights ("<journey>-p<places>"). The
+  // rows of a journey count as one journey; a row's standing cannot be counted.
   "leo_fire_evolution/claude_fable_5_2": {
     ...FIRE,
     ...claude("leo_fire_evolution"),
     noun: { en: ["journey", "journeys"], de: ["Reise", "Reisen"] },
     fetch: 100,
+    run: "-p",
     placement: false,
-    total: false,
   },
   // One board per world.
   "leo_fire_evolution/ember": {

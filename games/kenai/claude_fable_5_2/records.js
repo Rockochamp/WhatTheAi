@@ -1,8 +1,8 @@
 // Life records: what one life looks like and how two compare. Keeping them on
 // this device, the shared board and the rankings panel are the site's
 // (js/rankings).
-import { createRankings, player, bindNameField } from "../../../js/rankings/rankings.js?v=1";
-import { BOARDS } from "../../../js/rankings/boards.js?v=1";
+import { createRankings, player, bindNameField } from "../../../js/rankings/rankings.js?v=2";
+import { BOARDS } from "../../../js/rankings/boards.js?v=2";
 import { RULESET, MAX_AGE } from "./life.js?v=1";
 import { AMBITIONS } from "./story.js?v=1";
 

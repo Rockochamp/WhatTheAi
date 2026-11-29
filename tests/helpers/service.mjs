@@ -6,7 +6,8 @@
 // way a Worker speaks to D1 (prepare, bind, all, run, first, batch).
 import { DatabaseSync } from "node:sqlite";
 import { handle } from "../../api/src/app.js";
-import { migrate } from "../../api/src/schema.js";
+import { weekKey } from "../../api/src/http.js";
+import { SCHEMA } from "../../api/src/schema.js";
 
 /** The page the requests come from, as a browser on the site would say it. */
 export const ORIGIN = "https://whatthe.ai";
@@ -57,6 +58,11 @@ export function d1(sqlite = new DatabaseSync(":memory:"), log = () => {}) {
 /**
  * The service with an empty database. `fetch` is what a page's fetch() would
  * reach; everything else is for a test to look inside or set a scene.
+ */
+/**
+ * `tables`: true for a database that is up to date, false for one that was
+ * just created and has nothing yet, and "first" for one left as the first
+ * version of the service made it (see FIRST_SCHEMA below).
  */
 export function fakeService({ offline = false, tables = true, limits = {} } = {}) {
   const sqlite = new DatabaseSync(":memory:");
@@ -114,9 +120,10 @@ export function fakeService({ offline = false, tables = true, limits = {} } = {}
     /** Puts a result straight onto a board, as an earlier game would have. */
     seed(board, { id, name = "Anonymous", score, part = "", day = null, data = {}, at, hidden = 0 }) {
       clock += 1000;
+      const first = tables === "first";
       sqlite
-        .prepare("INSERT INTO results (board, part, id, name, score, day, data, at, hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(board, part, id, name, score, day, JSON.stringify(data), at ?? clock, hidden);
+        .prepare(`INSERT INTO results (board, part, id, name, score, day, data, at, hidden${first ? "" : ", week"}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?${first ? "" : ", ?"})`)
+        .run(board, part, id, name, score, day, JSON.stringify(data), at ?? clock, hidden, ...(first ? [] : [weekKey(at ?? clock)]));
     },
     said: {
       rows: () => all("SELECT * FROM said ORDER BY seq"),
@@ -130,7 +137,7 @@ export function fakeService({ offline = false, tables = true, limits = {} } = {}
       },
     },
   };
-  if (tables) for (const statement of migrateNow()) sqlite.exec(statement);
+  if (tables) for (const statement of tables === "first" ? FIRST_SCHEMA : SCHEMA) sqlite.exec(statement);
   return service;
 }
 
@@ -144,12 +151,26 @@ function readable(body) {
   }
 }
 
-/** The table statements, for a database that should have them from the start. */
-function migrateNow() {
-  const statements = [];
-  migrate({ prepare: (sql) => sql, batch: (list) => statements.push(...list) });
-  return statements;
-}
+/**
+ * The database as the first version of the service created it, on the day the
+ * site moved to it (29 November 2026): no weeks, and every row counted as a
+ * game. The live database started like this, so the service has to be able to
+ * bring one like it up to date by itself.
+ */
+export const FIRST_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS results (
+    seq INTEGER PRIMARY KEY, board TEXT NOT NULL, part TEXT NOT NULL DEFAULT '', id TEXT NOT NULL, name TEXT NOT NULL,
+    score REAL NOT NULL, day TEXT, data TEXT NOT NULL DEFAULT '{}', at INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (board, id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS results_top ON results (board, part, score DESC) WHERE hidden = 0`,
+  `CREATE INDEX IF NOT EXISTS results_day ON results (board, part, day, score DESC) WHERE day IS NOT NULL AND hidden = 0`,
+  `CREATE TABLE IF NOT EXISTS plays (board TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID`,
+  `CREATE TRIGGER IF NOT EXISTS results_played AFTER INSERT ON results BEGIN
+    INSERT INTO plays (board, n) VALUES (NEW.board, 1) ON CONFLICT (board) DO UPDATE SET n = n + 1;
+  END`,
+  ...SCHEMA.filter((statement) => /\bsaid\b/.test(statement) && !/results/.test(statement)),
+];
 
 /** A localStorage that lives in memory. Pass `blocked: true` for a browser that refuses to store. */
 export function fakeStorage({ blocked = false } = {}) {

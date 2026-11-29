@@ -644,9 +644,88 @@ test("the play count of an edition with several boards can be asked for before a
   db.seed(board.id, { id: "x", score: 5, part: "table=moon" });
   assert.equal(await rankings.total(), 1);
   assert.match(db.calls.at(-1).path, /part=table%3Dneon/, "it comes with the first board's list");
-  const journey = setup({ board: BOARDS["leo_fire_evolution/claude_fable_5_2"] });
-  journey.db.seed(journey.board.id, { id: "x", score: 5 });
-  assert.equal(await journey.rankings.total(), null, "a board whose rows are not games has no count to show");
+  // A journey puts a row on its board for every place it lights. Its rows are one game.
+  const journeys = BOARDS["leo_fire_evolution/claude_fable_5_2"];
+  const journey = setup({ board: journeys });
+  for (const place of [1, 2]) await journey.db.call("POST", `/v1/rankings/${journeys.id}`, { id: `x-p${place}`, name: "Mira", score: 5 * place });
+  assert.equal(await journey.rankings.total(), 1, "two places of one journey are one journey");
+  const unsure = setup({ board: { ...journeys, total: false } });
+  unsure.db.seed(journeys.id, { id: "x", score: 5 });
+  assert.equal(await unsure.rankings.total(), null, "a board that says its counter would mislead has no count to show");
+});
+
+/* ------------------------------------------------------------ weeks */
+
+const moment = (iso) => Date.parse(iso);
+
+test("this week's list is read in one go, best first by the game's own order", async () => {
+  const { rankings, db, board } = setup({ rules: { compare: (a, b) => b.score - a.score || a.ms - b.ms } });
+  db.now = moment("2026-11-25T10:00:00Z"); // a Wednesday
+  db.seed(board.id, { id: "last-week", name: "Old", score: 900, at: moment("2026-11-20T10:00:00Z") });
+  db.seed(board.id, { id: "slow", name: "A", score: 300, data: { ms: 900 } });
+  db.seed(board.id, { id: "fast", name: "B", score: 300, data: { ms: 700 } });
+  db.seed(board.id, { id: "low", name: "C", score: 100, data: { ms: 100 } });
+  assert.deepEqual((await rankings.top({ scope: "week" })).map((record) => record.id), ["fast", "slow", "low"]);
+  assert.match(db.calls.at(-1).path, /^\/v1\/rankings\/banana_survivors\/claude_fable_5_2\?scope=week&limit=200$/);
+  assert.equal((await rankings.top({ scope: "week", limit: 2 })).length, 2);
+  assert.equal(db.calls.filter((call) => /scope=week/.test(call.path)).length, 1, "a longer or shorter list is the same answer");
+  assert.deepEqual((await rankings.top()).map((record) => record.id), ["last-week", "fast", "slow", "low"], "everyone's list is another one");
+});
+
+test("a copy of a page on another address has no week to show", async () => {
+  const { rankings, db } = setup({ live: false });
+  await assert.rejects(rankings.top({ scope: "week" }), { code: "preview" });
+  await assert.rejects(rankings.champions(), { code: "preview" });
+  assert.equal(db.calls.length, 0);
+});
+
+test("each finished week has a champion, by the game's own order, newest week first", async () => {
+  const { rankings, db, board } = setup({
+    rules: { valid: (r) => typeof r.playerName === "string" && Number.isSafeInteger(r.score) && r.score < 1000, compare: (a, b) => b.score - a.score || a.ms - b.ms },
+  });
+  db.now = moment("2026-11-25T10:00:00Z"); // week of 23 November
+  const seed = (id, score, iso, ms = 0) => db.seed(board.id, { id, name: id, score, at: moment(iso), data: { ms } });
+  seed("slow", 500, "2026-11-17T08:00:00Z", 900);
+  seed("fast", 500, "2026-11-18T08:00:00Z", 700); // as many points, in less time, and later
+  seed("junk", 5000, "2026-11-19T08:00:00Z"); // not something the game could have produced
+  seed("earlier", 40, "2026-11-04T08:00:00Z");
+  seed("running", 999, "2026-11-24T08:00:00Z"); // this week is not over
+
+  const weeks = await rankings.champions();
+  assert.deepEqual(weeks.map(({ week, last, record }) => [week, last, record.id, record.playerName, record.score]), [
+    ["2026-11-16", true, "fast", "fast", 500],
+    ["2026-11-02", false, "earlier", "earlier", 40],
+  ]);
+  assert.equal(db.calls.at(-1).path, "/v1/rankings/banana_survivors/claude_fable_5_2/champions");
+  await rankings.champions();
+  assert.equal(db.calls.filter((call) => call.path.includes("/champions")).length, 1, "weeks that are over do not change: one answer serves for a while");
+});
+
+test("the champions of an edition with several boards are those of the board that was asked for, within what the game can score", async () => {
+  const board = BOARDS["leo_smash_race/astra_6_2"];
+  const { rankings, db } = setup({
+    board,
+    rules: { valid: (r) => Number.isSafeInteger(r.score), parts: [{ key: "table", label: "Table", options: [["neon", "Neon"], ["moon", "Moon"]] }], partOf: (r) => ({ table: r.table }), ceiling: 1000 },
+  });
+  db.now = moment("2026-11-25T10:00:00Z");
+  db.seed(board.id, { id: "n", name: "Neo", score: 50, part: "table=neon", at: moment("2026-11-17T08:00:00Z") });
+  db.seed(board.id, { id: "m", name: "Mo", score: 70, part: "table=moon", at: moment("2026-11-17T09:00:00Z") });
+  db.seed(board.id, { id: "over", name: "X", score: 99999, part: "table=moon", at: moment("2026-11-17T10:00:00Z") });
+  assert.deepEqual((await rankings.champions({ part: { table: "moon" } })).map(({ record }) => record.id), ["m"]);
+  assert.equal(db.calls.at(-1).path, "/v1/rankings/leo_smash_race/astra_6_2/champions?part=table%3Dmoon&max=1000");
+  assert.deepEqual((await rankings.champions({ part: { table: "neon" } })).map(({ record }) => record.id), ["n"]);
+});
+
+test("where a game's rows fold into one result, a week's champion is told after folding", async () => {
+  const board = BOARDS["leo_fire_evolution/claude_fable_5_2"];
+  const furthest = (records) => [...records.reduce((best, r) => (!best.has(r.journey) || r.places > best.get(r.journey).places ? best.set(r.journey, r) : best), new Map()).values()];
+  const { rankings, db } = setup({ board, rules: { valid: (r) => Number.isSafeInteger(r.score), reduce: furthest, read: (row) => ({ ...row, id: row.journey }) } });
+  db.now = moment("2026-11-25T10:00:00Z");
+  const place = (journey, places, score) => db.seed(board.id, { id: `${journey}-p${places}`, name: journey, score, at: moment("2026-11-17T08:00:00Z") + places, data: { journey, places } });
+  place("far", 1, 10), place("far", 2, 30), place("far", 3, 45);
+  place("short", 1, 40);
+  const [week] = await rankings.champions();
+  assert.deepEqual([week.week, week.record.id, week.record.places, week.record.score], ["2026-11-16", "far", 3, 45], "a journey is its furthest row, not three rows");
 });
 
 /* ------------------------------------------------------------ the list */

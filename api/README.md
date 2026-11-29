@@ -24,7 +24,8 @@ Answers are JSON. A request that is turned down gets `{ "error": { "code", "mess
 | | |
 | --- | --- |
 | `GET /v1/health` | `{ ok, boards }` |
-| `GET /v1/rankings/:game/:edition` | A board, best first: `{ rows, plays }`. `part`, `scope=today`, `limit`, `max`. |
+| `GET /v1/rankings/:game/:edition` | A board, best first: `{ rows, plays }`. `part`, `scope=week` or `scope=today`, `limit`, `max`. |
+| `GET /v1/rankings/:game/:edition/champions` | The best of each finished week, newest first: `{ week, weeks }`. `part`, `weeks`, `max`. |
 | `GET /v1/rankings/:game/:edition/place?score=` | `{ asGood }`: how many results are at least as good. |
 | `POST /v1/rankings/:game/:edition` | Adds a result: `{ id, name, score, part?, day?, max?, data? }`. |
 | `GET /v1/plays` | How often every board was played, in one answer: `{ boards, total, since, uncounted }`. |
@@ -46,8 +47,16 @@ The comments in `src/rankings.js` and `src/said.js` describe each one fully.
   as many rows as it shows. A place is counted up to 1000; further down a result is simply on the
   board.
 - **Votes are counted in one step**, so two people voting at the same moment are both counted.
-- **The tables create themselves.** A request that meets a new, empty database creates them and is
-  then answered (`heal` in `src/app.js`). `src/schema.js` is the whole schema.
+- **A week is its Monday.** Every result is stamped with the Monday (UTC) of the week it arrived in.
+  The list of the running week and the champions of the weeks before are read by that stamp, from an
+  index, and nothing is ever reset or moved: on Monday the new week is simply empty.
+- **A game is counted once.** Where a game reaches its board in steps (a journey adds a row for every
+  place it lights), `run` in `boards.js` says how its rows hang together, and only the first one
+  counts as a game played.
+- **The tables create themselves, and keep up.** A request that meets a new, empty database creates
+  them and is then answered. One that meets a database from an earlier version adds what that lacks
+  (`heal` in `src/app.js`, `migrate` in `src/schema.js`, which is the whole schema). Nothing is ever
+  set up or changed by hand.
 - **Only whatthe.ai may use it from a browser**, and there are limits per visitor and minute
   (`wrangler.jsonc`).
 

@@ -11,7 +11,7 @@
 // touched inside functions that need them.
 import { ask, isLiveSite } from "../common/api.js?v=1";
 import { ANONYMOUS, NAME_MAX, cleanName } from "./names.js?v=1";
-import { openPanel } from "./panel.js?v=1";
+import { openPanel } from "./panel.js?v=2";
 
 // Shared boards are only used on the real site, so previews and copies never write to them.
 export { ANONYMOUS, NAME_MAX, cleanName, isLiveSite };
@@ -50,6 +50,7 @@ const TEXT = {
     by: (game, model) => `${game} by ${model}`,
     everyone: "Everyone",
     today: "Today",
+    week: "This week",
     device: "This device",
     close: "Close rankings",
     you: "you",
@@ -57,6 +58,11 @@ const TEXT = {
     loading: "Loading the rankings…",
     empty: (noun) => `No ${noun[1]} here yet. Be the first.`,
     emptyToday: (noun) => `Nobody has finished today’s ${noun[0]} yet. Be the first.`,
+    emptyWeek: (noun) => `No ${noun[1]} this week yet. Be the first.`,
+    weekNote: "A week runs from Monday to Sunday (UTC). Its best result stays on as that week’s champion.",
+    champions: "Weekly champions",
+    lastWeek: "Last week",
+    weekOf: (date) => `Week of ${date}`,
     emptyDevice: (noun) => `No ${noun[1]} on this device yet.`,
     preview: "Online rankings work on whatthe.ai. This copy keeps your records on this device.",
     failed: "The rankings did not answer.",
@@ -88,6 +94,7 @@ const TEXT = {
     by: (game, model) => `${game} von ${model}`,
     everyone: "Alle",
     today: "Heute",
+    week: "Diese Woche",
     device: "Dieses Gerät",
     close: "Rangliste schliessen",
     you: "du",
@@ -95,6 +102,11 @@ const TEXT = {
     loading: "Rangliste wird geladen …",
     empty: () => "Hier steht noch nichts. Hol dir den ersten Platz.",
     emptyToday: () => "Heute steht hier noch nichts. Hol dir den ersten Platz.",
+    emptyWeek: () => "Diese Woche steht hier noch nichts. Hol dir den ersten Platz.",
+    weekNote: "Eine Woche läuft von Montag bis Sonntag (UTC). Ihr bestes Ergebnis bleibt als Wochensieg stehen.",
+    champions: "Wochensiege",
+    lastWeek: "Letzte Woche",
+    weekOf: (date) => `Woche vom ${date}`,
     emptyDevice: () => "Auf diesem Gerät steht noch nichts.",
     preview:
       "Die Online-Rangliste gibt es auf whatthe.ai. Diese Kopie merkt sich deine Ergebnisse auf diesem Gerät.",
@@ -528,21 +540,23 @@ export function createRankings(board, rules, env = {}) {
   const cache = new Map();
   let plays; // How many results the edition's boards have taken. It comes with every answer.
   /**
-   * The best shared results. scope: "everyone" or "today".
+   * The best shared results. scope: "everyone", "week" (since Monday, UTC) or
+   * "today" (the shared daily run).
    * A board is read a page at a time: one read serves every list of up to 25
    * rows (a game's own short list, the panel's first page and the place a new
-   * result is given), a second one the panel's "show more".
+   * result is given), a second one the panel's "show more". A day's or a
+   * week's list is read in one go.
    */
   function top({ scope = "everyone", part = null, limit = 25 } = {}) {
-    const today = scope === "today";
+    const narrow = scope === "today" || scope === "week" ? scope : null;
     // A few rows more than are shown, since rows that do not pass `valid` are left out.
-    const size = today ? 200 : Math.min(100, Math.max(limit <= PAGE ? PAGE + 15 : 100, board.fetch ?? 0));
-    const key = `${today ? "today" : "everyone"}|${partKey(part)}|${size}`;
+    const size = narrow ? 200 : Math.min(100, Math.max(limit <= PAGE ? PAGE + 15 : 100, board.fetch ?? 0));
+    const key = `${narrow ?? "everyone"}|${partKey(part)}|${size}`;
     let hit = cache.get(key);
     if (!hit || Date.now() - hit.at >= 15000) {
       const rows = (async () => {
         if (!live()) throw new RankingsError("preview");
-        const answer = await send(`${address}?${query(part, today ? { scope: "today", limit: size } : { limit: size })}`);
+        const answer = await send(`${address}?${query(part, narrow ? { scope: narrow, limit: size } : { limit: size })}`);
         if (Number.isFinite(answer?.plays)) plays = answer.plays;
         let records = (Array.isArray(answer?.rows) ? answer.rows : []).map((row) => read(row, part)).filter(valid);
         if (rules.reduce) records = rules.reduce(records);
@@ -553,6 +567,38 @@ export function createRankings(board, rules, env = {}) {
       rows.catch(() => cache.get(key) === hit && cache.delete(key));
     }
     return hit.rows.then((records) => records.slice(0, limit));
+  }
+
+  const crowned = new Map();
+  /**
+   * The best result of each finished week, newest week first:
+   * [{ week: "2026-11-16", last: true, record }]. `week` is the week's Monday
+   * (UTC), and `last` marks the week just before the one that is running.
+   * Finished weeks do not change, so one answer serves for a while.
+   */
+  function champions({ part = null } = {}) {
+    const key = partKey(part);
+    let hit = crowned.get(key);
+    if (!hit || Date.now() - hit.at >= 120000) {
+      const weeks = (async () => {
+        if (!live()) throw new RankingsError("preview");
+        const asked = query(part).toString();
+        const answer = await send(`${address}/champions${asked ? `?${asked}` : ""}`);
+        const running = Date.parse(`${answer?.week}T00:00:00Z`);
+        const before = Number.isFinite(running) ? new Date(running - 7 * 864e5).toISOString().slice(0, 10) : null;
+        return (Array.isArray(answer?.weeks) ? answer.weeks : []).flatMap(({ week, rows }) => {
+          if (typeof week !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(week)) return [];
+          let records = (Array.isArray(rows) ? rows : []).map((row) => read(row, part)).filter(valid);
+          if (rules.reduce) records = rules.reduce(records);
+          const record = records.sort(best)[0];
+          return record ? [{ week, last: week === before, record }] : [];
+        });
+      })();
+      hit = { at: Date.now(), weeks };
+      crowned.set(key, hit);
+      weeks.catch(() => crowned.get(key) === hit && crowned.delete(key));
+    }
+    return hit.weeks;
   }
 
   /** Where the service said a result stands, from the answer to the request that added it. */
@@ -718,16 +764,16 @@ export function createRankings(board, rules, env = {}) {
     };
   }
   /**
-   * Opens the rankings. scope: "everyone", "today" or "device"; by default,
-   * and for a scope this board does not have, the shared board on the live
-   * site and this device's records elsewhere. With `name: true` it opens as
+   * Opens the rankings. scope: "everyone", "week", "today" or "device"; by
+   * default, and for a scope this board does not have, the shared board on
+   * the live site and this device's records elsewhere. With `name: true` it opens as
    * the small sheet that asks for the player's name, and closes when that is done.
    */
   function open({ scope, part = null, onClose, name = false } = {}) {
     const text = words(lang());
-    const tabs = [["everyone", text.everyone]];
+    // From the shortest stretch of time to the longest, then this device's own.
+    const tabs = [["week", text.week], ["everyone", text.everyone], ["device", text.device]];
     if (board.daily) tabs.unshift(["today", text.today]);
-    tabs.push(["device", text.device]);
     return openPanel({
       text,
       color: board.color,
@@ -758,7 +804,8 @@ export function createRankings(board, rules, env = {}) {
         const ids = mine();
         const records = await top({ scope: tab, part: chosen, limit });
         const rows = records.map((record, index) => ({ ...row(record, index), mine: ids.has(record.id) }));
-        const result = { rows, empty: tab === "today" ? text.emptyToday(noun()) : text.empty(noun()), about };
+        const empty = tab === "today" ? text.emptyToday(noun()) : tab === "week" ? text.emptyWeek(noun()) : text.empty(noun());
+        const result = { rows, empty, about };
         // One row is the player's: the game just played, or else their best.
         const at = (id) => rows.find((entry) => entry.id === id);
         let own = at(latest);
@@ -774,8 +821,23 @@ export function createRankings(board, rules, env = {}) {
         }
         own ??= result.pinned ? null : rows.find((entry) => entry.mine);
         if (own) own.focus = true;
-        if (tab !== "everyone") return result;
+        if (tab === "today") return result;
         result.more = records.length >= limit && limit < 100;
+        if (tab === "week") {
+          // Under this week's list: who won the weeks before. The list stands without it.
+          const winners = await champions({ part: chosen }).catch(() => []);
+          const day = (week) => new Date(`${week}T00:00:00Z`).toLocaleDateString(text.locale, { day: "numeric", month: "short", timeZone: "UTC" });
+          if (winners.length)
+            result.past = {
+              title: text.champions,
+              rows: winners.map(({ week, last, record }) => {
+                const cells = row(record, 0);
+                return { when: last ? text.lastWeek : text.weekOf(day(week)), name: cells.name, score: cells.score, detail: cells.detail };
+              }),
+            };
+          result.note = text.weekNote;
+          return result;
+        }
         const played = await total();
         result.note = [played ? text.total(count(played, lang()), noun()) : "", text.scope].filter(Boolean).join(" ");
         return result;
@@ -823,6 +885,7 @@ export function createRankings(board, rules, env = {}) {
     finish,
     submit,
     top,
+    champions,
     placeOf,
     total,
     flush,
