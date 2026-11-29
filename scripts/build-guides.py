@@ -208,7 +208,7 @@ def home():
 <h3>Which version should I try first?</h3>
 <p>The first one listed under each title is the newest. Each guide, such as the one for <a href="{CATALOG[0]['hub']}">{e(CATALOG[0]['name'])}</a>, explains the controls and what the other versions do differently.</p>
 <h3>Are scores and posts shared?</h3>
-<p>Some games have a shared leaderboard and the opinion board is public, so a nickname, score or post can be seen by other visitors. Everything else stays in your browser. <a href="/about.html">Read about data use</a>.</p>
+<p>Every game has shared rankings and the opinion board is public, so a nickname, score or post can be seen by other visitors. Everything else stays in your browser. <a href="/about.html">Read about data use</a>.</p>
 <h3>Can I read the code?</h3>
 <p>All of it is public in the <a href="{REPO}">GitHub repository</a>, one folder per edition.</p>
 </div>

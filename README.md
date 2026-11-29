@@ -8,4 +8,4 @@ Tests: `node --test tests/*.test.mjs` and `python tests/seo_test.py`.
 
 ## Rankings
 
-Every game uses one ranking system, in `js/rankings`: one player name for the whole site, the records kept on a device, the shared boards and one rankings panel. Each edition only says what a result is and how two compare. Every edition's board is the collection it always had. See [js/rankings/README.md](js/rankings/README.md).
+Every edition of every game has a board, and all of them work the same way through one ranking system in `js/rankings`: one player name for the whole site, a finished game saved by itself, the records kept on a device, the shared boards and one rankings panel. Each edition only says what a result is and how two compare. An edition that already had a board keeps the collection it always had. See [js/rankings/README.md](js/rankings/README.md).
