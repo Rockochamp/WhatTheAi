@@ -1,9 +1,9 @@
 // Page logic for Steve Jobs – Hammurabi (Claude Fable 5.2).
-import { clamp, prefs, cleanName, nameAllowed, dayKey, formatInt, runId, share, isLiveSite } from "../../../js/fable/kit.js?v=1";
+import { clamp, prefs, dayKey, formatInt, runId, share } from "../../../js/fable/kit.js?v=1";
 import { RULES, fate, dailySeed, initialState, forecast, limits, resolve, advise, reign, mood, epithet, chronicle } from "./engine.js?v=1";
 import { Frieze } from "./frieze.js?v=1";
 import { Lyre } from "./audio.js?v=1";
-import { board, makeRecord } from "./records.js?v=1";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("hm_fable_"),
@@ -14,7 +14,6 @@ const store = prefs("hm_fable_"),
 
 let muted = store.get("muted", "false") === "true",
   mode = store.get("mode", "daily") === "free" ? "free" : "daily",
-  ruler = cleanName(store.get("name", "")),
   day = dayKey(),
   f = null,
   state = null,
@@ -211,10 +210,9 @@ $("btn-next").addEventListener("click", () => (last.ended ? showLegacy() : openY
 /* ------------------------------------------------------------ the legacy */
 function showLegacy() {
   phase("legacy");
-  const name = ruler || "Anonymous",
+  const name = player.recordName,
     scribe = reign(f).state.people,
-    previous = board.readLocal()[0]?.score ?? -1,
-    record = makeRecord({ state, counsels, mode, day }, ruler, id),
+    mine = id,
     status = $("save-status");
   $("legacy-kicker").textContent =
     state.people <= 0 ? `The city emptied in year ${state.year}` : mode === "daily" ? `Today’s fate, ${day}` : "The reign is over";
@@ -230,19 +228,11 @@ function showLegacy() {
         : `Given the same harvests and plagues, the scribe would have ended with ${formatInt(scribe)}, which is ${formatInt(-diff)} more.`) + aid;
   lyre.finale(diff >= 0 && state.people > 0);
   tally(state);
-  const { persisted } = board.addLocal(record);
-  const local = persisted ? "Saved on this device." : "This browser blocks storage, so the result lasts until you close the tab.";
-  if (state.people > previous && previous >= 0) $("legacy-kicker").textContent += ". Your best reign yet";
-  if (!isLiveSite()) status.textContent = `${local} Shared rankings work on whatthe.ai.`;
-  else {
-    const which = mode === "daily" ? "today’s ranking and the all-time ranking" : "the all-time ranking",
-      mine = id;
-    status.textContent = `Sending your reign to ${which}…`;
-    board.saveGlobal(record, { sub: mode === "daily" ? "_daily" : "" }).then(
-      () => mine === id && (status.textContent = `Your reign is in ${which}.`),
-      () => mine === id && (status.textContent = `Could not reach the shared ranking. ${local}`),
-    );
-  }
+  // Kept on this device and, on whatthe.ai, sent to the rankings. Today's fate counts for today and for all time.
+  const result = rankings.finish(makeRecord({ state, counsels, mode, day }, name, id), {
+    onStatus: (message) => mine === id && (status.textContent = message),
+  });
+  if (result.improved) $("legacy-kicker").textContent += ". Your best reign yet";
   showBest();
   $("btn-again").focus({ preventScroll: true });
 }
@@ -269,7 +259,7 @@ function toStart() {
   showBest();
 }
 function showBest() {
-  const best = board.readLocal()[0];
+  const best = rankings.device()[0];
   $("best").textContent = best ? `${formatInt(best.score)} people` : "none yet";
 }
 function setMode(value) {
@@ -289,18 +279,11 @@ for (const radio of document.querySelectorAll('input[name="mode"]')) {
   radio.checked = radio.value === mode;
   radio.addEventListener("change", () => radio.checked && setMode(radio.value));
 }
-$("ruler").value = ruler;
+// The ruler's name is the player's name on the whole site, not only here.
+const rulerName = bindNameField($("ruler"), { error: $("name-error") });
 $("begin").addEventListener("submit", (e) => {
   e.preventDefault();
-  const name = cleanName($("ruler").value);
-  if (name && !nameAllowed(name)) {
-    $("name-error").textContent = "Please pick a different name.";
-    $("ruler").focus();
-    return;
-  }
-  $("name-error").textContent = "";
-  ruler = name;
-  store.set("name", name);
+  if (!rulerName.commit()) return;
   lyre.sound.unlock();
   begin();
 });
@@ -308,49 +291,11 @@ $("btn-again").addEventListener("click", begin);
 $("btn-home").addEventListener("click", toStart);
 
 /* -------------------------------------------------------------- rankings */
-let boardRequest = 0;
-function fillBoard(records, emptyText) {
-  const list = $("board");
-  list.replaceChildren();
-  records.forEach((r, i) => {
-    const li = document.createElement("li");
-    if (r.id === id) li.className = "me";
-    const cells = [["", i + 1], ["name", r.playerName], ["extra", r.counsels ? `scribe ×${r.counsels}` : "unaided"], ["score", formatInt(r.score)]];
-    for (const [cls, text] of cells) {
-      const span = document.createElement("span");
-      if (cls) span.className = cls;
-      span.textContent = text;
-      li.append(span);
-    }
-    list.append(li);
-  });
-  $("board-status").textContent = records.length ? "" : emptyText;
-}
-async function openBoard(which) {
-  const request = ++boardRequest;
-  for (const tab of document.querySelectorAll("#dlg-ranks [data-board]"))
-    tab.setAttribute("aria-pressed", String(tab.dataset.board === which));
-  if (!$("dlg-ranks").open) $("dlg-ranks").showModal();
-  if (which === "local") return fillBoard(board.readLocal(), "No reigns on this device yet.");
-  fillBoard([], isLiveSite() ? "Loading…" : "Shared rankings work on whatthe.ai. This is a preview copy.");
-  if (!isLiveSite()) return;
-  try {
-    const records =
-      which === "daily"
-        ? await board.fetchGlobal({ limit: 25, where: ["day", dayKey()], sub: "_daily" })
-        : // all time means every reign: the free ones and the daily ones
-          board.rank((await Promise.all([board.fetchGlobal({ limit: 25 }), board.fetchGlobal({ limit: 25, sub: "_daily" })])).flat(), 25);
-    if (request === boardRequest)
-      fillBoard(records, which === "daily" ? "Nobody has ruled today’s fate yet." : "No reigns yet. Be the first.");
-  } catch {
-    if (request === boardRequest) fillBoard([], "The shared ranking did not answer. Try again in a moment.");
-  }
-}
-$("btn-ranks").addEventListener("click", () => openBoard(mode === "daily" ? "daily" : "global"));
-$("btn-legacy-ranks").addEventListener("click", () => openBoard(mode === "daily" ? "daily" : "global"));
-$("btn-best").addEventListener("click", () => openBoard("local"));
-for (const tab of document.querySelectorAll("#dlg-ranks [data-board]"))
-  tab.addEventListener("click", () => openBoard(tab.dataset.board));
+// The panel is the site's own, the same in every game on whatthe.ai.
+const boardFor = () => (mode === "daily" ? "today" : "everyone");
+$("btn-ranks").addEventListener("click", () => rankings.open({ scope: boardFor() }));
+$("btn-legacy-ranks").addEventListener("click", () => rankings.open({ scope: boardFor() }));
+$("btn-best").addEventListener("click", () => rankings.open({ scope: "device" }));
 for (const dialog of document.querySelectorAll("dialog")) {
   dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());

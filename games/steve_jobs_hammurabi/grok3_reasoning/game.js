@@ -1,23 +1,36 @@
 // ----- Start of game.js -----
 /***********************************************
- *  Firebase Initialization & Global Vars      *
+ *       Site Rankings & Global Vars           *
  ***********************************************/
 
-// IMPORTANT: REPLACE THIS WITH YOUR *PRODUCTION* FIREBASE CONFIG
-const firebaseConfig = {
-    apiKey: "AIzaSyBop7YMrZIO05yknhCm_mqjbtXP_Gl58sE", // REPLACE
-    authDomain: "cosmicdodge-5ae20.firebaseapp.com", // REPLACE
-    projectId: "cosmicdodge-5ae20", // REPLACE
-    storageBucket: "cosmicdodge-5ae20.appspot.com", // REPLACE
-    messagingSenderId: "940230809594", // REPLACE
-    appId: "1:940230809594:web:0b3b1dabe1e5c2f5f47643" // REPLACE
-};
-// --- End of config to replace ---
+// The player's name, the records on this device, the global leaderboard and the
+// rankings panel are the site's (js/rankings). This page keeps its own small
+// lists and fills them from there. Should the module fail to load, the game still plays.
+let site = null;
+const siteReady = Promise.all([import('/js/rankings/rankings.js?v=1'), import('/js/rankings/boards.js?v=1')])
+    .then(([{ createRankings, bindNameField, player, displayName, autoId }, { BOARDS }]) => {
+        // 100 pawns to begin with and at most 50 arrivals a year: no reign ends with more.
+        const mostPawns = 100 + 50 * maxYears;
+        const rankings = createRankings(BOARDS['steve_jobs_hammurabi/grok3_reasoning'], {
+            // A row is a name, the pawns left and the year the reign ended, as this edition has always stored it.
+            valid: (r) => typeof r.playerName === 'string'
+                && Number.isSafeInteger(r.finalPawns) && r.finalPawns >= 0 && r.finalPawns <= mostPawns
+                && Number.isSafeInteger(r.finalYear) && r.finalYear >= 0 && r.finalYear <= maxYears,
+            compare: (a, b) => b.finalPawns - a.finalPawns || b.finalYear - a.finalYear,
+            wire: (r) => ({ playerName: r.playerName, finalPawns: r.finalPawns, finalYear: r.finalYear }),
+            row: (r) => ({
+                score: pawnsText(r.finalPawns),
+                detail: r.finalYear >= maxYears ? `${maxYears} years completed` : `Ended in year ${r.finalYear}`,
+            }),
+            ceiling: mostPawns,
+        });
+        // A name the site refuses is announced the way this page always has: with an alert.
+        const nameField = bindNameField(playerNameInput, { error: { set textContent(message) { if (message) alert(message); } } });
+        site = { rankings, nameField, player, displayName, autoId };
+        return site;
+    })
+    .catch((error) => { console.warn('Hammurabi: the rankings could not be loaded.', error); return null; });
 
-firebase.initializeApp(firebaseConfig);
-const db = firebase.firestore();
-
-const version = 'grok3_reasoning_half_hard_v6'; // Updated version identifier (iOS mute)
 const gameTitle = 'steve_jobs_hammurabi';
 const maxYears = 10;
 const requiredFoodPerPawn = 20;
@@ -33,13 +46,11 @@ const deathRateFactor = 0.20;
 const maxDeathFraction = 0.45;
 const criticalRiskThreshold = 1.2;
 
-const leaderboardCollection = `leaderboard_${gameTitle}_${version}`;
-const statsDoc = `stats_${gameTitle}_${version}`;
 const volumeKey = `${gameTitle}_volume_v2`;
 const muteKey = `${gameTitle}_muted_v1`; // New key for mute state
 
 let playerName = ""; let gameStarted = false; let gameEnded = false;
-let currentSessionRoundNumber = 0; let localSessionRankings = {};
+let currentSessionRoundNumber = 0;
 let gameState = {};
 
 // --- ADDED: iOS Detection Function ---
@@ -180,110 +191,52 @@ function setupMuteToggleControl() {
 // --- END: Mute Toggle Setup ---
 
 /***********************************************
- *       Firestore Leaderboard & Stats         *
+ *            Rankings on this page            *
  ***********************************************/
+const listOf = (lines) => { const ol = document.createElement('ol'); for (const line of lines) { const li = document.createElement('li'); li.textContent = line; ol.append(li); } return ol; };
+const note = (text) => { const p = document.createElement('p'); p.textContent = text; return p; };
+const pawnsText = (count) => (count === 1 ? '1 pawn' : `${count} pawns`);
+const globalBoxes = () => [globalRankingContentStart, globalRankingContentGame].filter(Boolean);
+
+// The ten best worldwide, in this page's two boxes. A click opens the site's panel with the rest.
 function updateGlobalLeaderboard() {
-    console.log(`Fetching leaderboard from: ${leaderboardCollection}`);
-    const fetchLimit = 200;
-    const maxDisplayInline = 10;
-    const maxDisplayModal = 100;
-
-    db.collection(leaderboardCollection).orderBy("finalPawns", "desc").orderBy("timestamp", "desc").limit(fetchLimit).get()
-    .then((querySnapshot) => {
-        const uniqueEntries = [];
-        const pawnsSeen = new Set();
-
-        if (!querySnapshot.empty) {
-            querySnapshot.forEach((doc) => {
-                const data = doc.data();
-                if (data && typeof data.finalPawns !== 'undefined') {
-                    const currentPawnCount = data.finalPawns;
-                    const pName = data.playerName || 'Anon';
-                    if (!pawnsSeen.has(currentPawnCount) && uniqueEntries.length < maxDisplayModal) {
-                        uniqueEntries.push({ name: pName, pawns: currentPawnCount });
-                        pawnsSeen.add(currentPawnCount);
-                    }
-                } else {
-                    console.warn("Skipping leaderboard doc with missing data:", doc.id);
-                }
-            });
-        }
-
-        let inlineHtml = '<p>No scores yet. Be the first!</p>';
-        let modalHtml = '<p>No scores yet. Be the first!</p>';
-
-        if (uniqueEntries.length > 0) {
-            // Generate HTML for inline display (Top 10)
-            inlineHtml = '<ol>';
-            inlineHtml += uniqueEntries.slice(0, maxDisplayInline).map(entry => `<li>${entry.name}: ${entry.pawns} pawns</li>`).join('');
-            inlineHtml += '</ol>';
-
-            // Generate HTML for modal display (Top 100)
-            modalHtml = '<ol>';
-            modalHtml += uniqueEntries.slice(0, maxDisplayModal).map(entry => `<li>${entry.name}: ${entry.pawns} pawns</li>`).join('');
-            modalHtml += '</ol>';
-        }
-
-        // Update inline displays
-        if (globalRankingContentStart) globalRankingContentStart.innerHTML = inlineHtml;
-        if (globalRankingContentGame) globalRankingContentGame.innerHTML = inlineHtml;
-        // Update modal display
-        if (globalLeaderboardModalContent) globalLeaderboardModalContent.innerHTML = modalHtml;
-
+    siteReady.then((loaded) => {
+        if (!loaded) throw new Error('unavailable');
+        return loaded.rankings.top({ limit: 10 });
+    }).then((records) => {
+        for (const box of globalBoxes()) box.replaceChildren(records.length ? listOf(records.map((r) => `${site.displayName(r.playerName)}: ${pawnsText(r.finalPawns)}`)) : note('No scores yet. Be the first!'));
     }).catch((error) => {
-        console.error("Error getting global leaderboard:", error);
-        const errorMsg = "<p>Error loading leaderboard.</p>";
-        // Update inline displays with error
-        if (globalRankingContentStart) globalRankingContentStart.innerHTML = errorMsg;
-        if (globalRankingContentGame) globalRankingContentGame.innerHTML = errorMsg;
-        // Update modal display with error
-        if (globalLeaderboardModalContent) globalLeaderboardModalContent.innerHTML = errorMsg;
+        const text = error?.code === 'preview' ? 'The global leaderboard is on whatthe.ai.' : 'Error loading leaderboard.';
+        for (const box of globalBoxes()) box.replaceChildren(note(text));
     });
 }
-function addGlobalRecord(pName, finalPawns, finalYear) { const pawnsToSave = Math.max(0, finalPawns); console.log(`Attempting to add global record: P: ${pName}, Pawns: ${pawnsToSave}, Year: ${finalYear}, V: ${version}`); db.collection(leaderboardCollection).add({ playerName: pName || "Anon", finalPawns: pawnsToSave, finalYear: finalYear, version: version, timestamp: firebase.firestore.FieldValue.serverTimestamp() }).then((docRef) => { console.log(`Global record added successfully with ID: ${docRef.id}`); updateGlobalLeaderboard(); }).catch((error) => { console.error("!!! Error adding global record:", error); }); }
-function incrementGlobalGamesPlayed() { db.collection("globalStats").doc(statsDoc).set({ totalGamesPlayed: firebase.firestore.FieldValue.increment(1), gameTitle: gameTitle, version: version }, { merge: true }).then(() => { console.log("Total games incremented."); displayGlobalGamesPlayed(); }).catch(console.error); }
-function displayGlobalGamesPlayed() { db.collection("globalStats").doc(statsDoc).get().then((doc) => { const total = doc.exists ? (doc.data().totalGamesPlayed || 0) : 0; const text = `(Total games played worldwide: ${total})`; if (globalGamesPlayedStart) globalGamesPlayedStart.innerText = text; if (globalGamesPlayedGame) globalGamesPlayedGame.innerText = text; }).catch((error) => { console.error("Error reading total games:", error); const errorText = "(Total games played worldwide: Error)"; if (globalGamesPlayedStart) globalGamesPlayedStart.innerText = errorText; if (globalGamesPlayedGame) globalGamesPlayedGame.innerText = errorText; }); }
+function displayGlobalGamesPlayed() {
+    siteReady.then((loaded) => (loaded ? loaded.rankings.total() : null)).then((total) => {
+        const text = total === null ? '' : `(Total games played worldwide: ${total})`;
+        if (globalGamesPlayedStart) globalGamesPlayedStart.innerText = text; if (globalGamesPlayedGame) globalGamesPlayedGame.innerText = text;
+    });
+}
 
 /***********************************************
- *      Local Ranking (Page Load Only)         *
+ *        Local Ranking (This Device)          *
  ***********************************************/
 function updateRankingBoard() {
-    const maxDisplayInline = 10;
-    const maxDisplayModal = 100;
-
-    if (!rankingContentEl || !localLeaderboardModalContent) return;
-
-    const rankingsList = Object.values(localSessionRankings);
-    // Sort by pawns descending
-    const sortedRankings = rankingsList.sort((a, b) => b.pawns - a.pawns);
-
-    let inlineHtml = '<p>No games completed yet.</p>';
-    let modalHtml = '<p>No games completed yet.</p>';
-
-    if (sortedRankings.length > 0) {
-        // Generate HTML for inline display (Top 10)
-        inlineHtml = '<ol>';
-        inlineHtml += sortedRankings.slice(0, maxDisplayInline).map(entry => `<li>Game ${entry.round}: ${entry.pawns} pawns</li>`).join('');
-        inlineHtml += '</ol>';
-
-        // Generate HTML for modal display (Top 100)
-        modalHtml = '<ol>';
-        modalHtml += sortedRankings.slice(0, maxDisplayModal).map(entry => `<li>Game ${entry.round}: ${entry.pawns} pawns</li>`).join('');
-        modalHtml += '</ol>';
-    }
-
-    // Update inline display
-    rankingContentEl.innerHTML = inlineHtml;
-    // Update modal display
-    localLeaderboardModalContent.innerHTML = modalHtml;
+    if (!rankingContentEl) return;
+    const records = site ? site.rankings.device() : [];
+    rankingContentEl.replaceChildren(records.length ? listOf(records.map((r) => pawnsText(r.finalPawns))) : note('No games completed yet.'));
 }
-function saveLocalRecord(roundNum, finalPawns) { const pawnsToSave = Math.max(0, finalPawns); localSessionRankings[pawnsToSave] = { round: roundNum, pawns: pawnsToSave }; updateRankingBoard(); }
-
-/***********************************************
- *          Name Validation                 *
- ***********************************************/
-// ... (No changes needed in this function) ...
-function isNameOffensive(name) { if (typeof offensiveWords === 'undefined' || !Array.isArray(offensiveWords)) { console.warn("Offensive words list (blocklist.js) not loaded or not an array!"); return false; } if (!name) return false; const lowerCaseName = name.toLowerCase(); for (const word of offensiveWords) { if (typeof word === 'string' && lowerCaseName.includes(word)) { console.log(`Offensive substring found: ${word} in ${name}`); return true; } } return false; }
+// A finished reign is kept on this device and, on whatthe.ai, sent to the global leaderboard.
+// What became of it is told in the site's words, under the game's own closing message.
+function recordReign(finalPawns, finalYear) {
+    if (!site) return;
+    const status = document.createElement('small');
+    if (messageEl) messageEl.append(document.createElement('br'), status);
+    const result = site.rankings.finish(
+        { id: site.autoId(), playerName: site.player.recordName, finalPawns: Math.max(0, finalPawns), finalYear },
+        { onStatus: (message) => { status.textContent = message; } });
+    updateRankingBoard();
+    result.done.then(() => { updateGlobalLeaderboard(); displayGlobalGamesPlayed(); });
+}
 
 /***********************************************
  *         Game State & UI Updates             *
@@ -296,16 +249,14 @@ function updateUI() { if(!gameStarted || !gameState) return; if(yearEl) yearEl.t
  *    Start, Restart & Game Over Logic         *
  ***********************************************/
 function startGameNow() {
-    const nameInput = playerNameInput.value.trim();
-    if (nameInput === "") { alert("Please enter a player name."); return; }
-    if (isNameOffensive(nameInput)) { alert("Please choose a more appropriate player name."); return; }
-    playerName = nameInput.substring(0, 10);
+    // The name is the player's name on the whole site. Without one they play as Anonymous.
+    if (site && !site.nameField.commit()) return;
+    playerName = site ? site.player.recordName : playerNameInput.value.trim();
 
     if(startScreen) startScreen.style.display="none";
     if(gameContainer) gameContainer.style.display="flex";
     gameStarted = true;
     currentSessionRoundNumber = 1;
-    localSessionRankings = {};
 
     resetGameUIAndState(false);
     updateRankingBoard();
@@ -358,7 +309,7 @@ function startGameNow() {
 }
 
 // ... (handleGameOver remains the same) ...
-function handleGameOver(messagePrefix = "GAME OVER") { if (gameEnded) return; gameEnded = true; const finalPawns = gameState.pawns; const finalYearReached = gameState.year; if (messageEl) { let endMessage = `${messagePrefix}<br>`; if (finalPawns <= 0) { endMessage += `Your civilization collapsed in year ${finalYearReached}! Final Pawn Count: 0.`; } else if (finalYearReached >= maxYears) { endMessage += `You completed ${maxYears} years! Final Pawn Count: ${finalPawns}.`; } else { endMessage += `Game ended unexpectedly in year ${finalYearReached}. Final Pawn Count: ${finalPawns}.`; } messageEl.innerHTML = endMessage; } saveLocalRecord(currentSessionRoundNumber, finalPawns); addGlobalRecord(playerName, finalPawns, finalYearReached); incrementGlobalGamesPlayed(); if(nextTurnBtn) { nextTurnBtn.textContent = "Start New Game"; nextTurnBtn.classList.add('game-over-button'); nextTurnBtn.removeEventListener('click', processTurn); nextTurnBtn.removeEventListener('click', startNewGameHandler); nextTurnBtn.addEventListener('click', startNewGameHandler); nextTurnBtn.disabled = false; } }
+function handleGameOver(messagePrefix = "GAME OVER") { if (gameEnded) return; gameEnded = true; const finalPawns = gameState.pawns; const finalYearReached = gameState.year; if (messageEl) { let endMessage = `${messagePrefix}<br>`; if (finalPawns <= 0) { endMessage += `Your civilization collapsed in year ${finalYearReached}! Final Pawn Count: 0.`; } else if (finalYearReached >= maxYears) { endMessage += `You completed ${maxYears} years! Final Pawn Count: ${finalPawns}.`; } else { endMessage += `Game ended unexpectedly in year ${finalYearReached}. Final Pawn Count: ${finalPawns}.`; } messageEl.innerHTML = endMessage; } recordReign(finalPawns, finalYearReached); if(nextTurnBtn) { nextTurnBtn.textContent = "Start New Game"; nextTurnBtn.classList.add('game-over-button'); nextTurnBtn.removeEventListener('click', processTurn); nextTurnBtn.removeEventListener('click', startNewGameHandler); nextTurnBtn.addEventListener('click', startNewGameHandler); nextTurnBtn.disabled = false; } }
 // ... (startNewGameHandler remains the same) ...
 function startNewGameHandler() { console.log("Starting new game..."); currentSessionRoundNumber++; resetGameUIAndState(true); }
 
@@ -373,15 +324,6 @@ function processTurn() { if (gameState.year >= maxYears) { updateUI(); handleGam
  *          Initialization & Listeners         *
  ***********************************************/
 document.addEventListener('DOMContentLoaded', () => {
-    // --- Assign Modal Elements *after* DOM is ready ---
-    const globalLeaderboardModal = document.getElementById('globalLeaderboardModal');
-    const localLeaderboardModal = document.getElementById('localLeaderboardModal');
-    const globalLeaderboardModalContent = document.getElementById('globalLeaderboardModalContent');
-    const localLeaderboardModalContent = document.getElementById('localLeaderboardModalContent');
-    const closeGlobalModalButton = document.getElementById('closeGlobalModal');
-    const closeLocalModalButton = document.getElementById('closeLocalModal');
-    // --- End Assign Modal Elements ---
-
     console.log(`iOS detected: ${runningOnIOS}`); // Log detection result
 
     // --- Conditional UI Setup for Volume/Mute ---
@@ -402,10 +344,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Standard Init
     currentSessionRoundNumber = 0;
-    localSessionRankings = {};
     updateGlobalLeaderboard();
     displayGlobalGamesPlayed();
-    updateRankingBoard();
+    siteReady.then(updateRankingBoard);
 
     if(startScreen) startScreen.style.display="block";
     if(gameContainer) gameContainer.style.display="none";
@@ -418,88 +359,17 @@ document.addEventListener('DOMContentLoaded', () => {
         closeHelpButton.addEventListener('click', () => { helpModal.style.display = 'none'; });
         window.addEventListener('click', (event) => {
              if (event.target == helpModal) { helpModal.style.display = 'none'; }
-             // Close Leaderboard Modals via Background Click
-             if (event.target === globalLeaderboardModal) {
-                 globalLeaderboardModal.style.display = 'none';
-             }
-             if (event.target === localLeaderboardModal) {
-                 localLeaderboardModal.style.display = 'none';
-             }
         });
     } else { console.error("Help modal elements not found!"); }
 
-    // --- Modal Event Listeners ---
-    console.log("Setting up modal listeners...");
-    console.log("Global Start Box:", globalLeaderboardStartBox);
-    console.log("Global Game Box:", globalLeaderboardGameBox);
-    console.log("Ranking Box:", rankingBoardBox);
-    console.log("Global Modal:", globalLeaderboardModal);
-    console.log("Local Modal:", localLeaderboardModal);
-    console.log("Close Global Btn:", closeGlobalModalButton);
-    console.log("Close Local Btn:", closeLocalModalButton);
-
-    // Open Global Modal
-    if (globalLeaderboardStartBox) {
-        globalLeaderboardStartBox.addEventListener('click', () => {
-            console.log("Global Leaderboard Start Box clicked!"); // DEBUG
-            updateGlobalLeaderboard(); // Refresh data just in case
-            if (globalLeaderboardModal) {
-                 console.log("Showing global modal."); // DEBUG
-                 globalLeaderboardModal.style.display = 'block';
-            } else {
-                 console.error("Global modal element not found!"); // DEBUG
-            }
-        });
-        console.log("Listener added to Global Start Box."); // DEBUG
-    } else { console.error("Global Leaderboard Start Box not found!"); }
-
-    if (globalLeaderboardGameBox) {
-        globalLeaderboardGameBox.addEventListener('click', () => {
-            console.log("Global Leaderboard Game Box clicked!"); // DEBUG
-            updateGlobalLeaderboard(); // Refresh data just in case
-            if (globalLeaderboardModal) {
-                 console.log("Showing global modal."); // DEBUG
-                 globalLeaderboardModal.style.display = 'block';
-            } else {
-                 console.error("Global modal element not found!"); // DEBUG
-            }
-        });
-        console.log("Listener added to Global Game Box."); // DEBUG
-    } else { console.error("Global Leaderboard Game Box not found!"); }
-
-    // Open Local Modal
-    if (rankingBoardBox) {
-        rankingBoardBox.addEventListener('click', () => {
-            console.log("Ranking Board Box clicked!"); // DEBUG
-            updateRankingBoard(); // Refresh data
-            if (localLeaderboardModal) {
-                 console.log("Showing local modal."); // DEBUG
-                 localLeaderboardModal.style.display = 'block';
-            } else {
-                 console.error("Local modal element not found!"); // DEBUG
-            }
-        });
-        console.log("Listener added to Ranking Board Box."); // DEBUG
-    } else { console.error("Ranking Board Box not found!"); }
-
-
-    // Close Modals via Button
-    if (closeGlobalModalButton) {
-        closeGlobalModalButton.addEventListener('click', () => {
-            console.log("Close global modal button clicked."); // DEBUG
-            if (globalLeaderboardModal) globalLeaderboardModal.style.display = 'none';
-        });
-        console.log("Listener added to Close Global Button."); // DEBUG
-    } else { console.error("Close Global Modal Button not found!"); }
-
-    if (closeLocalModalButton) {
-        closeLocalModalButton.addEventListener('click', () => {
-            console.log("Close local modal button clicked."); // DEBUG
-            if (localLeaderboardModal) localLeaderboardModal.style.display = 'none';
-        });
-        console.log("Listener added to Close Local Button."); // DEBUG
-    } else { console.error("Close Local Modal Button not found!"); }
-    // --- End Modal Event Listeners ---
+    // The boxes open the site's rankings panel, the same in every game on whatthe.ai.
+    for (const [box, scope] of [[globalLeaderboardStartBox, 'everyone'], [globalLeaderboardGameBox, 'everyone'], [rankingBoardBox, 'device']]) {
+        if (!box) continue;
+        const open = () => siteReady.then((loaded) => loaded?.rankings.open({ scope }));
+        box.tabIndex = 0;
+        box.addEventListener('click', open);
+        box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); open(); } });
+    }
 
 });
 // ----- End of game.js -----

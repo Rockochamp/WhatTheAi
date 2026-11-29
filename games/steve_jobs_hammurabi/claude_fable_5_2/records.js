@@ -1,8 +1,11 @@
-// Reign records: this device, all time, and today's shared fate.
-import { createBoard } from "../../../js/fable/kit.js?v=1";
+// Reign records: what one reign looks like and how two compare. Keeping them
+// on this device, the shared boards and the rankings panel are the site's
+// (js/rankings).
+import { createRankings, player, bindNameField } from "../../../js/rankings/rankings.js?v=1";
+import { BOARDS } from "../../../js/rankings/boards.js?v=1";
 import { RULESET, RULES } from "./engine.js?v=1";
 
-export const SLUG = "steve_jobs_hammurabi_claude_fable_5_2_v1";
+export const BOARD = BOARDS["steve_jobs_hammurabi/claude_fable_5_2"];
 const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
 
 export const validRecord = (r) =>
@@ -37,10 +40,11 @@ export function makeRecord({ state, counsels, mode, day }, playerName, id) {
   };
 }
 
-export const board = createBoard({
-  slug: SLUG,
-  game: "steve_jobs_hammurabi",
+export const rules = {
   valid: validRecord,
   compare: compareRecords,
-  keep: 10,
-});
+  row: (r) => ({ score: `${r.score.toLocaleString("en-US")} people`, detail: r.counsels ? `scribe ×${r.counsels}` : "unaided" }),
+  ceiling: RULES.people + RULES.arrivalCap * RULES.years,
+};
+export const rankings = createRankings(BOARD, rules);
+export { player, bindNameField };

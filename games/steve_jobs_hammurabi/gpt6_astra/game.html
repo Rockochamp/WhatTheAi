@@ -32,7 +32,7 @@
         <button id="music-button" type="button" aria-pressed="true">
           Music on</button
         ><button data-dialog="help-dialog" type="button">How to play</button
-        ><button data-rank="global" type="button">Rankings</button>
+        ><button data-rank="everyone" type="button">Rankings</button>
       </nav>
     </header>
     <main class="wrap">
@@ -56,16 +56,15 @@
           </p>
           <form id="start-form" class="start-form">
             <label for="player-name"
-              >YOUR RULER NAME <span>10 characters max</span></label
+              >YOUR RULER NAME <span>16 characters max</span></label
             >
             <div class="launch-row">
               <input
                 id="player-name"
                 name="nickname"
                 autocomplete="nickname"
-                maxlength="10"
+                maxlength="16"
                 placeholder="Enter your name"
-                required
               /><button class="primary" type="submit">
                 Begin your reign <span aria-hidden="true">→</span>
               </button>
@@ -95,13 +94,13 @@
         <div class="welcome-ranking">
           <div class="section-heading">
             <h2>Hall of rulers</h2>
-            <button data-rank="global" class="text-button">
+            <button data-rank="everyone" class="text-button">
               Global ranking ↗
             </button>
           </div>
           <p id="global-preview">Loading the global ranking…</p>
-          <button data-rank="session" class="text-button">
-            View session ranking →
+          <button data-rank="device" class="text-button">
+            View your reigns on this device →
           </button>
         </div>
       </section>
@@ -258,9 +257,9 @@
               </details>
             </section>
             <div class="reign-bottom">
-              <button data-rank="session" class="text-button">
-                Session ranking ↗</button
-              ><button data-rank="global" class="text-button">
+              <button data-rank="device" class="text-button">
+                This device ↗</button
+              ><button data-rank="everyone" class="text-button">
                 Global ranking ↗</button
               ><button data-dialog="help-dialog" class="text-button">
                 Rules & strategy ↗
@@ -439,8 +438,8 @@
                 Begin another reign →
               </button>
               <div class="result-links">
-                <button data-rank="session">Session ranking</button
-                ><button data-rank="global">Global ranking</button
+                <button data-rank="device">This device</button
+                ><button data-rank="everyone">Global ranking</button
                 ><button id="change-ruler" class="text-button">
                   Change ruler
                 </button>
@@ -474,36 +473,6 @@
         <p id="report-health" class="advisor"></p>
         <button id="continue-year" class="primary end-year" autofocus>
           Plan the next year →
-        </button>
-      </div>
-    </dialog>
-    <dialog id="rank-dialog" aria-labelledby="rank-title">
-      <div class="dialog-inner">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">HAMMURABI · GPT-6 ASTRA</p>
-            <h2 id="rank-title">Hall of rulers</h2>
-          </div>
-          <button
-            data-close="rank-dialog"
-            class="close-button"
-            aria-label="Close rankings"
-          >
-            ×
-          </button>
-        </div>
-        <div class="rank-tabs" role="group" aria-label="Ranking scope">
-          <button id="session-tab" data-rank="session" aria-pressed="false">
-            Session ranking</button
-          ><button id="global-tab" data-rank="global" aria-pressed="true">
-            Global ranking
-          </button>
-        </div>
-        <p id="rank-description" class="subtle"></p>
-        <p id="games-played" class="field-note"></p>
-        <div id="ranking-content" aria-live="polite"></div>
-        <button id="refresh-ranking" class="text-button">
-          Refresh ranking ↻
         </button>
       </div>
     </dialog>
@@ -564,9 +533,9 @@
           <p>
             Tap or click the buttons, or type exact numbers. Tab moves through
             controls. Enter on the decision form commits the year; Escape closes
-            dialogs. Session ranking keeps every finished round in this tab.
-            Global ranking shows the top 100 Astra scores, ordered by final
-            population.
+            dialogs. Rankings open in the What the Ai panel: the best Astra
+            reigns worldwide, ordered by final population, and your own on
+            this device.
           </p>
         </div>
         <div class="music-settings">
@@ -632,7 +601,7 @@
         <span id="cinema-progress-fill"></span>
       </div>
     </dialog>
-    <script type="module" src="game.js?v=2"></script>
+    <script type="module" src="game.js?v=3"></script>
     <script
       defer
       src="https://static.cloudflareinsights.com/beacon.min.js"

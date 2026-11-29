@@ -7,11 +7,11 @@ import {
 import {
   readSession,
   addSession,
-  rankRecords,
-  fetchGlobalRecords,
-  saveGlobalRecord,
-  isLiveSite,
-} from "./records.js?v=1";
+  rankings,
+  player as identity,
+  bindNameField,
+  displayName,
+} from "./records.js?v=2";
 import { createMusic } from "./music.js?v=1";
 import { createKingdomScene } from "./scene.js?v=2";
 const $ = (id) => document.getElementById(id);
@@ -51,17 +51,10 @@ let sessions = readSession(session),
   history = [],
   locked = false,
   finished = false,
-  currentRecord = null;
-const savesInFlight = new Set();
-let globalRecords = [],
-  globalTotal = null,
-  globalState = "loading",
-  globalRequest = null,
-  rankScope = "global";
-$("player-name").value = (local.getItem("hammurabi_astra_name") || "").slice(
-  0,
-  10,
-);
+  currentRecord = null,
+  lastResult = null;
+// The ruler's name is the player's name on the whole site, not only here.
+const rulerName = bindNameField($("player-name"), { error: $("name-error") });
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -366,27 +359,9 @@ function startReign() {
 }
 $("start-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const name = $("player-name").value.trim().slice(0, 10);
-  if (!name) {
-    $("name-error").textContent =
-      "Give your ruler a name to enter the rankings.";
-    return;
-  }
-  const blocked =
-    typeof offensiveWords !== "undefined" &&
-    offensiveWords.some((word) =>
-      word.length >= 3
-        ? name.toLowerCase().includes(word)
-        : name.toLowerCase() === word,
-    );
-  if (blocked) {
-    $("name-error").textContent =
-      "Choose a different ruler name for the leaderboard.";
-    return;
-  }
-  player = name;
-  local.setItem("hammurabi_astra_name", player);
-  $("name-error").textContent = "";
+  if (!rulerName.commit()) return;
+  // How the chronicle addresses the player. Without a name the board says Anonymous.
+  player = identity.name || "Ruler";
   startReign();
 });
 for (const id of ["trade", "plant", "feed"])
@@ -498,7 +473,7 @@ function finishReign() {
   $("final-food").textContent = fmt(state.food);
   currentRecord = {
     id: crypto.randomUUID(),
-    playerName: player,
+    playerName: identity.recordName,
     finalPawns: state.pawns,
     finalYear: state.year,
     round,
@@ -506,34 +481,19 @@ function finishReign() {
     ruleset: 1,
   };
   sessions = addSession(sessions, currentRecord, session);
-  submitRecord(currentRecord);
-}
-async function submitRecord(record) {
-  if (!record || savesInFlight.has(record.id)) return;
-  if (!isLiveSite()) {
-    $("save-status").textContent =
-      "Saved to this session. Global scores are submitted only on whatthe.ai.";
-    return;
-  }
-  savesInFlight.add(record.id);
+  // Kept on this device and, on whatthe.ai, sent to the rankings.
+  const record = currentRecord;
   $("retry-save").hidden = true;
-  $("save-status").textContent = "Session saved. Submitting your global score…";
-  try {
-    await saveGlobalRecord(record);
-    if (currentRecord?.id === record.id)
-      $("save-status").textContent = "Saved to session and global rankings.";
-    refreshGlobal();
-  } catch {
-    if (currentRecord?.id === record.id) {
-      $("save-status").textContent =
-        "Session saved. Global connection unavailable — retry when you are online.";
-      $("retry-save").hidden = false;
-    }
-  } finally {
-    savesInFlight.delete(record.id);
-  }
+  lastResult = rankings.finish(record, {
+    onStatus(message, state) {
+      if (currentRecord?.id !== record.id) return;
+      $("save-status").textContent = message;
+      $("retry-save").hidden = state !== "failed";
+      if (state === "saved") refreshPreview();
+    },
+  });
 }
-$("retry-save").addEventListener("click", () => submitRecord(currentRecord));
+$("retry-save").addEventListener("click", () => lastResult?.post());
 $("play-again").addEventListener("click", startReign);
 $("change-ruler").addEventListener("click", () => {
   $("play").hidden = true;
@@ -542,107 +502,25 @@ $("change-ruler").addEventListener("click", () => {
   $("player-name").focus();
   window.scrollTo({ top: 0, behavior: "instant" });
 });
-function renderRanking() {
-  const global = rankScope === "global";
-  $("global-tab").setAttribute("aria-pressed", String(global));
-  $("session-tab").setAttribute("aria-pressed", String(!global));
-  $("rank-description").textContent = global
-    ? "The top 100 Astra reigns · ranked by final population."
-    : "Every completed reign in this browser tab · ranked by final population.";
-  $("games-played").textContent =
-    global && globalTotal !== null
-      ? `${fmt(globalTotal)} reigns completed worldwide`
-      : !global
-        ? `${sessions.length} ${sessions.length === 1 ? "reign" : "reigns"} completed this session`
-        : "";
-  $("refresh-ranking").hidden = !global;
-  const records = global ? globalRecords : rankRecords(sessions, Infinity),
-    content = $("ranking-content");
-  if (global && globalState === "loading") {
-    content.replaceChildren(
-      element("p", "empty-state", "Loading the hall of rulers…"),
-    );
-    return;
-  }
-  if (global && globalState === "error") {
-    content.replaceChildren(
-      element(
-        "p",
-        "empty-state",
-        isLiveSite()
-          ? "The global ranking is temporarily unavailable. You can keep playing; session scores are saved here."
-          : "Global rankings become available on whatthe.ai. Local preview games stay in your session ranking.",
-      ),
-    );
-    return;
-  }
-  if (!records.length) {
-    content.replaceChildren(
-      element(
-        "p",
-        "empty-state",
-        global
-          ? "A new era has begun. Complete a reign to become the first ruler on this board."
-          : "Your story starts here. Complete a reign to record your first score.",
-      ),
-    );
-    return;
-  }
-  const list = element("ol", "rank-list");
-  records.forEach((r, index) => {
-    const row = element("li", currentRecord?.id === r.id ? "your-round" : "");
-    const name = element("div");
-    name.append(
-      element("span", "rank-name", r.playerName),
-      element(
-        "small",
-        "",
-        `${global ? "" : `Round ${r.round} · `}${r.finalYear === 10 ? "10 years completed" : `Ended in year ${r.finalYear}`}`,
-      ),
-    );
-    const score = element("div", "rank-score", fmt(r.finalPawns));
-    score.append(element("small", "", "people"));
-    row.append(
-      element("span", "position", String(index + 1).padStart(2, "0")),
-      name,
-      score,
-    );
-    list.append(row);
-  });
-  content.replaceChildren(list);
-}
+// The rankings panel is the site's own, the same in every game on whatthe.ai.
+// data-rank is the list a button opens: "everyone" or "device".
 for (const button of document.querySelectorAll("[data-rank]"))
-  button.addEventListener("click", () => {
-    rankScope = button.dataset.rank;
-    renderRanking();
-    openDialog("rank-dialog");
-    if (rankScope === "global") refreshGlobal();
-  });
-async function refreshGlobal() {
-  if (globalRequest) return globalRequest;
-  globalState = "loading";
-  if ($("rank-dialog").open && rankScope === "global") renderRanking();
-  globalRequest = (async () => {
-    try {
-      const data = await fetchGlobalRecords();
-      globalRecords = data.records;
-      globalTotal = data.total;
-      globalState = "ready";
-      $("global-preview").textContent = globalRecords.length
-        ? `${globalRecords[0].playerName} leads with ${fmt(globalRecords[0].finalPawns)} people. ${fmt(globalTotal)} reigns completed worldwide.`
-        : "A new era. A fresh leaderboard. Will your kingdom be the first to make history?";
-    } catch {
-      globalState = "error";
-      globalTotal = null;
-      $("global-preview").textContent = isLiveSite()
-        ? "The global board is temporarily unavailable. Session rankings are ready."
-        : "Global rankings open on whatthe.ai. Your preview scores stay in this tab.";
-    } finally {
-      globalRequest = null;
-      if ($("rank-dialog").open && rankScope === "global") renderRanking();
-    }
-  })();
-  return globalRequest;
+  button.addEventListener("click", () =>
+    rankings.open({ scope: button.dataset.rank }),
+  );
+// The welcome screen names the leader; the lists themselves are in the panel.
+async function refreshPreview() {
+  try {
+    const [leader] = await rankings.top();
+    const total = await rankings.total();
+    $("global-preview").textContent = leader
+      ? `${displayName(leader.playerName)} leads with ${fmt(leader.finalPawns)} people.${total ? ` ${fmt(total)} reigns completed worldwide.` : ""}`
+      : "A new era. A fresh leaderboard. Will your kingdom be the first to make history?";
+  } catch (error) {
+    $("global-preview").textContent =
+      error.code === "preview"
+        ? "Global rankings open on whatthe.ai. Your preview reigns stay on this device."
+        : "The global board is temporarily unavailable. Your reigns on this device are ready.";
+  }
 }
-$("refresh-ranking").addEventListener("click", refreshGlobal);
-refreshGlobal();
+refreshPreview();

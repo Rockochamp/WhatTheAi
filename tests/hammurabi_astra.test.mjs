@@ -15,9 +15,11 @@ import {
   readSession,
   addSession,
   SESSION_KEY,
-  fetchGlobalRecords,
-  saveGlobalRecord,
+  rules,
+  BOARD,
 } from "../games/steve_jobs_hammurabi/gpt6_astra/records.js";
+import { createRankings } from "../js/rankings/rankings.js";
+import { fakeFirestore, fakeStorage } from "./helpers/firestore.mjs";
 const seedRandom = (seed) => () => {
   seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
   return seed / 4294967296;
@@ -299,81 +301,47 @@ test("Invalid scores and names cannot enter the ranking renderer", () => {
     1,
   );
 });
-test("Global score submission retries are idempotent, including the total count", async () => {
-  const docs = new Map();
-  const ref = (collection, id) => ({
-    collection,
-    id,
-    key: `${collection}/${id}`,
-    get: async () => ({
-      exists: docs.has(`${collection}/${id}`),
-      data: () => docs.get(`${collection}/${id}`),
-    }),
+test("A reign sent twice is recorded once and counted once (stand-in database)", async () => {
+  const db = fakeFirestore();
+  const live = createRankings(BOARD, rules, {
+    storage: fakeStorage(),
+    fetch: db.fetch,
+    live: true,
   });
-  const db = {
-    collection(name) {
-      return {
-        doc: (id) => ref(name, id),
-        orderBy(field, direction) {
-          assert.equal(field, "finalPawns");
-          assert.equal(direction, "desc");
-          return {
-            limit(count) {
-              assert.equal(count, 100);
-              return {
-                get: async () => ({
-                  docs: [...docs.entries()]
-                    .filter(([key]) => key.startsWith(name + "/"))
-                    .map(([key, value]) => ({
-                      id: key.split("/")[1],
-                      data: () => value,
-                    })),
-                }),
-              };
-            },
-          };
-        },
-      };
-    },
-    async runTransaction(fn) {
-      return fn({
-        get: (r) => r.get(),
-        set(r, data) {
-          const previous = docs.get(r.key) || {};
-          const next = { ...previous, ...data };
-          if (data.totalGamesPlayed?.increment)
-            next.totalGamesPlayed =
-              (previous.totalGamesPlayed || 0) +
-              data.totalGamesPlayed.increment;
-          docs.set(r.key, next);
-        },
-      });
-    },
-  };
-  const firestore = () => db;
-  firestore.FieldValue = {
-    serverTimestamp: () => 123,
-    increment: (value) => ({ increment: value }),
-  };
-  globalThis.location = { hostname: "whatthe.ai" };
-  globalThis.window = { firebase: { apps: [{}], firestore } };
-  try {
-    await saveGlobalRecord(record("actual-run"));
-    await saveGlobalRecord(record("actual-run"));
-    const result = await fetchGlobalRecords();
-    assert.equal(result.records.length, 1);
-    assert.equal(result.total, 1);
-    await saveGlobalRecord({ ...record("second-run", 100), round: 2 });
-    const ties = await fetchGlobalRecords();
-    assert.equal(ties.records.length, 2);
-    assert.equal(ties.total, 2);
-    assert.ok(
-      [...docs.keys()].every((key) =>
-        key.includes("steve_jobs_hammurabi_gpt6_astra_v1"),
-      ),
-    );
-  } finally {
-    delete globalThis.location;
-    delete globalThis.window;
-  }
+  await live.submit(record("actual-run"));
+  await live.submit(record("actual-run"));
+  assert.equal((await live.top()).length, 1);
+  assert.equal(await live.total(), 1);
+  await live.submit({ ...record("second-run", 100), round: 2 });
+  assert.deepEqual(
+    (await live.top()).map((r) => r.id),
+    ["actual-run", "second-run"],
+    "between equal reigns the earlier one stands first",
+  );
+  assert.equal(await live.total(), 2);
+  assert.ok(
+    [...db.collections.keys()].every((name) =>
+      name.includes("steve_jobs_hammurabi_gpt6_astra_v1") || name === "globalStats",
+    ),
+  );
+  const [row] = db.rows(BOARD.collection);
+  assert.deepEqual(
+    Object.keys(row).sort(),
+    ["createdAt", "finalPawns", "finalYear", "id", "playerName", "round", "ruleset", "timestamp", "version"],
+    "the row holds what this edition has always stored",
+  );
+  assert.equal(row.version, "gpt6_astra_v1");
+  assert.equal(BOARD.order, "finalPawns");
+  assert.deepEqual(rules.row(record("x", 131)), {
+    score: "131 people",
+    detail: "10 years completed",
+  });
+  assert.deepEqual(rules.row({ ...record("x", 0), finalYear: 4 }), {
+    score: "0 people",
+    detail: "Ended in year 4",
+  });
+});
+test("A name may be as long as anywhere else on the site", () => {
+  assert.equal(validRecord({ ...record("one"), playerName: "Sixteen letters!" }), true);
+  assert.equal(validRecord({ ...record("one"), playerName: "Seventeen letters" }), false);
 });

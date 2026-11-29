@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   RULES, fate, dailySeed, initialState, forecast, limits, resolve, advise, reign, riskAfter, starvationShare, mood, epithet, chronicle,
 } from "../games/steve_jobs_hammurabi/claude_fable_5_2/engine.js";
-import { validRecord, compareRecords, makeRecord, board } from "../games/steve_jobs_hammurabi/claude_fable_5_2/records.js";
+import { validRecord, compareRecords, makeRecord, rules, BOARD } from "../games/steve_jobs_hammurabi/claude_fable_5_2/records.js";
 import { unitFor, symbolsFor } from "../games/steve_jobs_hammurabi/claude_fable_5_2/frieze.js";
 import * as astra from "../games/steve_jobs_hammurabi/gpt6_astra/engine.js";
 import { rng } from "../js/fable/kit.js";
@@ -218,7 +218,11 @@ test("records validate and rank", () => {
   assert.ok(validRecord({ ...record, mode: "free", day: "" }));
   const sorted = [{ ...record, id: "a", counsels: 3 }, { ...record, id: "b", counsels: 0 }, { ...record, id: "c", score: 140, finalPawns: 140 }].sort(compareRecords);
   assert.deepEqual(sorted.map((r) => r.id), ["c", "b", "a"]);
-  assert.equal(board.collection, "leaderboard_steve_jobs_hammurabi_claude_fable_5_2_v1");
+  assert.equal(BOARD.collection, "leaderboard_steve_jobs_hammurabi_claude_fable_5_2_v1");
+  assert.deepEqual(BOARD.daily, { suffix: "_daily", field: "day" }, "today's fate has a board of its own");
+  assert.deepEqual(rules.row(record), { score: "131 people", detail: "scribe ×1" });
+  assert.deepEqual(rules.row({ ...record, counsels: 0 }), { score: "131 people", detail: "unaided" });
+  assert.equal(rules.ceiling, 600);
 });
 
 test("the page wires every control the script expects", () => {
