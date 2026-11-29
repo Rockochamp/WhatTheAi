@@ -5,8 +5,8 @@ Yes! I Said It. This folder is where both are kept. It is one small Cloudflare W
 front of one D1 database, and it runs on Cloudflare's free plan.
 
 The site itself stays what it is: static files. A page reaches the service through
-`/js/common/api.js`, which knows its address. Only two files ask it for anything:
-`/js/rankings/rankings.js` and `/js/said/board.js`.
+`/js/common/api.js`, which knows its address. Only three files ask it for anything:
+`/js/rankings/rankings.js`, `/js/said/board.js` and `/js/played.js`.
 
 ## What it keeps, and what it does not
 
@@ -27,6 +27,7 @@ Answers are JSON. A request that is turned down gets `{ "error": { "code", "mess
 | `GET /v1/rankings/:game/:edition` | A board, best first: `{ rows, plays }`. `part`, `scope=today`, `limit`, `max`. |
 | `GET /v1/rankings/:game/:edition/place?score=` | `{ asGood }`: how many results are at least as good. |
 | `POST /v1/rankings/:game/:edition` | Adds a result: `{ id, name, score, part?, day?, max?, data? }`. |
+| `GET /v1/plays` | How often every board was played, in one answer: `{ boards, total, since, uncounted }`. |
 | `GET /v1/said` | The board: `{ posts, next }`. `order=latest\|top\|bottom`, `limit`, `after`. |
 | `GET /v1/said/:id` | A statement with what it answers and its replies: `{ post, ancestors, replies }`. |
 | `POST /v1/said` | Says something: `{ text, parentId? }`. |

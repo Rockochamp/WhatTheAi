@@ -167,3 +167,29 @@ export async function addResult(db, board, body, now) {
   ]);
   return { fresh: (added.meta?.changes ?? 0) > 0, asGood: counted(asGood), plays: played(plays) };
 }
+
+/**
+ * GET /v1/plays
+ * How many games every board has counted, all in one answer, for the pages
+ * that show what gets played:
+ * { boards: { "game/edition": n }, total, since, uncounted: ["game/edition"] }.
+ * A board nobody has played yet is left out. So is a board whose rows are not
+ * one per game (`total: false` in boards.js): it is named in `uncounted`, so a
+ * page can tell "not counted" from "not played". `since` is the moment the
+ * first result was taken, so a page can say what the numbers cover.
+ */
+export async function listPlays(db, boards) {
+  const [plays, first] = await db.batch([
+    db.prepare("SELECT board, n FROM plays"),
+    db.prepare("SELECT at FROM results WHERE seq = (SELECT MIN(seq) FROM results)"),
+  ]);
+  const counts = {};
+  let total = 0;
+  for (const { board, n } of plays.results) {
+    if (!Object.hasOwn(boards, board) || boards[board].total === false || !(n > 0)) continue;
+    counts[board] = n;
+    total += n;
+  }
+  const uncounted = Object.keys(boards).filter((board) => boards[board].total === false);
+  return { boards: counts, total, since: first.results[0]?.at ?? null, uncounted };
+}

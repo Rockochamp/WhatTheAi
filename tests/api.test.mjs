@@ -58,11 +58,13 @@ test("a browser's question before a request is answered for the site and nobody 
 test("addresses the service does not have, and things an address does not do", async () => {
   const service = fakeService();
   assert.equal((await service.call("GET", "/")).status, 200);
-  for (const path of ["/v2/health", "/v1/nothing", "/v1/rankings/cosmic_dodge", "/v1/rankings/no/board", "/v1/rankings/constructor/prototype", `${BOARD}/place/more`])
+  for (const path of ["/v2/health", "/v1/nothing", "/v1/rankings/cosmic_dodge", "/v1/rankings/no/board", "/v1/rankings/constructor/prototype", `${BOARD}/place/more`, "/v1/plays/more"])
     assert.equal((await service.call("GET", path)).status, 404, path);
   const wrong = await service.call("DELETE", BOARD, undefined);
   assert.equal(wrong.status, 405);
   assert.equal(wrong.headers.get("Allow"), "GET, POST");
+  const counts = await service.call("POST", "/v1/plays", {});
+  assert.deepEqual([counts.status, counts.headers.get("Allow")], [405, "GET"], "the play counts are only read");
 });
 
 test("a request that cannot be read is turned down, not stored", async () => {
@@ -263,12 +265,50 @@ test("a hidden result is on no list and in no count, but stays counted as played
   assert.equal((await service.call("GET", `${BOARD}/place?score=50`)).body.asGood, 1);
 });
 
+test("how often every board was played, in one answer", async () => {
+  const service = fakeService();
+  const UNCOUNTED = Object.keys(BOARDS).filter((id) => BOARDS[id].total === false);
+  assert.deepEqual((await service.call("GET", "/v1/plays")).body, { boards: {}, total: 0, since: null, uncounted: UNCOUNTED });
+
+  await service.call("POST", BOARD, result("a", 10));
+  await service.call("POST", BOARD, result("b", 20));
+  await service.call("POST", BOARD, result("b", 20)); // sent twice: still one game
+  await service.call("POST", "/v1/rankings/kenai/grokbot", result("c", 5));
+  service.sqlite.exec("UPDATE results SET hidden = 1 WHERE id = 'a'"); // off every list, and still a game that was played
+  const plays = await service.call("GET", "/v1/plays");
+  assert.deepEqual(plays.body.boards, { "cosmic_dodge/claude_fable_5_2": 2, "kenai/grokbot": 1 });
+  assert.equal(plays.body.total, 3);
+  assert.equal(plays.body.since, service.rows("cosmic_dodge/claude_fable_5_2")[0].at, "the moment the first result was taken");
+});
+
+test("a board whose rows are not one per game is named as uncounted instead of counted wrongly", async () => {
+  const service = fakeService();
+  const journeys = "leo_fire_evolution/claude_fable_5_2";
+  assert.equal(BOARDS[journeys].total, false, "a journey there adds a row for every place it lights");
+  for (const place of [1, 2, 3]) await service.call("POST", `/v1/rankings/${journeys}`, result(`one-p${place}`, place * 100));
+  await service.call("POST", BOARD, result("a", 1));
+  const plays = await service.call("GET", "/v1/plays");
+  assert.deepEqual(plays.body.boards, { "cosmic_dodge/claude_fable_5_2": 1 });
+  assert.equal(plays.body.total, 1);
+  assert.deepEqual(plays.body.uncounted, [journeys]);
+});
+
+test("a board that is no longer on the site is left out of the play counts", async () => {
+  const service = fakeService();
+  service.sqlite.exec("INSERT INTO plays (board, n) VALUES ('retired/edition', 7)");
+  await service.call("POST", BOARD, result("a", 1));
+  const plays = await service.call("GET", "/v1/plays");
+  assert.deepEqual(plays.body.boards, { "cosmic_dodge/claude_fable_5_2": 1 });
+  assert.equal(plays.body.total, 1);
+});
+
 test("every list and count is answered from an index", async () => {
   const service = fakeService();
   await service.call("POST", BOARD, result("a", 1, { day: new Date(service.now).toISOString().slice(0, 10) }));
   await service.call("GET", `${BOARD}?max=100`);
   await service.call("GET", `${BOARD}?scope=today`);
   await service.call("GET", `${BOARD}/place?score=1&max=100`);
+  await service.call("GET", "/v1/plays");
   const said = await service.call("POST", "/v1/said", { text: "First." });
   await service.call("POST", "/v1/said", { text: "Reply.", parentId: said.body.post.id });
   for (const order of ["latest", "top", "bottom"]) {
@@ -279,7 +319,7 @@ test("every list and count is answered from an index", async () => {
   await service.call("POST", `/v1/said/${said.body.post.id}/vote`, { from: null, to: "upvote" });
 
   const reads = service.statements.filter(({ sql }) => /\bFROM (results|said|plays)\b/.test(sql) && !/^\s*(CREATE|INSERT INTO results)/.test(sql));
-  assert.ok(reads.length >= 15);
+  assert.ok(reads.length >= 17);
   for (const { sql, values } of reads) {
     const plan = service.sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...values).map((row) => row.detail).join(" | ");
     // What a statement answers is put in order after it is found: at most ANCESTORS_MAX rows.
