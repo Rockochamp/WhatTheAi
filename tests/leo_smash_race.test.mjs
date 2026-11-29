@@ -269,9 +269,15 @@ test("Comet 17 art: Muse's sprites wired in (manifest v8); boost -> special, cel
 });
 
 test("leaderboard collection unchanged", async () => {
+  const { BOARDS } = await import("../js/rankings/boards.js");
+  const board = BOARDS["leo_smash_race/grokbot"];
+  assert.equal(board.collection, "leaderboard_leo_smash_race_grokbot_v1");
+  assert.equal(board.stats.doc, "stats_leo_smash_race_grokbot_v1");
+  assert.equal(board.names, "picker", "names come from the game's own list");
   const fs = await import("node:fs");
   const src = fs.readFileSync(new URL("../games/leo_smash_race/grokbot/rank.js", import.meta.url), "utf8");
-  assert.ok(src.includes('COLLECTION="leaderboard_leo_smash_race_grokbot_v1"'));
+  assert.ok(src.includes("BOARDS['leo_smash_race/grokbot']"), "the edition's rankings are the site's");
+  assert.ok(!/firebase/i.test(src));
 });
 
 /* ---------------- Addendum D: FIRE, Laser Racer, Ira ---------------- */
@@ -480,7 +486,7 @@ test("Addendum D art: Muse drop 5 wired in (manifest v9, fx/ folder), Ira run fr
   const spec = fs.readFileSync(new URL("ART_SPEC.md", base), "utf8"); assert.ok(spec.includes("`fx/`"));
   const proc = fs.readFileSync(new URL("../proc.js", base), "utf8"); assert.ok(/laser\s*\(g, pose\)/.test(proc) && /ira\s*\(g, pose\)/.test(proc), "code-art fallbacks stay");
   const html = fs.readFileSync(new URL("../game.html", base), "utf8");
-  assert.ok(html.includes('id="bFire"') && /manifest\.js\?v=10/.test(html) && /sim\.js\?v=10/.test(html) && /game\.js\?v=14/.test(html));
+  assert.ok(html.includes('id="bFire"') && /manifest\.js\?v=10/.test(html) && /sim\.js\?v=10/.test(html) && /game\.js\?v=15/.test(html));
   const game = fs.readFileSync(new URL("../game.js", base), "utf8");
   assert.ok(/if \(Math\.round\(R\.p\.laneF\) === lane\) \{ drawFx\('back'\);/.test(game) && game.includes("drawFx('front');"), "debris behind every hero, sparks in front");
   assert.ok(game.includes("fs2 = Math.round(fs / 1.15)"), "Sharp Shot word ~15% bigger than the +points line");

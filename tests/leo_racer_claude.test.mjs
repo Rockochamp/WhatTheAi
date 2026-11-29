@@ -6,7 +6,8 @@ globalThis.offensiveWords ??= [];
 const dir = "../games/leo_smash_race/claude_fable_5_2/";
 const { Race, buildTrack, driver, CARS, TRACKS, SMASHABLES, STEP, SEG, RACERS, MAX_COMBO, PLACE_BONUS, RULESET } = await import(dir + "sim.js?v=1");
 const { solvedCube, turn, isSolved, scramble, solve, faceGrid } = await import(dir + "cube.js?v=1");
-const { validRecord, makeRecord, compareRecords, validName, NAME_A, NAME_B, SLUG, board } = await import(dir + "records.js?v=1");
+const { validRecord, makeRecord, compareRecords, validName, NAME_A, NAME_B, BOARD, rules } = await import(dir + "records.js?v=1");
+const { createRankings } = await import("../js/rankings/rankings.js");
 const { rng } = await import("../js/fable/kit.js?v=1");
 
 function run(options, pilot, limit = 60 * 400) {
@@ -168,8 +169,8 @@ test("the colour cube: four turns come back, short scrambles are solved in as ma
 });
 
 test("records: only names from the two lists, only plausible numbers", () => {
-  assert.equal(SLUG, "leo_smash_race_claude_fable_5_2_v1");
-  assert.equal(board.collection, "leaderboard_" + SLUG);
+  assert.equal(BOARD.collection, "leaderboard_leo_smash_race_claude_fable_5_2_v1");
+  assert.equal(BOARD.names, "picker", "the rankings never offer a child a field to type a name into");
   for (const a of NAME_A) for (const b of NAME_B) assert.ok(validName(`${a} ${b}`) && `${a} ${b}`.length <= 16);
   for (const bad of ["", "Leo", "Turbo  Leo", "Turbo Leo Leo", "turbo leo", "<b>x</b> Leo", null, 5]) assert.ok(!validName(bad), String(bad));
   const { race } = run({ track: "night", car: "dino" }, (r) => driver(r, 1));
@@ -184,9 +185,12 @@ test("records: only names from the two lists, only plausible numbers", () => {
     higher = { ...record, score: record.score + 1 };
   assert.ok(compareRecords(higher, record) < 0 && compareRecords(record, slower) < 0);
   const memory = { data: {}, getItem(k) { return this.data[k] ?? null; }, setItem(k, v) { this.data[k] = String(v); } };
-  assert.ok(board.addLocal(record, memory).persisted);
-  board.addLocal({ ...record, id: "bad", playerName: "Nope" }, memory);
-  assert.deepEqual(board.readLocal(memory).map((r) => r.id), ["run-1"]);
+  const device = createRankings(BOARD, rules, { storage: memory, live: false });
+  assert.ok(device.finish(record).persisted);
+  device.finish({ ...record, id: "bad", playerName: "Nope" });
+  assert.deepEqual(device.device().map((r) => r.id), ["run-1"]);
+  assert.deepEqual(rules.row(record, "en"), { detail: `${TRACKS.find((t) => t.id === "night").name.en}, helper` });
+  assert.deepEqual(rules.row({ ...record, helper: false }, "de"), { detail: TRACKS.find((t) => t.id === "night").name.de });
 });
 
 test("the page: no remote code or fonts, nothing typed by players, both languages complete", () => {
@@ -204,7 +208,7 @@ test("the page: no remote code or fonts, nothing typed by players, both language
   const keys = (lang) => [...block(lang).matchAll(/^    (\w+):/gm)].map((m) => m[1]).sort();
   assert.deepEqual(keys("en"), keys("de"));
   for (const key of html.match(/data-t="(\w+)"/g).map((m) => m.slice(8, -1))) assert.ok(keys("en").includes(key), `text for ${key}`);
-  assert.match(js, /sendShared\(record/, "a finished race is sent to the shared board without a button");
+  assert.match(js, /rankings\.finish\(mine/, "a finished race goes to the rankings without a button");
   assert.ok(!/btn-save/.test(js + html));
   assert.ok(html.indexOf('id="alias-a"') < html.indexOf('id="cube"'), "the racing name is picked in the garage, before the race");
   const seen = {};

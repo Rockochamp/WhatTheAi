@@ -1,7 +1,11 @@
-import { createBoard } from "../../../js/fable/kit.js?v=1";
+// Race records: what one race looks like and how two compare. Keeping them on
+// this device, the shared board and the rankings panel are the site's
+// (js/rankings).
+import { createRankings } from "../../../js/rankings/rankings.js?v=1";
+import { BOARDS } from "../../../js/rankings/boards.js?v=1";
 import { RULESET, CARS, TRACKS } from "./sim.js?v=1";
 
-export const SLUG = "leo_smash_race_claude_fable_5_2_v1";
+export const BOARD = BOARDS["leo_smash_race/claude_fable_5_2"];
 // Racing names are built from two lists, so a child never types anything
 // and nothing unkind can end up on the board.
 export const NAME_A = ["Turbo", "Super", "Mega", "Rocket", "Dino", "Zippy", "Mighty", "Flash"];
@@ -44,4 +48,12 @@ export function makeRecord(race, playerName, id) {
     ruleset: RULESET,
   };
 }
-export const board = createBoard({ slug: SLUG, game: "leo_smash_race", valid: validRecord, compare: compareRecords, keep: 10 });
+const HELPER = { en: "helper", de: "Hilfe" };
+export const rules = {
+  valid: validRecord,
+  compare: compareRecords,
+  row: (r, lang) => ({ detail: `${TRACKS.find((t) => t.id === r.track)?.name[lang] ?? ""}${r.helper ? `, ${HELPER[lang]}` : ""}` }),
+  ceiling: 250000,
+  lang: "en", // the page sets this to the language it is showing
+};
+export const rankings = createRankings(BOARD, rules);

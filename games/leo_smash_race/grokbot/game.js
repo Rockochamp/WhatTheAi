@@ -664,7 +664,6 @@ addEventListener('keydown', e => {
     else if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); setPause(true); }
   } else if (mode === 'race' && paused && (e.code === 'KeyP' || e.code === 'Escape')) { e.preventDefault(); setPause(false); }
   if (e.code === 'KeyM') toggleMute();
-  if (e.code === 'Escape' && !$('#rankModal').classList.contains('hidden')) $('#rankModal').classList.add('hidden');
 });
 addEventListener('keyup', e => { if (KJ.includes(e.code)) jumpUp(); if (KF.includes(e.code)) fireUp(); });
 addEventListener('blur', () => { jumpUp(); fireUp(); if (mode === 'race' && race && !race.finished) setPause(true); });
@@ -829,7 +828,7 @@ $('#bQuit').onclick = () => { paused = false; $('#pause').classList.add('hidden'
 /* ---------------- party ---------------- */
 let lastSummary = null, submitted = false;
 function showParty() {
-  const S = SIM.summary(race); lastSummary = S; submitted = false; setMode('party'); show('party'); AU.engineStop(); AU.musicStop();
+  const S = SIM.summary(race); lastSummary = S; submitted = false; setMode('party'); show('party'); AU.engineStop(); AU.musicStop(); keepRace(S);
   const newBest = S.score > (prog.best[S.track] || 0); if (newBest) prog.best[S.track] = S.score; prog.stars += S.award; prog.races++; saveProg();
   $('#pMedal').textContent = ['🥇', '🥈', '🥉'][S.place - 1] || '🏅';
   $('#pTitle').textContent = settings.name ? `You did it, ${settings.name}!` : 'You did it!';
@@ -838,15 +837,21 @@ function showParty() {
   const st = $$('#pAward .st'); st.forEach(s => s.classList.remove('on'));
   st.forEach((s, i) => { if (i < S.award) setTimeout(() => { s.classList.add('on'); AU.play('star'); }, 450 + i * 420); });
   AU.say(settings.name ? 'You did it, ' + settings.name + '!' : 'You did it!');
-  const R = window.LEORANK; $('#bSubmit').classList.toggle('hidden', !(R && R.allowed())); $('#bSubmit').disabled = false; $('#bSubmit').classList.remove('holding'); $('#pRank').textContent = '';
+  $('#bSubmit').classList.toggle('hidden', !(RK && RK.live)); $('#bSubmit').disabled = false; $('#bSubmit').classList.remove('holding'); $('#pRank').textContent = '';
   confetti(reduced() ? 40 : 140, race.p.x + 300, 1, 200);
   setTimeout(() => $('#bAgain').focus(), 60);
 }
 $('#bAgain').onclick = () => { AU.unlock(); AU.play('tap'); showCube(); };
 $('#bNewHero').onclick = () => { AU.play('tap'); showPick(); };
-function submitScore() { const R = window.LEORANK; if (!R || !lastSummary || submitted) return; submitted = true; $('#bSubmit').disabled = true; $('#pRank').textContent = 'Putting you on the world board…';
-  const S = lastSummary; R.submit({ playerName: settings.name || 'Racer', score: S.score, track: S.track, vehicle: S.vehicle, place: S.place, stars: S.stars, award: S.award })
-    .then(r => { $('#pRank').textContent = `🌍 You are #${r.rank} in the world!`; }, () => { submitted = false; $('#bSubmit').disabled = false; $('#pRank').textContent = 'The world board is busy right now. Try again later.'; }); }
+/* rankings: the site's own, the same in every game on whatthe.ai (see rank.js) */
+let RK = null, lastResult = null; window.LEORANK.ready.then(site => { RK = site; });
+// A finished race is kept on this device. It goes to the world board only when the button below is held.
+function keepRace(S) { lastResult = null; if (!RK) return; const mine = lastSummary;
+  lastResult = RK.rankings.finish({ id: RK.newId(), ruleset: window.LEORANK.RULESET, playerName: settings.name || 'Racer', score: Math.max(0, Math.round(S.score)), track: S.track, vehicle: S.vehicle, place: S.place, stars: S.stars, award: S.award },
+    { post: false, onStatus(message, state) { if (mine !== lastSummary || state === 'device' || state === 'preview') return; $('#pRank').textContent = message;
+      // What became of the score, in the site's words. Should it not get through, the button can be held again.
+      if (state === 'failed') { submitted = false; $('#bSubmit').disabled = false; } } }); }
+function submitScore() { if (!lastResult || !lastSummary || submitted) return; submitted = true; $('#bSubmit').disabled = true; lastResult.post(); }
 // hold-to-confirm (1.5 s) so a tapping child never posts by accident
 const bS = $('#bSubmit'); let holdT = 0;
 const holdStart = e => { if (e) e.preventDefault(); if (submitted || bS.disabled) return; bS.classList.add('holding'); $('#pRank').textContent = 'Keep holding…'; clearTimeout(holdT); holdT = setTimeout(() => { bS.classList.remove('holding'); submitScore(); }, 1500); };
@@ -854,16 +859,8 @@ const holdEnd = () => { if (!bS.classList.contains('holding')) return; bS.classL
 bS.addEventListener('pointerdown', holdStart); ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => bS.addEventListener(n, holdEnd));
 bS.addEventListener('keydown', e => { if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) holdStart(e); }); bS.addEventListener('keyup', e => { if (e.code === 'Enter' || e.code === 'Space') holdEnd(); });
 bS.addEventListener('click', e => e.preventDefault()); bS.addEventListener('contextmenu', e => e.preventDefault());
-async function openBoard() { const m = $('#rankModal'), L = $('#rkList'), me = $('#rkMe'); m.classList.remove('hidden'); me.textContent = ''; const R = window.LEORANK;
-  if (!R || !R.allowed()) { L.innerHTML = '<p class="rkmsg">The world board works on whatthe.ai.</p>'; return; }
-  L.innerHTML = '<p class="rkmsg">Loading…</p>';
-  try { const rows = await R.top(), mine = R.mine(); if (!rows.length) { L.innerHTML = '<p class="rkmsg">No scores yet. Be the first!</p>'; return; }
-    const tn = id => (SIM.TRACKS.find(t => t.id === id) || {}).name || '', vn = id => (SIM.VEHICLES[id] || {}).name || '';
-    L.innerHTML = rows.map((r, i) => `<div class="rkrow${mine.includes(r.id) ? ' me' : ''}"><span class="rn">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span><span class="nm">${esc(r.playerName)}<small>${esc(vn(r.vehicle))} · ${esc(tn(r.track))}</small></span><b>${r.score}</b></div>`).join('');
-  } catch (e) { L.innerHTML = '<p class="rkmsg">Could not load the world board. Check your connection.</p>'; } }
-function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
-$('#bBoard').onclick = openBoard; $('#rkClose').onclick = () => $('#rankModal').classList.add('hidden');
-$('#rankModal').addEventListener('click', e => { if (e.target.id === 'rankModal') $('#rankModal').classList.add('hidden'); });
+function openBoard() { window.LEORANK.ready.then(site => site && site.rankings.open()); }
+$('#bBoard').onclick = openBoard;
 
 /* ---------------- boot ---------------- */
 mq.addEventListener && mq.addEventListener('change', e => { if (e.matches) { settings.reduced = true; applyReduced(); } });

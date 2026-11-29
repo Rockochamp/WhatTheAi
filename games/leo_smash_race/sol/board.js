@@ -1,69 +1,48 @@
+// The world board of Leos Smash Racer: one board per course and class. The
+// races kept on this device, the boards and the rankings panel are the site's
+// own (js/rankings). A public race name comes from the list below, and a race
+// goes to its board only when the button on the finish screen is pressed.
+import { createRankings, words } from '../../../js/rankings/rankings.js?v=1';
+import { BOARDS } from '../../../js/rankings/boards.js?v=1';
 import { COURSES, RACERS } from './sim.js?v=2';
 
-const URL = 'https://firestore.googleapis.com/v1/projects/cosmicdodge-5ae20/databases/(default)/documents';
+export const BOARD = BOARDS['leo_smash_race/sol'];
 export const ALIASES = ['Dino Driver', 'Turbo Leo', 'Nitro Ninja', 'Smash Star', 'Sky Pilot', 'Boxenblitz', 'Night Racer', 'Drift Kid', 'Komet', 'Rennfuchs'];
+const MODES = [['crew', 'Crew'], ['pro', 'Pro']];
 
-function collection(course, mode) {
-  if (!COURSES.some(c => c.id === course) || !['crew','pro'].includes(mode)) throw new Error('Ungültige Bestenliste');
-  return 'leaderboard_smarleos_smash_racer_sol_v1_' + course + '_' + mode;
-}
-
-async function request(path, body) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8500);
-  try {
-    const response = await fetch(URL + path, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body), signal: controller.signal,
-    });
-    if (!response.ok) {
-      const failure = await response.json().catch(() => ({}));
-      const error = new Error('Weltrangliste vorübergehend nicht erreichbar');
-      error.code = failure.error?.status;
-      throw error;
-    }
-    return await response.json();
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function valid(score, time, playerName, racer) {
-  return Number.isSafeInteger(score) && score >= 0 && score <= 200000
-    && Number.isSafeInteger(time) && time >= 14000 && time <= 240000
-    && ALIASES.includes(playerName) && RACERS.some(r => r.id === racer);
-}
-
+/** What a board is sorted by: more points first, and between equal points the faster race. */
 export function orderKey(score, time) {
   return score * 1000000 + (250000 - time);
 }
 
-export async function top(course, mode) {
-  const documents = await request(':runQuery', { structuredQuery: {
-    from: [{ collectionId: collection(course,mode) }],
-    orderBy: [{ field: { fieldPath: 'order' }, direction: 'DESCENDING' }],
-    limit: 40,
-  } });
-  return documents.flatMap(row => {
-    const fields = row.document?.fields;
-    if (fields?.ruleset?.integerValue !== '1') return [];
-    const score = Number(fields.score?.integerValue), time = Number(fields.time?.integerValue);
-    const playerName = fields.playerName?.stringValue, racer = fields.racer?.stringValue;
-    if (!valid(score, time, playerName, racer) || Number(fields.order?.integerValue) !== orderKey(score,time)) return [];
-    return [{ score, time, playerName, racer }];
-  }).slice(0,20);
+export function validRecord(r) {
+  return !!r && Number.isSafeInteger(r.score) && r.score >= 0 && r.score <= 200000
+    && Number.isSafeInteger(r.time) && r.time >= 14000 && r.time <= 240000
+    && ALIASES.includes(r.playerName) && RACERS.some(racer => racer.id === r.racer)
+    && COURSES.some(course => course.id === r.course) && MODES.some(([id]) => id === r.mode);
 }
 
-export async function submit({ id, course, mode, score, time, playerName, racer }) {
-  if (!valid(score, time, playerName, racer) || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error('Ungültiger Rennlauf');
-  const integer = n => ({ integerValue: String(n) });
-  try {
-    await request('/' + collection(course,mode) + '?documentId=' + encodeURIComponent(id), { fields: {
-      playerName: { stringValue: playerName }, racer: { stringValue: racer },
-      score: integer(score), time: integer(time), ruleset: integer(1), order: integer(orderKey(score,time)),
-    } });
-  } catch (err) {
-    // A dropped response may leave the first submission stored under this run ID.
-    if (err.code !== 'ALREADY_EXISTS') throw err;
-  }
-}
+const clock = ms => {
+  const seconds = Math.floor(ms / 1000);
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2,'0') + '.' + String(ms % 1000).padStart(3,'0');
+};
+
+export const rules = {
+  lang: 'de',
+  valid: validRecord,
+  compare: (a, b) => orderKey(b.score, b.time) - orderKey(a.score, a.time),
+  partOf: r => ({ course: r.course, mode: r.mode }),
+  parts: [
+    { key: 'course', label: 'Strecke', options: COURSES.map(course => [course.id, course.name]) },
+    { key: 'mode', label: 'Klasse', options: MODES },
+  ],
+  // A row keeps the fields it always had.
+  wire: r => ({ playerName: r.playerName, racer: r.racer, score: r.score, time: r.time, ruleset: 1, order: orderKey(r.score, r.time) }),
+  // Rows of other rules, or whose order does not follow from their points and time, are left out.
+  read: (row, part) => (row.ruleset === 1 && row.order === orderKey(row.score, row.time)
+    ? { id: row.id, playerName: row.playerName, racer: row.racer, score: row.score, time: row.time, course: part?.course, mode: part?.mode }
+    : null),
+  row: r => ({ score: r.score.toLocaleString(words('de').locale), detail: RACERS.find(racer => racer.id === r.racer).name + ', ' + clock(r.time) }),
+  ceiling: orderKey(200000, 14000),
+};
+export const rankings = createRankings(BOARD, rules);

@@ -1,7 +1,7 @@
 import { CIRCUITS, RACERS, INPUT, STEP, createRace, position, result, step } from './sim.js?v=2';
 import { RaceView, drawMap, spriteURL } from './render.js?v=2';
 import { RaceSound } from './audio.js?v=2';
-import { ALIASES, top, submit } from './board.js?v=2';
+import { ALIASES, rankings } from './board.js?v=3';
 import { FACES, MOVES, createCube, faceColors, solved, turn } from './cube.js';
 
 const $ = id => document.getElementById(id);
@@ -81,7 +81,6 @@ function createGarage() {
     button.append(canvas,info);
     button.addEventListener('click',() => { menuTap(); preferences.course = course; refreshGarage(); save(); });
     $('courses').append(button);
-    $('board-course').append(option(course.name,course.id));
   }
   for (const name of ALIASES) $('alias').append(option(name));
   $('alias').value = preferences.alias;
@@ -345,67 +344,38 @@ function finish() {
   $('alias').disabled = false;
   $('finish-status').textContent = score.timeout ? 'Für die Weltrangliste zählt ein vollständiges Rennen.' : '';
   finalRecord = { ...score, course:race.circuit.id, mode:race.mode, racer:race.racer.id, id:crypto.randomUUID() };
+  // A finished race is kept on this device. It goes to the world board when the button is pressed.
+  if (!score.timeout) rankings.finish({ ...finalRecord, playerName:preferences.alias }, { post:false });
   show('finish');
 }
 
-let boardRequest = 0;
-let boardReturn = '';
-async function refreshBoard() {
-  const id = ++boardRequest;
-  const course = $('board-course').value, mode = $('board-mode').value;
-  $('board-status').textContent = 'Lade Fahrerfeld …';
-  $('board-list').replaceChildren();
-  try {
-    const rows = await top(course,mode);
-    if (id !== boardRequest) return;
-    $('board-status').textContent = rows.length ? 'Die besten ' + rows.length + ' Rennläufe' : 'Hier steht noch kein Rennlauf. Schnapp dir den ersten Platz!';
-    $('board-list').replaceChildren(...rows.map((row,index) => {
-      const li = el('li');
-      const name = el('div');
-      name.append(el('b',row.playerName),el('small',RACERS.find(r => r.id === row.racer).name));
-      li.append(el('span',String(index+1).padStart(2,'0')),name,el('span',clock(row.time)),el('strong',count(row.score)));
-      return li;
-    }));
-  } catch {
-    if (id === boardRequest) $('board-status').textContent = 'Weltrangliste gerade nicht erreichbar. Erneut öffnen zum Wiederholen.';
-  }
-}
+// The rankings panel is the site's own, the same in every game on whatthe.ai.
+// It opens on the board of the race just driven, or of the course and class picked in the garage.
 function openBoard(fromFinish = false) {
-  boardReturn = fromFinish ? 'finish' : '';
-  if (fromFinish) $('finish').close();
-  $('board-course').value = preferences.course.id;
-  $('board-mode').value = preferences.mode;
-  show('board');
-  refreshBoard();
+  const shown = fromFinish && finalRecord ? finalRecord : { course:preferences.course.id, mode:preferences.mode };
+  rankings.open({ part:{ course:shown.course, mode:shown.mode } });
 }
 
-$('submit-score').addEventListener('submit',async event => {
+$('submit-score').addEventListener('submit',event => {
   event.preventDefault();
   const record = finalRecord;
   if (!record || record.timeout) return;
   const button = event.currentTarget.querySelector('button');
   button.disabled = true;
   $('alias').disabled = true;
-  const playerName = $('alias').value;
-  $('finish-status').textContent = 'Rennlauf wird eingetragen …';
-  try {
-    await submit({ ...record, playerName });
-    if (record === finalRecord) $('finish-status').textContent = 'Dein Rennlauf steht in der Weltrangliste.';
-  } catch {
-    if (record !== finalRecord) return;
-    $('finish-status').textContent = 'Speichern fehlgeschlagen. Probier es nochmals.';
-    button.disabled = false;
-    $('alias').disabled = false;
-  }
+  // What became of the race is said in the site's words. Should it not get through, the button works again.
+  rankings.finish({ ...record, playerName:$('alias').value }, {
+    onStatus(message,state) {
+      if (record !== finalRecord) return;
+      $('finish-status').textContent = message;
+      if (state === 'failed') {
+        button.disabled = false;
+        $('alias').disabled = false;
+      }
+    },
+  });
 });
 $('alias').addEventListener('change', () => { preferences.alias = $('alias').value; save(); });
-$('board').addEventListener('close',() => {
-  boardRequest++;
-  if (boardReturn && phase === 'finished') show(boardReturn);
-  boardReturn = '';
-});
-$('board-course').addEventListener('change',refreshBoard);
-$('board-mode').addEventListener('change',refreshBoard);
 
 let puzzle, history;
 function scramble(size) {
