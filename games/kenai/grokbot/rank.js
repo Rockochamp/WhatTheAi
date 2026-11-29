@@ -8,7 +8,7 @@ const valid=r=>r&&typeof r.playerName==='string'&&Number.isSafeInteger(r.score)&
 /* The "Best lives" this edition kept on the device before, in the shape it kept them. */
 const adopt=read=>(read('kenai.v2.best')||[]).map((b,i)=>{const name=String(b.name||'Ken').slice(0,16);
   return {id:'before-'+i,ruleset:RULESET,playerName:name,life:name,score:b.score,age:b.age,cause:String(b.cause||'').slice(0,60),ambition:'',ambitionMet:false,grades:''};});
-const ready=Promise.all([import('/js/rankings/rankings.js?v=3'),import('/js/rankings/boards.js?v=2')]).then(([M,B])=>({
+const ready=Promise.all([import('/js/rankings/rankings.js?v=4'),import('/js/rankings/boards.js?v=2')]).then(([M,B])=>({
   rankings:M.createRankings(B.BOARDS['kenai/grokbot'],{valid,adopt,
     /* `life` is the name a life was lived under. It stays on the device; a row keeps the fields it always had. */
     wire:r=>{const row=Object.assign({},r);delete row.life;return row;},

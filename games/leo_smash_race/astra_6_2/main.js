@@ -1,7 +1,7 @@
 import { DT, DRIVERS, TABLES, clamp, start, step } from './sim.js';
 import { Display } from './render.js';
 import { RaceSound } from '../sol/audio.js?v=2';
-import { rankings, makeRecord } from './board.js?v=3';
+import { rankings, makeRecord } from './board.js?v=4';
 
 const $ = id=>document.getElementById(id);
 const number=new Intl.NumberFormat('en');
@@ -31,7 +31,7 @@ function choose(container,items,kind){
     if(item.color)b.style.setProperty('--wash',item.color+'77');
     b.addEventListener('click',()=>{
       sound.unlock();sound.fx('touch');
-      if(kind==='driver'){driver=item;save('driver',item.id);}else{table=item;save('table',item.id);}
+      if(kind==='driver'){driver=item;save('driver',item.id);}else{table=item;save('table',item.id);bestRaces.refresh();}
       refresh();
     });
     container.append(b);
@@ -77,8 +77,9 @@ function records(){
 }
 $('records').onclick=records;
 // The rankings and the racer's name are the site's own, the same in every game on whatthe.ai (see board.js).
-$('ranks').onclick=()=>{sound.unlock();sound.fx('touch');rankings.open({part:{table:table.id}});};
 rankings.nameButton($('racer-name'),{onOpen(){sound.unlock();sound.fx('touch');}});
+// The best races on the start page: those of the table picked below. Pressing the list opens the rankings on that table.
+const bestRaces=rankings.shortlist($('shortlist'),{part:()=>({table:table.id}),onOpen(){sound.unlock();sound.fx('touch');}});
 function clearInput(){keyboard.clear();pointers.clear();pinPressed=powerPressed=false;document.querySelectorAll('.held').forEach(el=>el.classList.remove('held'));}
 function begin(){
   if(dialog.open)dialog.close();

@@ -7,7 +7,7 @@ import {
   rankings,
   player,
   bindNameField,
-} from "./records.js?v=4";
+} from "./records.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("core");
@@ -391,6 +391,8 @@ document
   .forEach((button) =>
     button.addEventListener("click", () => openRankings(button.dataset.ranking)),
   );
+// The best streaks on the start screen. Pressing the list opens the same panel.
+rankings.shortlist($("shortlist"));
 $("help-button").addEventListener("click", () => openDialog("help-dialog"));
 document.querySelectorAll(".close-dialog").forEach((button) =>
   button.addEventListener("click", () => button.closest("dialog").close()),

@@ -92,6 +92,38 @@ body {
   z-index: 2;
   text-align: center;
 }
+/* The best runs: under the start button, and beside the menu where the screen is wide enough.
+   The list is the site's (js/rankings/shortlist.js); here is only where it stands and how many
+   rows it has room for. */
+.shortlist {
+  width: min(340px, 100%);
+  margin: 16px auto 4px;
+  text-align: left;
+  --rows: 5;
+}
+/* With the list in it the menu can be taller than a small screen. It scrolls, and stays clear of the bar. */
+.menu {
+  max-height: calc(100dvh - 104px);
+}
+@media (max-width: 640px), (max-height: 700px) {
+  .shortlist {
+    --rows: 3;
+  }
+}
+@media (min-width: 1220px) and (min-height: 620px) {
+  .menu {
+    overflow: visible;
+  }
+  .shortlist {
+    position: absolute;
+    left: calc(100% + 36px);
+    top: 50%;
+    transform: translateY(-50%);
+    width: 300px;
+    margin: 0;
+    --rows: 10;
+  }
+}
 #title {
   margin: 0;
   font: 700 clamp(48px, 13vmin, 92px) / 0.86 var(--f-display);

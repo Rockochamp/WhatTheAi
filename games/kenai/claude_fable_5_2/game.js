@@ -2,7 +2,7 @@
 import { prefs, formatInt, runId, share, clamp } from "../../../js/fable/kit.js?v=1";
 import { Life, STATS, STAT_NAMES, MAX_AGE } from "./life.js?v=1";
 import { AMBITIONS, STAGES } from "./story.js?v=1";
-import { rankings, makeRecord, player, bindNameField } from "./records.js?v=4";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("ken_fable_"),
@@ -241,6 +241,8 @@ $("btn-share").addEventListener("click", async () => {
 // The rankings panel is the site's own, the same in every game on whatthe.ai.
 $("btn-ranks").addEventListener("click", () => rankings.open({ scope: "everyone" }));
 $("btn-stone-ranks").addEventListener("click", () => rankings.open({ scope: "everyone" }));
+// The best lives on the start screen. Pressing the list opens the same panel.
+rankings.shortlist($("shortlist"));
 $("btn-help").addEventListener("click", () => $("dlg-help").showModal());
 for (const dialog of document.querySelectorAll("dialog")) {
   dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());

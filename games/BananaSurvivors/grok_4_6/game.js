@@ -19,7 +19,7 @@ import {
   rankings,
   player as identity,
   bindNameField,
-} from "./records.js?v=4";
+} from "./records.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const all = (sel) => [...document.querySelectorAll(sel)];
@@ -341,6 +341,8 @@ $("reroll-button").addEventListener("click", () => {
   }
 });
 $("records-button").addEventListener("click", () => openRankings());
+// The best runs on the start screen. Pressing the list opens the same panel.
+rankings.shortlist($("shortlist"));
 $("help-button").addEventListener("click", () => openDialog("help-dialog"));
 $("settings-button").addEventListener("click", () => openDialog("settings-dialog"));
 $("sound-button").addEventListener("click", () => {

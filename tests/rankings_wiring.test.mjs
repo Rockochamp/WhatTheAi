@@ -100,11 +100,12 @@ test("the rankings are imported under one address everywhere, and each edition's
       if (!addresses.has(target)) addresses.set(target, new Map());
       addresses.get(target).set(entry.file, query);
     }
-  for (const [module, version] of [["js/rankings/rankings.js", "?v=3"], ["js/rankings/boards.js", "?v=2"]]) {
+  for (const [module, version] of [["js/rankings/rankings.js", "?v=4"], ["js/rankings/boards.js", "?v=2"]]) {
     const versions = new Set(addresses.get(module)?.values());
     assert.deepEqual([...versions], [version], `${module} is imported as ${[...versions].join(" and ")}`);
   }
   assert.equal(addresses.has("js/rankings/panel.js"), false, "the panel is opened through rankings.open(), never imported by a game");
+  assert.equal(addresses.has("js/rankings/shortlist.js"), false, "the list on a start screen is filled through rankings.shortlist(), never imported by a game");
   // A file that imports the rankings must itself be reachable under one address only,
   // or a browser could hold two copies of an edition's records.
   const doors = files.filter((entry) => references(entry).some(({ target }) => target === "js/rankings/rankings.js") && entry.file.endsWith(".js"));
@@ -114,6 +115,49 @@ test("the rankings are imported under one address everywhere, and each edition's
     assert.ok(versions.size === 1, `${file} is referred to as ${[...versions].map((v) => v || "(no version)").join(" and ")}`);
     assert.ok([...versions][0].startsWith("?v="), `${file} is loaded without a version, so a cached copy could outlive a change`);
   }
+});
+
+test("every edition shows the best of its board on its start screen", () => {
+  const catalog = JSON.parse(readFileSync(path.join(ROOT, "seo/catalog.json"), "utf8"));
+  const pages = catalog.flatMap((title) => title.versions.map((version) => version.path.slice(1))).filter((page) => page.startsWith("games/"));
+  // Four of the oldest editions have listed a top of their own there since before the site's list
+  // existed. They keep it, in their own look; pressing it opens the same panel.
+  const OWN = {
+    "games/cosmic_dodge/cosmic_dodge_chatgpt_o3_mini_high.html": "globalLeaderboardStart",
+    "games/cosmic_dodge/cosmic_dodge_gemini_3_5_flash.html": "startLeaderboard",
+    "games/crazy_clicker/gemini_2_5_pro/game.html": "globalLeaderboardStart",
+    "games/steve_jobs_hammurabi/grok3_reasoning/game.html": "globalLeaderboardStart",
+  };
+  const text = new Map(files.map((entry) => [entry.file, entry.text]));
+  const LIST = /<whattheai-shortlist\b[^>]*>/g;
+  let withTheSitesList = 0;
+  for (const page of pages) {
+    const html = text.get(page);
+    const lists = html.match(LIST) ?? [];
+    if (OWN[page]) {
+      assert.equal(lists.length, 0, `${page} lists a top of its own and needs no second list`);
+      assert.ok(html.includes(`id="${OWN[page]}"`), `${page} no longer has its own list`);
+      continue;
+    }
+    withTheSitesList++;
+    assert.ok(lists.length >= 1, `${page} has no list on its start screen`);
+    // The page and every script it loads, without the list's own markup.
+    const seen = new Set();
+    (function follow(file) {
+      if (seen.has(file) || !text.has(file)) return;
+      seen.add(file);
+      for (const { target } of references({ file, text: text.get(file) })) follow(target);
+    })(page);
+    const scripts = [...seen].map((file) => text.get(file).replace(LIST, "")).join("\n");
+    assert.ok(/\.shortlist\(/.test(scripts), `${page} never gives its list a board`);
+    for (const list of lists) {
+      const id = list.match(/\bid="([^"]+)"/)?.[1];
+      assert.ok(id, `${page}: a list without an id cannot be given a board`);
+      assert.ok(new RegExp(`["'#]${id}["']`).test(scripts), `${page}: no script gives the list "${id}" a board`);
+      assert.ok(/\btone="(dark|light)"/.test(list), `${page}: the list "${id}" does not say which of the site's two looks suits its screen`);
+    }
+  }
+  assert.equal(withTheSitesList, Object.keys(BOARDS).length - Object.keys(OWN).length);
 });
 
 test("no game talks to the database on its own or downloads the Firebase SDK", () => {

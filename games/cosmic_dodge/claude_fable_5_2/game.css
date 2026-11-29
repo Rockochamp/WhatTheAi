@@ -78,6 +78,46 @@ body {
 .menu > * {
   pointer-events: auto;
 }
+/* The best runs, in the open sky above the title. The list itself is the site's (js/rankings/shortlist.js);
+   here is only where it stands and how many rows it has room for at each size of screen. */
+.shortlist {
+  position: absolute;
+  top: 96px;
+  left: max(40px, env(safe-area-inset-left));
+  width: 560px;
+  --rows: 10;
+}
+@media (min-width: 1100px) and (max-height: 759px) {
+  .shortlist {
+    --rows: 6;
+  }
+}
+@media (min-width: 1100px) and (max-height: 669px) {
+  .shortlist {
+    --rows: 4;
+  }
+}
+@media (min-width: 821px) and (max-width: 1099px) {
+  .shortlist {
+    width: 300px;
+    --rows: 5;
+  }
+}
+@media (min-width: 821px) and (max-width: 1099px) and (min-height: 900px) {
+  .shortlist {
+    --rows: 10;
+  }
+}
+@media (min-width: 821px) and (max-width: 1099px) and (max-height: 759px) {
+  .shortlist {
+    --rows: 3;
+  }
+}
+@media (min-width: 821px) and (max-width: 1099px) and (max-height: 669px), (min-width: 821px) and (max-height: 599px) {
+  .shortlist {
+    display: none;
+  }
+}
 .masthead {
   max-width: 62ch;
   pointer-events: none;
@@ -528,6 +568,17 @@ body {
     justify-self: center;
     align-self: end;
   }
+  /* On a phone the list stands between the title and the launch panel, and the screen scrolls if it has to. */
+  .menu {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .shortlist {
+    position: static;
+    justify-self: center;
+    width: min(360px, 100%);
+    --rows: 3;
+  }
   .title .dodge {
     transform: translateX(0.34em);
   }
@@ -543,10 +594,9 @@ body {
   .pitch {
     margin-top: 14px;
   }
+  /* The credit closes the screen it now scrolls with. */
   .credit {
-    left: 0;
-    right: 0;
-    bottom: max(10px, env(safe-area-inset-bottom));
+    position: static;
     text-align: center;
   }
   .wide-only,
@@ -567,6 +617,15 @@ body {
   }
   #clock {
     display: none;
+  }
+}
+@media (max-width: 820px) and (max-height: 719px) {
+  /* A short phone: the launch panel first, the list under it. */
+  .shortlist {
+    order: 1;
+  }
+  .credit {
+    order: 2;
   }
 }
 @media (max-height: 560px) and (min-width: 821px) {

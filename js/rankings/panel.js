@@ -9,8 +9,9 @@
 // words, the lists to choose from and a function that returns the rows of one.
 
 const TAG = "whattheai-rankings";
-const DISPLAY = '"Bricolage Grotesque", "Arial Narrow", system-ui, sans-serif';
-const BODY = '"Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif';
+// The site's two typefaces and its ink. The list on a game's start screen (shortlist.js) wears them too.
+export const DISPLAY = '"Bricolage Grotesque", "Arial Narrow", system-ui, sans-serif';
+export const BODY = '"Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif';
 const INK = "#14162b";
 
 // A custom element's styles cannot declare fonts, so the page does it once.
@@ -201,7 +202,7 @@ const MARKUP = `
 // arrow keys to steer) must not hear what happens inside the panel. The one
 // thing it does hear is a key being let go: a key held down when the panel
 // opened would otherwise stay "down" in the game for good.
-const KEPT_INSIDE = [
+export const KEPT_INSIDE = [
   "keydown", "keypress", "click", "dblclick", "contextmenu", "wheel",
   "pointerdown", "pointerup", "pointermove", "pointercancel",
   "mousedown", "mouseup", "mousemove", "touchstart", "touchmove", "touchend", "touchcancel",
@@ -218,7 +219,7 @@ export function inkOn(hex) {
 }
 
 /** The theme the visitor picked on the homepage, or the device's. */
-function theme() {
+export function theme() {
   try {
     const choice = localStorage.getItem("darkMode");
     if (choice === "true") return "dark";
@@ -229,14 +230,18 @@ function theme() {
   return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+/** Declares the site's typefaces on the page, once. */
+export function wantFonts() {
+  if (document.getElementById("whattheai-rankings-fonts")) return;
+  const fonts = document.createElement("style");
+  fonts.id = "whattheai-rankings-fonts";
+  fonts.textContent = FONTS;
+  document.head.append(fonts);
+}
+
 function define() {
   if (customElements.get(TAG)) return;
-  if (!document.getElementById("whattheai-rankings-fonts")) {
-    const fonts = document.createElement("style");
-    fonts.id = "whattheai-rankings-fonts";
-    fonts.textContent = FONTS;
-    document.head.append(fonts);
-  }
+  wantFonts();
 
   customElements.define(
     TAG,

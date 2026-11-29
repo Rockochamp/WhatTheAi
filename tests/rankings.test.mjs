@@ -790,6 +790,113 @@ test("a copy of the page has no shared lists: its window shows the records of th
   assert.equal((await empty.seen[0].rows({ tab: "device", part: null, limit: 25 })).empty, "No runs on this device yet.");
 });
 
+/* ------------------------------------------------------ on the start screen */
+
+/** Rankings whose start-screen list is caught instead of drawn: `lists.at(-1)` is what the list was last given. */
+function listed(options = {}) {
+  const lists = [];
+  const panels = [];
+  const made = setup({ ...options });
+  const rankings = createRankings(
+    made.board,
+    { valid: (r) => typeof r.playerName === "string" && Number.isSafeInteger(r.score) && r.score >= 0, ...options.rules },
+    { storage: made.storage, fetch: made.db.fetch, live: options.live ?? true, player: made.who, panel: (view) => (panels.push(view), view), shortlist: (host, view) => (lists.push({ host, ...view }), { refresh() {}, stop() {} }) },
+  );
+  return { ...made, rankings, lists, panels };
+}
+
+test("a game's start screen gets the best of its board: who, how much, and which results are the player's own", async () => {
+  const { rankings, lists, db, board } = listed();
+  for (let i = 0; i < 12; i++) db.seed(board.id, { id: `r${i}`, name: `Player ${i}`, score: 1000 - i * 50 });
+  await rankings.finish(run("mine", 925)).done;
+  rankings.shortlist("the element");
+  const [list] = lists;
+  assert.deepEqual([list.host, list.color, list.text().title, list.text().all, list.label()], ["the element", board.color, "Rankings", "All rankings", ""]);
+  const { rows, note, empty } = await list.rows(10);
+  assert.equal(rows.length, 10);
+  assert.deepEqual(rows.slice(0, 4).map((entry) => [entry.place, entry.name, entry.score, entry.mine]), [
+    ["1", "Player 0", "1,000", false], ["2", "Player 1", "950", false], ["3", "Mira", "925", true], ["4", "Player 2", "900", false],
+  ]); // prettier-ignore
+  assert.deepEqual([note, empty], ["13 runs played", "No runs here yet. Be the first."]);
+  assert.equal((await list.rows(3)).rows.length, 3, "as many rows as the game has room for");
+});
+
+test("the list costs a game no read of its own: one answer serves it, the window's first page and a new result's place", async () => {
+  const { rankings, lists, db, board } = listed();
+  db.seed(board.id, { id: "a", name: "Jon", score: 900 });
+  rankings.shortlist(null);
+  await lists[0].rows(10);
+  const reads = () => db.calls.filter((call) => call.method === "GET").length;
+  assert.equal(reads(), 1);
+  await rankings.top({ limit: 25 });
+  await rankings.total();
+  assert.equal(reads(), 1);
+});
+
+test("a result that just arrived makes the list read again; a list that was let go of is left alone", async () => {
+  const { rankings, lists } = listed();
+  rankings.shortlist(null);
+  let again = 0;
+  const unwatch = lists[0].watch(() => again++);
+  await rankings.finish(run("one", 100)).done;
+  assert.equal(again, 1);
+  assert.deepEqual((await lists[0].rows(10)).rows.map((entry) => [entry.name, entry.score, entry.mine]), [["Mira", "100", true]]);
+  unwatch();
+  await rankings.finish(run("two", 200)).done;
+  assert.equal(again, 1);
+});
+
+test("pressing the list opens the rankings, and the game hears of it first", async () => {
+  const { rankings, lists, panels } = listed();
+  const heard = [];
+  rankings.shortlist(null, { onOpen: () => heard.push("open"), onClose: () => heard.push("close") });
+  lists[0].open();
+  assert.deepEqual([heard, panels.length, panels[0].tab], [["open"], 1, "everyone"]);
+  panels[0].onClose();
+  assert.deepEqual(heard, ["open", "close"]);
+});
+
+test("an edition with a board per course lists the one that is picked, under the name its menu gives it", async () => {
+  const parts = [{ key: "course", label: "Course", options: [["canyon", "Sandbox Canyon"], ["hills", (lang) => (lang === "de" ? "Sonnenhügel" : "Sunny Hills")]] }];
+  const { rankings, lists, panels, db, board } = listed({ board: BOARDS["leo_smash_race/astra_6_2"], rules: { parts: [{ ...parts[0], key: "table" }], partOf: (r) => ({ table: r.table }) } });
+  db.seed(board.id, { id: "c1", name: "Ada", score: 500, part: "table=canyon", data: { table: "canyon" } });
+  db.seed(board.id, { id: "h1", name: "Bo", score: 700, part: "table=hills", data: { table: "hills" } });
+  let picked = null;
+  rankings.shortlist(null, { part: () => picked });
+  const [list] = lists;
+  assert.equal(list.label(), "Sandbox Canyon", "nothing picked yet: the first board");
+  assert.deepEqual((await list.rows(10)).rows.map((entry) => entry.name), ["Ada"]);
+  picked = { table: "hills" };
+  assert.equal(list.label(), "Sunny Hills");
+  assert.deepEqual((await list.rows(10)).rows.map((entry) => entry.name), ["Bo"]);
+  list.open();
+  assert.equal(panels[0].menus[0].value, "hills", "and the rankings open on that board");
+});
+
+test("on a copy of the page the list is this device's own records", async () => {
+  const { rankings, lists, db } = listed({ live: false });
+  await rankings.finish(run("a", 300)).done;
+  await rankings.finish(run("b", 700)).done;
+  rankings.shortlist(null);
+  const { rows, note } = await lists[0].rows(10);
+  assert.deepEqual(rows.map((entry) => [entry.place, entry.score, entry.mine]), [["1", "700", false], ["2", "300", false]]);
+  assert.equal(note, "Online rankings work on whatthe.ai.");
+  assert.equal(db.calls.length, 0);
+  const none = listed({ live: false });
+  none.rankings.shortlist(null);
+  assert.equal((await none.lists[0].rows(10)).empty, "No runs on this device yet.");
+});
+
+test("the list reads in German where the game does", async () => {
+  const { rankings, lists, db, board } = listed({ rules: { lang: "de" } });
+  db.seed(board.id, { id: "a", name: "", score: 1200 });
+  rankings.shortlist(null);
+  const text = lists[0].text();
+  assert.deepEqual([text.title, text.all, text.openRankings, text.locale], ["Rangliste", "Ganze Rangliste", "Rangliste öffnen", "de-CH"]);
+  const { rows, note } = await lists[0].rows(10);
+  assert.deepEqual([rows[0].name, rows[0].score, note], ["Anonym", (1200).toLocaleString("de-CH"), "1 run gespielt"]);
+});
+
 test("every board is listed once, under the address the service knows it by", async () => {
   const ids = Object.keys(BOARDS);
   assert.equal(ids.length, 23);

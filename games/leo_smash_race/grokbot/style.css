@@ -223,3 +223,13 @@ button:focus-visible,summary:focus-visible,input:focus-visible+span{outline:4px 
 /* a special's name banner pushes the combo number below it (no overlap) */
 #combo.below{top:37%;font-size:clamp(40px,10vw,80px)}
 .lay-landscape #combo.below{top:50%;font-size:clamp(40px,8vh,64px)}
+
+/* The best races on the title card. The list is the site's (js/rankings/shortlist.js); here is only
+   where it stands and how many rows it has room for: under the racer's name, and beside the card
+   where the screen is wide. Until the site's module has loaded there is no list to show. */
+.shortlist{display:block;align-self:stretch;--rows:5}
+.shortlist:not(:defined){display:none}
+/* Wide enough for the list's two columns: ten rows in the height of five, six on a low screen. */
+@media (min-width:620px){.shortlist{--rows:10}}
+@media (min-width:620px) and (max-height:700px){.shortlist{--rows:6}}
+@media (min-width:1260px) and (min-height:560px){.shortlist{position:absolute;left:calc(50% + 310px);top:50%;width:300px;transform:translateY(-50%);--rows:10}}

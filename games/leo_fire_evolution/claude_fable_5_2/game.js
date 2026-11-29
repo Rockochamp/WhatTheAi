@@ -4,7 +4,7 @@
 import { prefs, formatInt, runId, clamp, Sound, Sequencer, midi } from "../../../js/fable/kit.js?v=1";
 import { Visit, FORMS, PLACES, POINTS, STEP, guide } from "./world.js?v=1";
 import { Renderer, portrait } from "./render.js?v=1";
-import { rankings, rules, makeRecord, player, pickedName } from "./records.js?v=5";
+import { rankings, rules, makeRecord, player, pickedName } from "./records.js?v=6";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("leoFireFable.");
@@ -127,10 +127,12 @@ function say(text, seconds = 4) {
 }
 
 let nameButton = null; // the title card's "Playing as …" button, in the page's language
+let bestJourneys = null; // the title screen's list of the best journeys, in the page's language too
 function applyLanguage() {
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
   nameButton?.refresh();
+  bestJourneys?.refresh();
   $("btn-lang").textContent = t("langButton");
   $("btn-lang").setAttribute("aria-label", t("langLabel"));
   $("btn-start").textContent = journey.next ? t("resume")(journey.next + 1) : t("start");
@@ -307,6 +309,8 @@ function showEnd() {
 // before becomes that name, unless they already have one.
 player.offer(pickedName(store.get("aliasA"), store.get("aliasB")));
 nameButton = rankings.nameButton($("btn-name"));
+// The best journeys on the title screen. Pressing the list opens the rankings.
+bestJourneys = rankings.shortlist($("shortlist"));
 
 // ---------- buttons, keys, fingers ----------
 $("btn-start").addEventListener("click", startVisit);

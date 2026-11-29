@@ -11,7 +11,7 @@ import {
   player as identity,
   bindNameField,
   displayName,
-} from "./records.js?v=4";
+} from "./records.js?v=5";
 import { createMusic } from "./music.js?v=1";
 import { createKingdomScene } from "./scene.js?v=2";
 const $ = (id) => document.getElementById(id);
@@ -508,7 +508,11 @@ for (const button of document.querySelectorAll("[data-rank]"))
   button.addEventListener("click", () =>
     rankings.open({ scope: button.dataset.rank }),
   );
-// The welcome screen names the leader; the lists themselves are in the panel.
+// The best reigns on the welcome screen: beside the kingdom on a wide screen, in the Hall of rulers
+// on a narrower one. Only the one that shows reads the board. Pressing it opens the same panel.
+rankings.shortlist($("shortlist-hero"));
+rankings.shortlist($("shortlist-copy"));
+// The Hall of rulers also names the leader in a line of its own.
 async function refreshPreview() {
   try {
     const [leader] = await rankings.top();

@@ -4,7 +4,7 @@ import { prefs, formatInt, runId, clamp, rng, TAU, Sound } from "../../../js/fab
 import { Race, CARS, TRACKS, STEP, driver } from "./sim.js?v=1";
 import { Renderer } from "./render.js?v=1";
 import { scramble, turn, isSolved, solve } from "./cube.js?v=1";
-import { rankings, rules, makeRecord, player, pickedName } from "./records.js?v=4";
+import { rankings, rules, makeRecord, player, pickedName } from "./records.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("leoRacerFable.");
@@ -75,10 +75,12 @@ const t = (key) => TEXT[lang][key] ?? TEXT.en[key];
 rules.lang = () => lang; // the rankings speak the page's language
 
 let nameButton = null; // the garage's "Playing as …" button, in the page's language
+let bestRaces = null; // the garage's list of the best races, in the page's language too
 function applyLanguage() {
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
   nameButton?.refresh();
+  bestRaces?.refresh();
   $("btn-lang").textContent = t("langButton");
   $("btn-lang").setAttribute("aria-label", t("langLabel"));
   for (const b of document.querySelectorAll(".pick")) b.querySelector("span").textContent = b.item.name[lang];
@@ -442,6 +444,8 @@ function finish() {
 // here before becomes that name, unless they already have one.
 player.offer(pickedName(store.get("aliasA"), store.get("aliasB")));
 nameButton = rankings.nameButton($("btn-name"));
+// The best races in the garage. Pressing the list opens the rankings.
+bestRaces = rankings.shortlist($("shortlist"));
 $("btn-again").addEventListener("click", () => startRace(0));
 $("btn-garage").addEventListener("click", showGarage);
 $("btn-quit").addEventListener("click", showGarage);

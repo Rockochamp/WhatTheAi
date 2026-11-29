@@ -1,7 +1,7 @@
 import { CIRCUITS, RACERS, INPUT, STEP, createRace, position, result, step } from './sim.js?v=2';
 import { RaceView, drawMap, spriteURL } from './render.js?v=2';
 import { RaceSound } from './audio.js?v=2';
-import { ALIASES, rankings, player } from './board.js?v=5';
+import { ALIASES, rankings, player } from './board.js?v=6';
 import { FACES, MOVES, createCube, faceColors, solved, turn } from './cube.js';
 
 const $ = id => document.getElementById(id);
@@ -73,7 +73,7 @@ function createGarage() {
     const info = el('span');
     info.append(el('strong',course.name),el('small',course.type));
     button.append(canvas,info);
-    button.addEventListener('click',() => { menuTap(); preferences.course = course; refreshGarage(); save(); });
+    button.addEventListener('click',() => { menuTap(); preferences.course = course; refreshGarage(); save(); bestRaces.refresh(); });
     $('courses').append(button);
   }
   for (const button of all('[data-mode]')) button.addEventListener('click',() => {
@@ -81,6 +81,7 @@ function createGarage() {
     preferences.mode = button.dataset.mode;
     refreshGarage();
     save();
+    bestRaces.refresh();
   });
   refreshGarage();
 }
@@ -352,6 +353,9 @@ function openBoard(fromFinish = false) {
 // (the first on the list was only ever a default) becomes that name, unless they already have one.
 if (ALIASES.includes(storage.alias) && storage.alias !== ALIASES[0]) player.offer(storage.alias);
 rankings.nameButton($('player-name'), { onOpen: menuTap });
+// The best races on the start page: those of the course and class picked in the garage.
+// Pressing the list opens the same panel on that board.
+const bestRaces = rankings.shortlist($('shortlist'), { part: () => ({ course:preferences.course.id, mode:preferences.mode }), onOpen: menuTap });
 
 let puzzle, history;
 function scramble(size) {
@@ -405,10 +409,7 @@ $('cube-hint').addEventListener('click',() => {
 $('warmup').addEventListener('click',() => { scramble(2); show('cube'); });
 $('cube-go').addEventListener('click',() => launch(solved(puzzle)));
 
-for (const button of all('[data-open]')) button.addEventListener('click',() => {
-  if (button.dataset.open === 'board') openBoard();
-  else show(button.dataset.open);
-});
+for (const button of all('[data-open]')) button.addEventListener('click',() => show(button.dataset.open));
 for (const button of all('[data-close]')) button.addEventListener('click',() => button.closest('dialog').close());
 $('start').addEventListener('click',() => launch());
 $('quick-start').addEventListener('click',() => launch());

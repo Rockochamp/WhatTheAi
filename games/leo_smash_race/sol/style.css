@@ -247,3 +247,8 @@ select { background: #0c1319; border: 1px solid #657173; color: var(--strong); b
   .racer-card, .racer-card img { transition: none; }
   .racer-card:hover img { translate: none; }
 }
+
+/* The best races on the start page, under the hero's buttons. The list is the site's
+   (js/rankings/shortlist.js); here is only where it stands and how many rows it has room for. */
+.shortlist { display: block; max-width: 370px; margin: 24px 0 0; --rows: 3; }
+@media (min-width: 861px) and (min-height: 800px) { .shortlist { --rows: 5; } }

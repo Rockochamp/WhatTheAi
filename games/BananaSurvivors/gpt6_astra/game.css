@@ -510,9 +510,6 @@ input[type="checkbox"] {
   font-size: 11px;
   color: #d4dbc4;
 }
-.menu-actions button:first-child {
-  color: var(--gold);
-}
 .personal {
   display: flex;
   gap: 36px;
@@ -2057,5 +2054,37 @@ dialog > h2 {
   }
   .run-timer {
     display: none;
+  }
+}
+
+/* The best runs on the start screen. The list is the site's (js/rankings/shortlist.js); here is only
+   where it stands and how many rows it has room for. On a wide screen it stands over the quiet
+   corner of the artwork, where it is in view at once; on a narrow one under the start button. */
+.shortlist.in-menu {
+  display: block;
+  max-width: 480px;
+  margin: 10px 0 16px;
+  --rows: 3;
+}
+.shortlist.in-art {
+  display: none;
+  position: absolute;
+  right: clamp(22px, 5vw, 80px);
+  bottom: 24px;
+  width: 300px;
+  --rows: 6;
+}
+@media (min-width: 1000px) and (min-height: 541px) {
+  .shortlist.in-menu {
+    display: none;
+  }
+  .shortlist.in-art {
+    display: block;
+  }
+}
+/* Ten rows where the screen is tall enough for the banana to keep its hands free. */
+@media (min-width: 1000px) and (min-height: 900px) {
+  .shortlist.in-art {
+    --rows: 10;
   }
 }
