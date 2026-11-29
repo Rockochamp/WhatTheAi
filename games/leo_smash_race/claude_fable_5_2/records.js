@@ -1,7 +1,7 @@
 // Race records: what one race looks like and how two compare. Keeping them on
 // this device, the shared board and the rankings panel are the site's
 // (js/rankings).
-import { createRankings, player } from "../../../js/rankings/rankings.js?v=2";
+import { createRankings, player } from "../../../js/rankings/rankings.js?v=3";
 import { BOARDS } from "../../../js/rankings/boards.js?v=2";
 import { RULESET, CARS, TRACKS } from "./sim.js?v=1";
 

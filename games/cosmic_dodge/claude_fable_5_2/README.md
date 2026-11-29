@@ -31,7 +31,7 @@ After level 30 the sectors repeat with a numeral and speed keeps rising. Fall sp
 ## Two kinds of run
 
 - **Endless** uses a random seed.
-- **Today's run** seeds the field from the UTC date, so everyone flies the same formations, and has its own ranking that starts again at midnight UTC.
+- **Today's run** seeds the field from the UTC date, so everyone flies the same formations until midnight UTC.
 
 The simulation is deterministic: fixed 1/120 s steps, one seeded generator, no wall-clock reads. The same seed and inputs replay identically, which is what makes the daily run fair and the tests exact.
 
@@ -54,7 +54,7 @@ Fonts are Unbounded and Hanken Grotesk, self-hosted from `/fonts` under the SIL 
 
 The player's name, the records on this device, the shared board and the rankings panel are the site's own, the same in every game: see `/js/rankings/README.md`. Records this edition kept under `fable_board_cosmic_dodge_claude_fable_5_2_v1` are carried over.
 
-On `whatthe.ai` a finished run goes to the board `cosmic_dodge/claude_fable_5_2` of the site's own service (`/api`). Every run counts for the all-time list; a daily run also counts for that day's list. If the service cannot be reached, the game keeps working with device records, says so on the result screen, and sends the result on a later visit. Scores are client-reported and casual, like every board on the site.
+On `whatthe.ai` a finished run goes to the board `cosmic_dodge/claude_fable_5_2` of the site's own service (`/api`). Every run counts for the week's list and the all-time list, a daily run like any other. If the service cannot be reached, the game keeps working with device records, says so on the result screen, and sends the result on a later visit. Scores are client-reported and casual, like every board on the site.
 
 ## Checks
 

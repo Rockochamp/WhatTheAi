@@ -3,7 +3,7 @@ import { clamp, prefs, dayKey, formatInt, formatTime, runId, share } from "../..
 import { Run, autopilot, STEP, fieldWidth, dailySeed } from "./engine.js?v=1";
 import { Renderer } from "./renderer.js?v=1";
 import { Score } from "./audio.js?v=1";
-import { rankings, makeRecord, player, bindNameField } from "./records.js?v=3";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=4";
 
 const $ = (id) => document.getElementById(id);
 const game = $("game"),
@@ -379,7 +379,7 @@ function showResult() {
   $("over-title").textContent = "Run over";
   if (run.score <= 0) status.textContent = "No points this time. Graze a rock to get on the board.";
   else {
-    // Kept on this device and, on whatthe.ai, sent to the rankings. A daily run counts for today and for all time.
+    // Kept on this device and, on whatthe.ai, sent to the rankings. A daily run counts like any other.
     const result = rankings.finish(makeRecord(run, player.recordName, id), {
       onStatus: (message) => mine === id && (status.textContent = message),
     });
@@ -419,7 +419,7 @@ function setMode(value) {
   store.set("mode", value);
   $("mode-note").textContent =
     value === "daily"
-      ? `One field for everyone on ${dayKey()}, with its own ranking. Resets at midnight UTC.`
+      ? `One field for everyone on ${dayKey()}. A new one at midnight UTC.`
       : "A new field every time.";
 }
 for (const radio of document.querySelectorAll('input[name="mode"]')) {
@@ -439,8 +439,8 @@ $("btn-menu").addEventListener("click", toMenu);
 $("btn-quit").addEventListener("click", toMenu);
 $("btn-resume").addEventListener("click", resume);
 $("btn-pause").addEventListener("click", togglePause);
-$("btn-ranks").addEventListener("click", () => openRankings(mode === "daily" ? "today" : "everyone"));
-$("btn-over-ranks").addEventListener("click", () => openRankings(run?.mode === "daily" ? "today" : "everyone"));
+$("btn-ranks").addEventListener("click", () => openRankings());
+$("btn-over-ranks").addEventListener("click", () => openRankings());
 $("btn-best").addEventListener("click", () => openRankings("device"));
 $("btn-help").addEventListener("click", () => $("dlg-help").showModal());
 $("btn-sound").addEventListener("click", () => setMuted(!muted));

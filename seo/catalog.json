@@ -13,7 +13,7 @@
     ],
     "tips": [
       "In the Claude edition, a graze is a pass within a hair of a hazard. Grazes fill Flow up to an ×8 multiplier, and warping burns Flow, so every escape costs some score.",
-      "Today’s run in the Claude edition uses one seed for every player and has its own ranking, which resets at midnight UTC.",
+      "Today’s run in the Claude edition uses one seed for every player, so everyone flies the same field until midnight UTC.",
       "Each edition keeps separate records. Different mechanics mean a score in one version is not an equivalent result in another."
     ],
     "versions": [
