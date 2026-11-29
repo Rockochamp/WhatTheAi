@@ -16,7 +16,12 @@ import {
   validRecord,
   SESSION_KEY,
   DEVICE_KEY,
+  rules,
+  BOARD,
 } from "../games/BananaSurvivors/grok_4_6/records.js";
+import { createRankings } from "../js/rankings/rankings.js";
+import { BOARDS } from "../js/rankings/boards.js";
+import { fakeFirestore, fakeStorage } from "./helpers/firestore.mjs";
 import { createGore, GORE_LIMITS } from "../games/BananaSurvivors/grok_4_6/gore.js";
 
 const ticks = (s, n, input = {}) => {
@@ -180,6 +185,9 @@ test("gore budgets stay bounded", () => {
 });
 
 test("global collection is isolated v3 SPLIT, not Astra or Floor", () => {
+  assert.equal(BOARD.collection, "leaderboard_banana_survivors_grok_4_6_v3");
+  assert.notEqual(BOARD.collection, BOARDS["banana_survivors/gpt6_astra"].collection);
+  assert.notEqual(BOARD.collection, BOARDS["banana_survivors/claude_fable_5_2"].collection);
   assert.ok(SESSION_KEY.includes("v3"));
   assert.ok(DEVICE_KEY.includes("v3"));
   assert.ok(!SESSION_KEY.includes("v2"));
@@ -187,4 +195,54 @@ test("global collection is isolated v3 SPLIT, not Astra or Floor", () => {
   const s = empty();
   const blades = bladePoints(s);
   assert.equal(blades.length, s.player.blades);
+});
+
+const pulp = (id, score, more = {}) => ({
+  id,
+  playerName: "Banana",
+  score,
+  kills: 40,
+  wave: 3,
+  seconds: 125,
+  level: 4,
+  loadout: "crescent",
+  splits: 6,
+  bursts: 1,
+  crushes: 2,
+  bosses: 1,
+  combo: 0,
+  cuts: { reach: 2 },
+  round: 1,
+  createdAt: 1,
+  ruleset: RULESET,
+  ...more,
+});
+
+test("a run sent twice is recorded once and counted once, with the fields it always had (stand-in database)", async () => {
+  const db = fakeFirestore();
+  const rankings = createRankings(BOARD, rules, { storage: fakeStorage(), fetch: db.fetch, live: true });
+  const result = rankings.finish(pulp("run-1", 900));
+  await result.done;
+  assert.equal(result.state, "saved");
+  await result.post();
+  const rows = db.rows(BOARD.collection);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(
+    Object.keys(rows[0]).sort(),
+    ["bosses", "bursts", "combo", "createdAt", "crushes", "cuts", "id", "kills", "level", "loadout", "playerName", "round", "ruleset", "score", "seconds", "splits", "timestamp", "version", "wave"],
+  );
+  assert.equal(rows[0].version, "grok_4_6_v3");
+  assert.deepEqual(db.rows("globalStats").map((r) => [r.id, r.totalGamesPlayed, r.version]), [
+    ["stats_banana_survivors_grok_4_6_v3", 1, "grok_4_6_v3"],
+  ]);
+});
+
+test("device bests saved before are carried over, and a row says hook, time and kills", () => {
+  const storage = fakeStorage();
+  storage.setItem(DEVICE_KEY, JSON.stringify([pulp("old-1", 400), pulp("old-2", 1200, { wave: 5 })]));
+  const rankings = createRankings(BOARD, rules, { storage, live: false });
+  assert.deepEqual(rankings.device().map((r) => r.id), ["old-2", "old-1"]);
+  assert.deepEqual(rules.row(pulp("a", 10, { wave: 5, seconds: 192, kills: 1850 })), { detail: "Hook 5, 03:12, 1,850 kills" });
+  assert.equal(rules.row(pulp("b", 8, { wave: 1, seconds: 0, kills: 1 })).detail, "Hook 1, 00:00, 1 kill");
+  assert.ok(validRecord(pulp("n", 1, { playerName: "Sixteen letters!" })), "a name may be as long as anywhere else on the site");
 });

@@ -1,9 +1,9 @@
 // Banana Survivors: Peel Out (Claude Fable 5.2). Page, input and HUD.
-import { clamp, prefs, cleanName, nameAllowed, formatInt, formatTime, runId, share, isLiveSite } from "../../../js/fable/kit.js?v=1";
+import { clamp, prefs, formatInt, formatTime, runId, share } from "../../../js/fable/kit.js?v=1";
 import { Game, autopilot, STEP, UPGRADES, xpForLevel } from "./engine.js?v=1";
 import { Renderer } from "./renderer.js?v=1";
 import { Jukebox } from "./audio.js?v=1";
-import { board, makeRecord } from "./records.js?v=1";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const root = $("game"),
@@ -23,7 +23,6 @@ let state = "menu", // menu | playing | choosing | paused | dying | over
   id = "",
   muted = store.get("muted", "false") === "true",
   reduced = store.get("reduced", String(motion.matches)) === "true",
-  player = cleanName(store.get("name", "")),
   last = 0,
   acc = 0,
   dieAt = 0,
@@ -166,7 +165,7 @@ function pollPad() {
   pad.y = dead(gp.axes[1] ?? 0) || (b(13) ? 1 : 0) - (b(12) ? 1 : 0);
   pad.dash = b(0) || b(5) || b(7);
   if (b(9) && !pad.start) togglePause();
-  if (b(0) && !pad.a) {
+  if (b(0) && !pad.a && !document.querySelector("dialog[open], whattheai-rankings[open]")) {
     if (state === "over") start();
     else if (state === "choosing") pick(0);
   }
@@ -335,13 +334,13 @@ function toMenu() {
   showBest();
 }
 function showBest() {
-  const best = board.readLocal()[0];
+  const best = rankings.device()[0];
   $("best").textContent = best ? `${formatInt(best.score)} points in ${formatTime(best.elapsed)}` : "none yet";
 }
 function finish() {
   setState("over");
-  const previous = board.readLocal()[0]?.score ?? 0,
-    record = makeRecord(game, player, id),
+  const previous = rankings.device()[0]?.score ?? 0,
+    mine = id,
     status = $("save-status");
   $("over-kicker").textContent = game.score > previous && previous > 0 ? "A new best. Also, the troop got you" : "The troop got you";
   $("final-score").textContent = formatInt(game.score);
@@ -349,52 +348,18 @@ function finish() {
   $("st-kills").textContent = formatInt(game.kills);
   $("st-chain").textContent = formatInt(game.bestChain);
   $("st-level").textContent = String(game.level);
-  const { persisted } = board.addLocal(record),
-    local = persisted ? "Saved on this device." : "This browser blocks storage, so the score lasts until you close the tab.";
-  if (!isLiveSite()) status.textContent = `${local} Shared rankings work on whatthe.ai.`;
-  else {
-    const mine = id;
-    status.textContent = "Sending your run to the ranking…";
-    board.saveGlobal(record).then(
-      () => mine === id && (status.textContent = "Your run is in the ranking."),
-      () => mine === id && (status.textContent = `Could not reach the shared ranking. ${local}`),
-    );
-  }
+  // Kept on this device and, on whatthe.ai, sent to the rankings.
+  rankings.finish(makeRecord(game, player.recordName, id), {
+    onStatus: (message) => mine === id && (status.textContent = message),
+  });
   $("btn-again").focus();
 }
 
 /* -------------------------------------------------------------- rankings */
-let boardRequest = 0;
-function fillBoard(records, emptyText) {
-  const list = $("board");
-  list.replaceChildren();
-  records.forEach((r, i) => {
-    const li = document.createElement("li");
-    if (r.id === id) li.className = "me";
-    for (const [cls, text] of [["", i + 1], ["name", r.playerName], ["extra", `${formatTime(r.elapsed)}, level ${r.level}`], ["score", formatInt(r.score)]]) {
-      const span = document.createElement("span");
-      if (cls) span.className = cls;
-      span.textContent = text;
-      li.append(span);
-    }
-    list.append(li);
-  });
-  $("board-status").textContent = records.length ? "" : emptyText;
-}
-async function openBoard(which) {
-  const request = ++boardRequest;
-  for (const tab of document.querySelectorAll("#dlg-ranks [data-board]"))
-    tab.setAttribute("aria-pressed", String(tab.dataset.board === which));
-  if (!$("dlg-ranks").open) $("dlg-ranks").showModal();
-  if (which === "local") return fillBoard(board.readLocal(), "No runs on this device yet.");
-  fillBoard([], isLiveSite() ? "Loading…" : "Shared rankings work on whatthe.ai. This is a preview copy.");
-  if (!isLiveSite()) return;
-  try {
-    const records = await board.fetchGlobal({ limit: 25 });
-    if (request === boardRequest) fillBoard(records, "No runs yet. Be the first.");
-  } catch {
-    if (request === boardRequest) fillBoard([], "The ranking did not answer. Try again in a moment.");
-  }
+// The panel is the site's own, the same in every game on whatthe.ai.
+function openRankings(scope) {
+  if (state === "playing") togglePause();
+  rankings.open({ scope });
 }
 
 /* -------------------------------------------------------------- controls */
@@ -416,18 +381,11 @@ function setReduced(value) {
   $("btn-motion").textContent = `Reduce effects: ${value ? "on" : "off"}`;
   $("btn-motion").setAttribute("aria-pressed", String(value));
 }
-$("player").value = player;
+// The nickname is the player's name on the whole site, not only here.
+const nickname = bindNameField($("player"), { error: $("name-error") });
 $("begin").addEventListener("submit", (e) => {
   e.preventDefault();
-  const name = cleanName($("player").value);
-  if (name && !nameAllowed(name)) {
-    $("name-error").textContent = "Please pick a different nickname.";
-    $("player").focus();
-    return;
-  }
-  $("name-error").textContent = "";
-  player = name;
-  store.set("name", name);
+  if (!nickname.commit()) return;
   juke.sound.unlock();
   start();
 });
@@ -439,9 +397,9 @@ $("btn-pause").addEventListener("click", togglePause);
 $("btn-sound").addEventListener("click", () => setMuted(!muted));
 $("btn-motion").addEventListener("click", () => setReduced(!reduced));
 $("btn-help").addEventListener("click", () => $("dlg-help").showModal());
-$("btn-ranks").addEventListener("click", () => openBoard("global"));
-$("btn-over-ranks").addEventListener("click", () => openBoard("global"));
-$("btn-best").addEventListener("click", () => openBoard("local"));
+$("btn-ranks").addEventListener("click", () => openRankings("everyone"));
+$("btn-over-ranks").addEventListener("click", () => openRankings("everyone"));
+$("btn-best").addEventListener("click", () => openRankings("device"));
 $("btn-share").addEventListener("click", async () => {
   const result = await share({
     title: "Banana Survivors",
@@ -457,8 +415,6 @@ $("music-volume").addEventListener("input", (e) => {
   juke.sound.setMusicVolume(v);
   store.set("music", v);
 });
-for (const tab of document.querySelectorAll("#dlg-ranks [data-board]"))
-  tab.addEventListener("click", () => openBoard(tab.dataset.board));
 for (const dialog of document.querySelectorAll("dialog")) {
   dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());

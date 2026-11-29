@@ -56,8 +56,8 @@
           <input
             id="nickname"
             name="nickname"
-            maxlength="10"
-            placeholder="Banana"
+            maxlength="16"
+            placeholder="Anonymous"
             autocomplete="nickname"
             spellcheck="false"
             aria-describedby="name-error"
@@ -312,31 +312,6 @@
       </div>
     </dialog>
 
-    <dialog id="rank-dialog" aria-labelledby="rank-title">
-      <div class="modal-header">
-        <div>
-          <p class="eyebrow">BANANA SURVIVORS · ASTRA</p>
-          <h2 id="rank-title">Hall of survivors.</h2>
-        </div>
-        <button data-close class="close-button" aria-label="Close rankings">
-          ×
-        </button>
-      </div>
-      <div class="rank-tabs" role="group" aria-label="Ranking scope">
-        <button data-scope="session" aria-pressed="true">This session</button
-        ><button data-scope="device" aria-pressed="false">This device</button
-        ><button data-scope="global" aria-pressed="false">Global</button>
-      </div>
-      <p class="subtle">
-        Stage challenge rankings · fresh board for the new rules.
-      </p>
-      <p id="rank-status" class="subtle" role="status"></p>
-      <ol id="rank-list" class="rank-list"></ol>
-      <button id="refresh-rank" class="secondary full" hidden>
-        Refresh global ranking
-      </button>
-    </dialog>
-
     <dialog id="settings-dialog" aria-labelledby="settings-title">
       <div class="modal-header">
         <div>
@@ -502,6 +477,6 @@
       </div></noscript
     >
     <script src="/js/common/blocklist.js"></script>
-    <script type="module" src="game.js?v=6"></script>
+    <script type="module" src="game.js?v=7"></script>
   </body>
 </html>

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Game, autopilot, STEP, ARENA, MAX_ENEMIES, TYPES, UPGRADES, COMBOS, xpForLevel, hpScaleAt } from "../games/BananaSurvivors/claude_fable_5_2/engine.js";
-import { validRecord, compareRecords, makeRecord, board } from "../games/BananaSurvivors/claude_fable_5_2/records.js";
+import { validRecord, compareRecords, makeRecord, rules, BOARD } from "../games/BananaSurvivors/claude_fable_5_2/records.js";
 
 /** A game with no troop arriving, for placing monkeys by hand. */
 const quiet = (seed = 1) => {
@@ -245,7 +245,8 @@ test("records validate and rank", () => {
   for (const bad of [{ score: -1 }, { score: 5 }, { kills: 1.5 }, { level: 0 }, { elapsed: NaN }, { ruleset: 0 }, { playerName: "" }, { id: "" }])
     assert.equal(validRecord({ ...record, ...bad }), false, JSON.stringify(bad));
   assert.deepEqual([{ ...record, id: "a", score: 5000 }, { ...record, id: "b", score: 9000 }].sort(compareRecords).map((r) => r.id), ["b", "a"]);
-  assert.equal(board.collection, "leaderboard_banana_survivors_claude_fable_5_2_v1");
+  assert.equal(BOARD.collection, "leaderboard_banana_survivors_claude_fable_5_2_v1");
+  assert.deepEqual(rules.row({ ...record, elapsed: 61.5, level: 4 }), { detail: "1:01, level 4" });
 });
 
 test("the page wires every control the script expects", () => {

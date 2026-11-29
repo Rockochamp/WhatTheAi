@@ -11,7 +11,7 @@
     <link rel="preload" as="image" href="cover-grok.webp" />
     <link rel="stylesheet" href="game.css" />
     <script src="/js/common/blocklist.js" defer></script>
-    <script type="module" src="game.js"></script>
+    <script type="module" src="game.js?v=2"></script>
 <title>Banana Survivors — Grok 4.6 | What the Ai</title>
 <meta name="description" content="Survive the meat locker in Banana Survivors SPLIT by Grok 4.6. Carve through enemies with peel-blades, Split and ripeness-powered Burst." />
 <link rel="canonical" href="https://whatthe.ai/games/BananaSurvivors/grok_4_6/game.html" />
@@ -114,8 +114,8 @@
                 >
                 <input
                   id="pilot-name"
-                  maxlength="10"
-                  placeholder="Banana"
+                  maxlength="16"
+                  placeholder="Anonymous"
                   autocomplete="nickname"
                   spellcheck="false"
                   aria-describedby="name-error"
@@ -158,11 +158,11 @@
             </p>
             <p class="launch-hint touch-hint">Stick to walk. SPLIT to come apart.</p>
             <div class="ranking-links">
-              <button type="button" data-ranking="session">Session</button>
-              <button type="button" data-ranking="global">Global hall</button>
+              <button type="button" data-ranking="device">This device</button>
+              <button type="button" data-ranking="everyone">Global hall</button>
               <button type="button" id="settings-button">Sound & gore</button>
             </div>
-            <button class="personal-record" type="button" data-ranking="local">
+            <button class="personal-record" type="button" data-ranking="device">
               PERSONAL BEST <strong id="personal-best">—</strong>
             </button>
           </section>
@@ -224,23 +224,6 @@
       </footer>
     </main>
 
-    <dialog id="rank-dialog">
-      <form method="dialog">
-        <h2>Hall of survivors</h2>
-        <p>Grok 4.6 SPLIT board. Isolated from Gemini and Astra.</p>
-        <div class="ranking-links">
-          <button type="button" data-scope="session">Session</button>
-          <button type="button" data-scope="local">Device</button>
-          <button type="button" data-scope="global">Global</button>
-        </div>
-        <p id="rank-status"></p>
-        <ol id="rank-list"></ol>
-        <button class="text-button" id="refresh-rank" type="button" hidden>
-          Refresh
-        </button>
-        <button class="primary-button" value="close" type="submit">Close</button>
-      </form>
-    </dialog>
     <dialog id="help-dialog">
       <form method="dialog">
         <h2>How SPLIT works</h2>

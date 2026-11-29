@@ -14,13 +14,12 @@ import { createControls } from "./controls.js";
 import { createAudio } from "./audio.js";
 import {
   SESSION_KEY,
-  DEVICE_KEY,
   readRecords,
   addRecord,
-  isLiveSite,
-  fetchGlobalRecords,
-  saveGlobalRecord,
-} from "./records.js";
+  rankings,
+  player as identity,
+  bindNameField,
+} from "./records.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const all = (sel) => [...document.querySelectorAll(sel)];
@@ -31,8 +30,6 @@ const clock = (n) =>
 const local = window.localStorage;
 const session = window.sessionStorage;
 let sessionRecords = readRecords(session, SESSION_KEY);
-let deviceRecords = readRecords(local, DEVICE_KEY);
-let player = "Banana";
 let loadout = "crescent";
 let run = null;
 let paused = false;
@@ -41,8 +38,8 @@ let round = Math.max(0, ...sessionRecords.map((r) => r.round));
 let last = 0;
 let acc = 0;
 let announceT = 0;
-let scope = "session";
 let currentRecord = null;
+let lastResult = null;
 let options = {
   gore: local.getItem("banana_grok_gore") !== "false",
   quiet: local.getItem("banana_grok_quiet") === "true",
@@ -55,13 +52,6 @@ const canvas = $("arena");
 const renderer = createRenderer(canvas);
 const controls = createControls(canvas, $("split-button"));
 const coarse = matchMedia("(pointer: coarse)");
-
-function dirtyName(name) {
-  return (
-    typeof offensiveWords !== "undefined" &&
-    offensiveWords.some((word) => name.toLowerCase().includes(word))
-  );
-}
 
 function openDialog(id) {
   const d = $(id);
@@ -93,10 +83,10 @@ function announce(title, sub = "", seconds = 2.4) {
   $("announcement").classList.add("active");
   announceT = seconds;
 }
+// The start screen quotes the best run on this device; the lists are in the site's rankings panel.
 function personal() {
-  $("personal-best").textContent = deviceRecords[0]
-    ? format(deviceRecords[0].score)
-    : "—";
+  const best = rankings.device()[0];
+  $("personal-best").textContent = best ? format(best.score) : "—";
 }
 
 function paintHUD() {
@@ -191,17 +181,26 @@ function finish(retired = false) {
   sound.pause();
   closeDialogs();
   const result = runSummary(run);
-  const oldBest = deviceRecords[0]?.score || 0;
+  const oldBest = rankings.device()[0]?.score || 0;
   currentRecord = {
     ...result,
     id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${run.seed}`,
-    playerName: player,
+    playerName: identity.recordName,
     round: ++round,
     createdAt: Date.now(),
     ruleset: RULESET,
   };
   sessionRecords = addRecord(sessionRecords, currentRecord, session, SESSION_KEY);
-  deviceRecords = addRecord(deviceRecords, currentRecord, local, DEVICE_KEY);
+  // Kept on this device and, on whatthe.ai, sent to the rankings.
+  const record = currentRecord;
+  $("retry-save").hidden = true;
+  lastResult = rankings.finish(record, {
+    onStatus(message, state) {
+      if (currentRecord?.id !== record.id) return;
+      $("save-status").textContent = message;
+      $("retry-save").hidden = state !== "failed";
+    },
+  });
   personal();
   $("result-kicker").textContent = retired
     ? "WALKED OUT"
@@ -232,57 +231,21 @@ function finish(retired = false) {
   $("prize-hud").hidden = true;
   $("stage").dataset.state = "dead";
   showOverlay("result-content");
-  save(currentRecord);
 }
 
-async function save(record) {
-  $("retry-save").hidden = true;
-  if (!isLiveSite()) {
-    $("save-status").textContent = "Local preview — global board is live-only.";
-    return;
-  }
-  try {
-    await saveGlobalRecord(record);
-    $("save-status").textContent = "Posted to the Grok 4.6 hall.";
-  } catch {
-    $("save-status").textContent = "Could not reach the global hall.";
-    $("retry-save").hidden = false;
-  }
+// Opening the rankings in the middle of a run pauses it, as P does.
+function pauseRun() {
+  if (!run || finished || run.phase !== "playing" || paused) return;
+  paused = true;
+  $("stage").dataset.state = "paused";
+  showOverlay("pause-content");
+  sound.pause();
 }
-
-async function showRanking(next = scope) {
-  scope = next;
-  all("[data-scope]").forEach((b) =>
-    b.setAttribute("aria-pressed", String(b.dataset.scope === scope)),
-  );
-  $("refresh-rank").hidden = scope !== "global";
-  $("rank-list").replaceChildren();
-  let records = scope === "session" ? sessionRecords : deviceRecords;
-  $("rank-status").textContent = "";
-  if (scope === "global") {
-    $("rank-status").textContent = "Loading the hall…";
-    try {
-      const data = await fetchGlobalRecords();
-      records = data.records;
-      $("rank-status").textContent = data.total
-        ? `${data.total} runs on the Grok board.`
-        : "No global runs yet.";
-    } catch (err) {
-      $("rank-status").textContent =
-        err.message === "Local preview"
-          ? "Global hall is live-site only."
-          : "Could not load global hall.";
-      records = [];
-    }
-  }
-  records.slice(0, 20).forEach((r, i) => {
-    const li = document.createElement("li");
-    li.innerHTML = `<span>${String(i + 1).padStart(2, "0")}</span><span>${r.playerName}<small> · hook ${r.wave} · ${r.kills}</small></span><strong>${format(r.score)}</strong>`;
-    $("rank-list").append(li);
-  });
-  if (!records.length && scope !== "global")
-    $("rank-status").textContent = "No runs here yet.";
-  openDialog("rank-dialog");
+// The rankings panel is the site's own, the same in every game on whatthe.ai.
+// scope: "everyone" or "device"; without one it opens on the shared board.
+function openRankings(scope) {
+  pauseRun();
+  rankings.open({ scope });
 }
 
 function loop(now) {
@@ -353,16 +316,12 @@ function hangar() {
   sound.pause();
 }
 
+// The name is the player's name on the whole site, not only here.
+const nickname = bindNameField($("pilot-name"), { error: $("name-error") });
 $("launch-form").addEventListener("submit", (e) => {
   e.preventDefault();
-  const name = $("pilot-name").value.trim() || "Banana";
-  if (dirtyName(name)) {
-    $("name-error").textContent = "Pick another name.";
-    return;
-  }
-  player = name.slice(0, 10);
+  if (!nickname.commit()) return;
   loadout = document.querySelector("input[name=loadout]:checked")?.value || "crescent";
-  $("name-error").textContent = "";
   start();
 });
 $("restart-button").addEventListener("click", start);
@@ -380,7 +339,7 @@ $("reroll-button").addEventListener("click", () => {
     showUpgrade();
   }
 });
-$("records-button").addEventListener("click", () => showRanking("session"));
+$("records-button").addEventListener("click", () => openRankings());
 $("help-button").addEventListener("click", () => openDialog("help-dialog"));
 $("settings-button").addEventListener("click", () => openDialog("settings-dialog"));
 $("sound-button").addEventListener("click", () => {
@@ -393,14 +352,10 @@ $("sound-button").addEventListener("click", () => {
   } else sound.pause();
   $("sound-button").setAttribute("aria-pressed", String(options.audio));
 });
-$("retry-save").addEventListener("click", () => currentRecord && save(currentRecord));
+$("retry-save").addEventListener("click", () => lastResult?.post());
 all("[data-ranking]").forEach((b) =>
-  b.addEventListener("click", () => showRanking(b.dataset.ranking === "local" ? "local" : b.dataset.ranking)),
+  b.addEventListener("click", () => openRankings(b.dataset.ranking)),
 );
-all("[data-scope]").forEach((b) =>
-  b.addEventListener("click", () => showRanking(b.dataset.scope)),
-);
-$("refresh-rank").addEventListener("click", () => showRanking("global"));
 $("opt-audio").checked = options.audio;
 $("opt-gore").checked = options.gore;
 $("opt-quiet").checked = options.quiet;
