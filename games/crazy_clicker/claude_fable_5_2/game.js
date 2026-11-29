@@ -1,7 +1,7 @@
 // Crazy Clicker (Claude Fable 5.2): stage, sound and the tricks.
 import { clamp, prefs, formatInt, runId, share, Sound, TAU } from "../../../js/fable/kit.js?v=1";
 import { Session, TOLERANCE_MS, GRACE_MAX, verdict } from "./engine.js?v=1";
-import { rankings, makeRecord, player, bindNameField } from "./records.js?v=4";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("cc_fable_"),
@@ -483,6 +483,8 @@ $("btn-help").addEventListener("click", () => $("dlg-help").showModal());
 $("btn-ranks").addEventListener("click", () => rankings.open({ scope: "everyone" }));
 $("btn-result-ranks").addEventListener("click", () => rankings.open({ scope: "everyone" }));
 $("btn-best").addEventListener("click", () => rankings.open({ scope: "device" }));
+// The best rounds on the start screen. Pressing the list opens the same panel.
+rankings.shortlist($("shortlist"));
 $("btn-share").addEventListener("click", async () => {
   const s = session.summary(),
     result = await share({

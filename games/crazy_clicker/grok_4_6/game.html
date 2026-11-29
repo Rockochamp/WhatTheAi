@@ -8,9 +8,9 @@
     />
     <meta name="theme-color" content="#070605" />
     <link rel="icon" href="/images/favicon.ico" />
-    <link rel="stylesheet" href="game.css" />
+    <link rel="stylesheet" href="game.css?v=2" />
     <script src="/js/common/blocklist.js" defer></script>
-    <script type="module" src="game.js?v=4"></script>
+    <script type="module" src="game.js?v=5"></script>
 <title>Crazy Clicker — Grok 4.6 | What the Ai</title>
 <meta name="description" content="Play Crazy Clicker by Grok 4.6: lock a rhythm with two taps, follow the beat rings and charge Ember to protect your streak." />
 <link rel="canonical" href="https://whatthe.ai/games/crazy_clicker/grok_4_6/game.html" />
@@ -129,11 +129,7 @@
               <kbd>CLICK</kbd> or <kbd>SPACE</kbd> to keep the beat
             </p>
             <p class="launch-hint touch-hint">Tap anywhere to keep the beat</p>
-            <div class="ranking-links" aria-label="Rankings">
-              <button type="button" data-ranking="everyone">
-                Global ranking <span aria-hidden="true">↗</span>
-              </button>
-            </div>
+            <whattheai-shortlist class="shortlist" id="shortlist" tone="dark"></whattheai-shortlist>
             <button class="personal-record" type="button" data-ranking="device">
               PERSONAL BEST <strong id="personal-best">—</strong>
               <span id="personal-best-caption"

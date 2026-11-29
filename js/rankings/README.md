@@ -19,11 +19,14 @@ edition of every game, and every edition has a board:
   after a reign in Hammurabi, in English and in German.
 - **The panel.** One rankings panel, in the site's look, with the game's colour in its header. It
   has the same two lists in every game: This week and Everyone.
+- **The list on the start screen.** Every game shows the best of its board where a visitor sees it
+  before the first game, in the same look as the panel. Pressing the list opens the panel.
 
 | File | What it holds |
 | --- | --- |
 | `rankings.js` | Names, device records, reading and writing boards, the words. |
 | `panel.js` | The panel, a custom element. Opened by `rankings.open()`. |
+| `shortlist.js` | The list on a start screen, a custom element. Filled by `rankings.shortlist()`. |
 | `boards.js` | Every board on the site. The pages and the service both read it. |
 | `names.js` | What a player's name is. The pages and the service both use it. |
 
@@ -33,7 +36,7 @@ Give each edition one file that talks to this folder (its `records.js`, `board.j
 let the rest of the game import from there.
 
 ```js
-import { createRankings, player, bindNameField, runId } from "../../../js/rankings/rankings.js?v=2";
+import { createRankings, player, bindNameField, runId } from "../../../js/rankings/rankings.js?v=4";
 import { BOARDS } from "../../../js/rankings/boards.js?v=2";
 
 export const rankings = createRankings(BOARDS["my_game/my_edition"], {
@@ -74,6 +77,48 @@ The sheet is the panel, opened only for the name. A game made for small children
 has to type. Leo's games do this with the names they used to offer as the only choice. Whether typed
 or tapped, it is the same site-wide name.
 
+### The best of the board on the start screen
+
+A game's start screen shows the best results of its board, so nobody has to find a button first. The
+list is the site's, like the panel. The edition gives it a place:
+
+```html
+<whattheai-shortlist class="shortlist" id="shortlist" tone="dark"></whattheai-shortlist>
+```
+
+```css
+.shortlist { width: 300px; --rows: 10; }                     /* where it stands is the game's own layout */
+@media (max-width: 700px) { .shortlist { --rows: 3; } }      /* fewer rows where the start button needs the room */
+```
+
+```js
+rankings.shortlist(document.getElementById("shortlist"));
+```
+
+- `--rows` says how many rows there is room for: ten at most by default, three to five on a phone.
+  From 500 pixels of width the list sets its rows in two columns, so ten need the height of five.
+- `tone="dark"` or `tone="light"` says which of the site's two looks suits the screen it stands on.
+  Without it the list follows the visitor's choice, as the panel does.
+- The start button comes first. On a small screen the list stands under it, and a start screen that
+  no longer fits scrolls. The list never covers a control, and it never stands over the picture a
+  start screen is built around.
+- An edition with several boards (a course, a table, a world) says which one the list shows, and
+  tells it when that changes:
+  `const best = rankings.shortlist(host, { part: () => ({ table: table.id }) });` and, after a pick,
+  `best.refresh()`. The list names the board under its header. Call `refresh()` too when the page
+  changes language.
+- Where one place does not suit every screen, a page may hold the list twice and let its stylesheet
+  show one of them (see `games/BananaSurvivors/gpt6_astra`). A list that is not in view asks the
+  service for nothing: it reads when it comes into view, and again when a result of this device has
+  been taken.
+- A page whose rankings load late (`import()`) hides the element until then:
+  `.shortlist:not(:defined) { display: none; }`.
+- On a copy of the page there is no shared board. The list then shows the device's own records and
+  says where the rankings are.
+
+Four of the oldest editions have listed a top of their own on the start screen since before this
+list existed. They keep it, in their own look; pressing it opens the same panel.
+
 Pages that are one classic script load the module with `import()` and keep playing if it fails; see
 `games/cosmic_dodge/cosmic_dodge_chatgpt_o3_mini_high.html` or `games/kenai/grokbot/rank.js`.
 
@@ -111,8 +156,9 @@ By asking the site's service (`/api`, through `/js/common/api.js`). A result tra
 number its board is sorted by, and the rest as the game wrote it; a row comes back as the record the
 game made, with the moment the service took it as `timestamp`.
 
-- One read of forty rows serves a game's own short list, the place a new result is given, the play
-  count and the panel's first page. "Show the top 100" is a second read.
+- One read of forty rows serves the list on the start screen, a game's own short list, the place a
+  new result is given, the play count and the panel's first page. "Show the top 100" is a second
+  read.
 - A result is added once. Sending it again changes nothing, so a result that may not have arrived is
   simply sent again. The answer says where it stands and how many games the board has counted.
 - A daily run carries its day, and the service can list a day's runs (`scope=today`). The panel does

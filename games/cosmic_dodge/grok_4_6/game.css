@@ -1721,3 +1721,51 @@ dialog::backdrop {
     min-height: 36px;
   }
 }
+
+/* The best flights on the start screen, beside the hangar on a wide screen and under the launch
+   button on a phone. The list is the site's (js/rankings/shortlist.js); here is only where it
+   stands and how many rows it has room for. */
+.shortlist {
+  position: absolute;
+  top: 0;
+  left: calc(87.5vw - 300px);
+  width: 300px;
+  --rows: 10;
+}
+/* Ten rows where the screen is tall. On a lower one six, so the ship stays in view beside the list. */
+@media (min-width: 701px) and (max-height: 899px) {
+  .shortlist {
+    --rows: 6;
+  }
+}
+@media (min-width: 701px) and (max-height: 640px) {
+  .shortlist {
+    --rows: 3;
+  }
+}
+@media (min-width: 701px) and (max-width: 900px) {
+  .shortlist {
+    left: calc(87.5vw - 260px);
+    width: 260px;
+  }
+}
+@media (max-width: 700px) {
+  .shortlist {
+    position: static;
+    width: auto;
+    max-width: 295px;
+    margin: 16px auto 0;
+    --rows: 3;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .shortlist {
+    position: absolute;
+    top: 0;
+    left: calc(88vw - 250px);
+    width: 250px;
+    max-width: none;
+    margin: 0;
+    --rows: 3;
+  }
+}

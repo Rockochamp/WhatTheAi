@@ -3,15 +3,17 @@
 // A game describes one result (a "record") and how two results compare. This
 // file does everything else the same way everywhere: the player's name, the
 // records kept on this device, the shared boards, and the words a result
-// screen uses. The panel that shows a board is in panel.js, the list of
-// boards is in boards.js, and the boards themselves are kept by the site's
-// own service (api/ in this repository; js/common/api.js asks it).
+// screen uses. The panel that shows a board is in panel.js, the short list on
+// a game's start screen in shortlist.js, the list of boards in boards.js, and
+// the boards themselves are kept by the site's own service (api/ in this
+// repository; js/common/api.js asks it).
 //
 // Pure functions are safe to import in Node tests; browser APIs are only
 // touched inside functions that need them.
 import { ask, isLiveSite } from "../common/api.js?v=1";
 import { ANONYMOUS, NAME_MAX, cleanName } from "./names.js?v=1";
-import { openPanel } from "./panel.js?v=3";
+import { openPanel } from "./panel.js?v=4";
+import { showShortlist } from "./shortlist.js?v=1";
 
 // Shared boards are only used on the real site, so previews and copies never write to them.
 export { ANONYMOUS, NAME_MAX, cleanName, isLiveSite };
@@ -51,6 +53,8 @@ const TEXT = {
     everyone: "Everyone",
     week: "This week",
     close: "Close rankings",
+    all: "All rankings",
+    openRankings: "Open the rankings",
     you: "you",
     anonymous: "Anonymous",
     loading: "Loading the rankings…",
@@ -66,6 +70,7 @@ const TEXT = {
     retry: "Try again",
     more: (count) => `Show the top ${count}`,
     total: (count, noun) => `${count} ${noun[Number(count !== "1")]} played worldwide.`,
+    played: (count, noun) => `${count} ${noun[Number(count !== "1")]} played`,
     scope: "Scores count for this edition only.",
     playingAs: "Playing as",
     change: "Change name",
@@ -92,6 +97,8 @@ const TEXT = {
     everyone: "Alle",
     week: "Diese Woche",
     close: "Rangliste schliessen",
+    all: "Ganze Rangliste",
+    openRankings: "Rangliste öffnen",
     you: "du",
     anonymous: "Anonym",
     loading: "Rangliste wird geladen …",
@@ -108,6 +115,7 @@ const TEXT = {
     retry: "Nochmal versuchen",
     more: (count) => `Die besten ${count} zeigen`,
     total: (count, noun) => `${count} ${noun[Number(count !== "1")]} weltweit gespielt.`,
+    played: (count, noun) => `${count} ${noun[Number(count !== "1")]} gespielt`,
     scope: "Die Punkte zählen nur für diese Ausgabe.",
     playingAs: "Du spielst als",
     change: "Namen ändern",
@@ -361,7 +369,7 @@ const count = (n, lang) => Math.floor(n).toLocaleString(words(lang).locale);
  * @param {string[]} [rules.names]  Names the game likes to offer. Whoever would rather not type
  *        one can take one of these with a tap; it is the same site-wide name either way.
  * @param {string | (() => string)} [rules.lang]  "en" or "de".
- * @param {object} [env]  For tests: { storage, fetch, live, player, panel }.
+ * @param {object} [env]  For tests: { storage, fetch, live, player, panel, shortlist }.
  */
 export function createRankings(board, rules, env = {}) {
   const saved = box(env.storage);
@@ -598,6 +606,8 @@ export function createRankings(board, rules, env = {}) {
 
   /** Where the service said a result stands, from the answer to the request that added it. */
   const standing = new Map();
+  /** The lists on the page that show this edition's boards (see shortlist). They read again when a result arrives. */
+  const lists = new Set();
   /**
    * Puts one result on its shared board. Safe to repeat: a board only ever
    * grows, and a result it already has is left as it is.
@@ -617,6 +627,7 @@ export function createRankings(board, rules, env = {}) {
     standing.set(record.id, answer?.asGood ?? null);
     markSent(record.id);
     cache.clear();
+    for (const again of lists) again();
   }
 
   /**
@@ -849,6 +860,60 @@ export function createRankings(board, rules, env = {}) {
   }
 
   /**
+   * Shows the best of a board on the game's start screen: a short list, the
+   * same in every game, that opens the rankings when it is pressed. `host` is
+   * a <whattheai-shortlist> element of the page; the game's stylesheet says
+   * where it stands and how many rows it has room for (`--rows`, ten at most
+   * by default). See shortlist.js.
+   *
+   * `part` says which of the edition's boards, for an edition with several: a
+   * value, or a function that answers with what is picked right now. Without
+   * it the list shows the first one. `onOpen` is called before the rankings
+   * open (a game pauses, say), `onClose` when they close.
+   *
+   * Returns { refresh, stop }: call refresh() when the game changes which
+   * board it means, or its language. A new result shows up by itself.
+   */
+  function shortlist(host, { part = null, onOpen, onClose } = {}) {
+    const first = rules.parts?.length ? Object.fromEntries(rules.parts.map((menu) => [menu.key, menu.options[0][0]])) : null;
+    const chosen = () => (typeof part === "function" ? part() : part) ?? first;
+    const cells = (records, ids) => records.map((record, index) => ({ ...row(record, index), mine: !!ids?.has(record.id) }));
+    return (env.shortlist ?? showShortlist)(host, {
+      color: board.color,
+      text: () => words(lang()),
+      /** Which of the edition's boards, in the words of its own menus: "Amethyst Mine". */
+      label() {
+        const part = chosen();
+        return (rules.parts ?? [])
+          .map((menu) => {
+            const label = menu.options.find(([value]) => String(value) === String(part?.[menu.key]))?.[1];
+            return typeof label === "function" ? label(lang()) : (label ?? "");
+          })
+          .filter(Boolean)
+          .join(", ");
+      },
+      /** The best `limit` results, and the line under them. */
+      async rows(limit) {
+        const text = words(lang());
+        const part = chosen();
+        // A copy of the page has no shared board: the list is this device's own.
+        if (!live()) return { rows: cells(device(part).slice(0, limit)), empty: text.emptyDevice(noun()), note: text.previewShort };
+        const records = await top({ scope: "everyone", part, limit });
+        const played = await total(); // it came with the same answer
+        return { rows: cells(records, mine()), empty: text.empty(noun()), note: played ? text.played(count(played, lang()), noun()) : "" };
+      },
+      open() {
+        onOpen?.();
+        open({ part: chosen(), onClose });
+      },
+      watch(again) {
+        lists.add(again);
+        return () => lists.delete(again);
+      },
+    });
+  }
+
+  /**
    * For a game without a name field: makes one of the game's own buttons the
    * place where the player's name shows and changes ("Playing as Mira"). The
    * button keeps the game's look; pressing it opens the site's name sheet.
@@ -893,6 +958,7 @@ export function createRankings(board, rules, env = {}) {
     total,
     flush,
     open,
+    shortlist,
     nameButton,
     /** The result of the last finished game, if any. */
     get last() {

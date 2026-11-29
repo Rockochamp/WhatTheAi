@@ -8,9 +8,9 @@
     />
     <meta name="theme-color" content="#08090d" />
     <link rel="icon" href="/images/favicon.ico" />
-    <link rel="stylesheet" href="grok_4_6/game.css" />
+    <link rel="stylesheet" href="grok_4_6/game.css?v=2" />
     <script src="/js/common/blocklist.js" defer></script>
-    <script type="module" src="grok_4_6/game.js?v=4"></script>
+    <script type="module" src="grok_4_6/game.js?v=5"></script>
 <title>Cosmic Dodge — Grok 4.6 | What the Ai</title>
 <meta name="description" content="Dodge asteroids and gravity wells in Cosmic Dodge by Grok 4.6. Use Burst, chase close calls and climb a separate browser-game leaderboard." />
 <link rel="canonical" href="https://whatthe.ai/games/cosmic_dodge/cosmic_dodge_grok_4_6.html" />
@@ -154,11 +154,7 @@
             <p class="launch-hint touch-hint">
               Drag anywhere to steer · tap Burst for protection
             </p>
-            <div class="ranking-links" aria-label="Rankings">
-              <button type="button" data-ranking="everyone">
-                Global ranking <span aria-hidden="true">↗</span>
-              </button>
-            </div>
+            <whattheai-shortlist class="shortlist" id="shortlist" tone="dark"></whattheai-shortlist>
             <button class="personal-record" type="button" data-ranking="device">
               PERSONAL BEST <strong id="personal-best">—</strong>
               <span id="personal-best-caption"

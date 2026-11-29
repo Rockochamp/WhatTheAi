@@ -14,7 +14,7 @@ import {
   rankings,
   player,
   bindNameField,
-} from "./records.js?v=7";
+} from "./records.js?v=8";
 const $ = (id) => document.getElementById(id),
   canvas = $("space"),
   stage = $("stage");
@@ -436,6 +436,8 @@ document
       openRankings(button.dataset.ranking),
     ),
   );
+// The best flights on the start screen. Pressing the list opens the same panel.
+rankings.shortlist($("shortlist"));
 $("help-button").addEventListener("click", () => openDialog("help-dialog"));
 document
   .querySelectorAll(".close-dialog")

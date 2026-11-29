@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,700;1,800;1,900&family=Chivo:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./style.css?v=2">
+  <link rel="stylesheet" href="./style.css?v=3">
 <title>Leos Smash Racer — GPT-6.1 Sol | What the Ai</title>
 <meta name="description" content="Leos Smash Racer kostenlos spielen. Zehn Spielzeug-Racer inklusive Knuckles, vier Rundkurse, Nitro, Spezialmanöver, Breakbeat-Soundtrack und eine Weltrangliste." />
 <link rel="canonical" href="https://whatthe.ai/games/leo_smash_race/sol/game.html" />
@@ -32,7 +32,6 @@
       <div class="top-actions">
         <button class="small-button" id="sound" type="button" aria-pressed="true">Ton an</button>
         <button class="small-button" id="music" type="button" aria-pressed="true">Musik an</button>
-        <button class="small-button" type="button" data-open="board">Weltrangliste <span aria-hidden="true">↗</span></button>
         <button class="small-button" id="player-name" type="button"></button>
       </div>
     </header>
@@ -45,6 +44,7 @@
           <button class="primary" id="quick-start" type="button">Rennen starten <span aria-hidden="true">↗</span></button>
           <a class="secondary" href="#garage">Zur Garage <span aria-hidden="true">↓</span></a>
         </div>
+        <whattheai-shortlist class="shortlist" id="shortlist" tone="dark"></whattheai-shortlist>
       </div>
     </section>
     <div class="shell" id="garage">
@@ -165,6 +165,6 @@
     </div>
   </dialog>
   <noscript>Aktiviere JavaScript, um Leos Smash Racer zu spielen.</noscript>
-  <script type="module" src="./main.js?v=5"></script>
+  <script type="module" src="./main.js?v=6"></script>
 </body>
 </html>

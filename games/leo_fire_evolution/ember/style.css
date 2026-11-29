@@ -598,3 +598,36 @@ button:active {
     scroll-behavior: auto !important;
   }
 }
+
+/* The best trails of the cover's world. The list is the site's (js/rankings/shortlist.js); here is
+   only where it stands and how many rows it has room for: on the cover under the start button,
+   and on a narrow screen under the cover, so Leo stays in the picture. */
+.shortlist {
+  display: block;
+  --rows: 3;
+}
+.shortlist.in-cover {
+  max-width: 370px;
+  margin: 22px 0 0;
+}
+.shortlist.under-cover {
+  display: none;
+  margin: 12px 0 0;
+}
+@media (min-width: 691px) and (min-height: 860px) {
+  .shortlist.in-cover {
+    --rows: 5;
+  }
+}
+@media (max-width: 690px) {
+  .shortlist.in-cover {
+    display: none;
+  }
+  .shortlist.under-cover {
+    display: block;
+  }
+  /* The cover goes when the adventure starts, and the list with it. */
+  #cover[hidden] + .shortlist.under-cover {
+    display: none;
+  }
+}

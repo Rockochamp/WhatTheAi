@@ -99,6 +99,39 @@ body {
 .garage {
   top: calc(50% + 24px);
 }
+/* The best races: at the foot of the garage, and beside it where the screen is wide enough.
+   The list is the site's (js/rankings/shortlist.js); here is only where it stands and how many
+   rows it has room for. */
+.shortlist {
+  width: min(360px, 100%);
+  margin: 16px auto 2px;
+  --rows: 5;
+}
+@media (max-width: 560px), (max-height: 700px) {
+  .shortlist {
+    --rows: 3;
+  }
+}
+/* With the list at its foot the garage can fill the screen. It stays clear of the credit line under it. */
+@media (min-width: 561px) and (min-height: 521px) {
+  .garage {
+    max-height: calc(100dvh - 112px);
+  }
+}
+@media (min-width: 1240px) and (min-height: 620px) {
+  .garage {
+    overflow: visible;
+  }
+  .shortlist {
+    position: absolute;
+    left: calc(100% + 28px);
+    top: 50%;
+    transform: translateY(-50%);
+    width: min(280px, calc(50vw - 372px));
+    margin: 0;
+    --rows: 10;
+  }
+}
 #title {
   margin: 0;
   font: 700 clamp(36px, 8vw, 64px) / 0.95 var(--f-display);
@@ -450,6 +483,10 @@ dialog {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0 22px;
+  }
+  /* No room for the list here without scrolling. The Rankings button in the top bar stays. */
+  .shortlist {
+    display: none;
   }
   .garage[hidden] {
     display: none;

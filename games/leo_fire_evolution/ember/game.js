@@ -18,7 +18,7 @@ import {
   portrait,
   castTrail,
 } from './art.js';
-import { aliases, rankings, postedLine, player } from './board.js?v=4';
+import { aliases, rankings, postedLine, player } from './board.js?v=5';
 
 const el = (id) => document.getElementById(id);
 const ctx = el('field').getContext('2d');
@@ -610,5 +610,8 @@ el('ranks').onclick = () => openBoard(active ? trail.world : boardWorld);
 // (the first on the list was only ever a default) becomes that name, unless they already have one.
 if (aliases.includes(saved?.alias) && saved.alias !== aliases[0]) player.offer(saved.alias);
 rankings.nameButton(el('player'));
+// The best trails of the cover's world. Pressing the list opens the rankings on that world. It stands
+// in one of two places, as the stylesheet decides: on the cover, or under it on a narrow screen.
+for (const id of ['shortlist-cover', 'shortlist-under']) rankings.shortlist(el(id), { part: () => ({ world: boardWorld + 1 }) });
 soundLabel();
 journal();

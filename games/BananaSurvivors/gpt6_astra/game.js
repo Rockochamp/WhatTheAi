@@ -25,7 +25,7 @@ import {
   rankings,
   player as identity,
   bindNameField,
-} from "./records.js?v=8";
+} from "./records.js?v=9";
 const $ = (id) => document.getElementById(id),
   all = (selector) => [...document.querySelectorAll(selector)],
   format = (n) => Math.floor(n).toLocaleString(),
@@ -643,6 +643,10 @@ function openPanel(name) {
 all("[data-open]").forEach((button) =>
   button.addEventListener("click", () => openPanel(button.dataset.open)),
 );
+// The best runs on the start screen. Pressing the list opens the same panel. It stands in one of
+// two places, as the stylesheet decides: over the artwork, or in the menu's column.
+rankings.shortlist($("shortlist-art"));
+rankings.shortlist($("shortlist-menu"));
 all("[data-close]").forEach((button) =>
   button.addEventListener("click", () => button.closest("dialog").close()),
 );

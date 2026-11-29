@@ -842,14 +842,14 @@ let RK = null;
 window.LEORANK.ready.then(site => { RK = site; if (!site) return;
   // A name picked in this game before becomes the racer's name on the site, unless they already have one.
   site.player.offer(settings.name);
-  $('#bName').classList.remove('hidden'); site.rankings.nameButton($('#bName'), { onOpen() { AU.unlock(); AU.play('tap'); } }); });
+  $('#bName').classList.remove('hidden'); site.rankings.nameButton($('#bName'), { onOpen() { AU.unlock(); AU.play('tap'); } });
+  // The best races on the title card. Pressing the list opens the world board.
+  site.rankings.shortlist($('#shortlist'), { onOpen() { AU.unlock(); AU.play('tap'); } }); });
 // A finished race is kept on this device and, on whatthe.ai, goes to the world board by itself.
 // What became of it is said in the site's words, the same in every game.
 function keepRace(S) { if (!RK) return; const mine = lastSummary;
   RK.rankings.finish({ id: RK.newId(), ruleset: window.LEORANK.RULESET, playerName: RK.player.recordName, score: Math.max(0, Math.round(S.score)), track: S.track, vehicle: S.vehicle, place: S.place, stars: S.stars, award: S.award },
     { onStatus(message) { if (mine === lastSummary) $('#pRank').textContent = message; } }); }
-function openBoard() { window.LEORANK.ready.then(site => site && site.rankings.open()); }
-$('#bBoard').onclick = openBoard;
 
 /* ---------------- boot ---------------- */
 mq.addEventListener && mq.addEventListener('change', e => { if (e.matches) { settings.reduced = true; applyReduced(); } });

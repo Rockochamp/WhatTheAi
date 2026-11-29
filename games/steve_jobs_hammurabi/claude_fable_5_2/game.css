@@ -197,6 +197,18 @@ h2 {
   gap: 40px;
   align-items: start;
 }
+/* The best reigns, under the title and beside the form. The list is the site's (js/rankings/shortlist.js);
+   here is only where it stands and how many rows it has room for. */
+.start > form {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.shortlist {
+  grid-column: 1;
+  grid-row: 2;
+  width: min(560px, 100%);
+  --rows: 10;
+}
 #title {
   font-size: clamp(40px, 6.4vw, 84px);
   line-height: 0.98;
@@ -614,6 +626,16 @@ h2 {
   .work {
     grid-template-columns: 1fr;
     gap: 18px;
+  }
+  /* One column: the title, the form, then the list. */
+  .start > form,
+  .shortlist {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .shortlist {
+    width: 100%;
+    --rows: 5;
   }
   .crumb {
     display: none;

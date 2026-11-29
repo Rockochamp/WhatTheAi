@@ -123,9 +123,18 @@ h2 {
   font-size: clamp(19px, 2vw, 23px);
   line-height: 1.4;
 }
+/* The best lives, under the opening lines and beside the form. The list is the site's
+   (js/rankings/shortlist.js); here is only where it stands and how many rows it has room for. */
+.shortlist {
+  grid-column: 1;
+  grid-row: 3;
+  width: min(560px, 100%);
+  margin-top: 8px;
+  --rows: 10;
+}
 #begin {
   grid-column: 2;
-  grid-row: 1 / span 2;
+  grid-row: 1 / span 3;
   padding: 20px;
   border: 2px solid var(--ink);
   border-radius: 6px;
@@ -499,6 +508,13 @@ dialog::backdrop {
   #begin {
     grid-column: 1;
     grid-row: auto;
+  }
+  /* One column: the opening, the form, then the list. */
+  .shortlist {
+    grid-row: auto;
+    width: 100%;
+    margin-top: 0;
+    --rows: 5;
   }
   .cards {
     grid-template-columns: 1fr;

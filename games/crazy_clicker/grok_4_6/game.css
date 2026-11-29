@@ -727,3 +727,54 @@ dialog::backdrop {
     transition: none !important;
   }
 }
+
+/* The best streaks on the start screen, beside the hangar on a wide screen and under the launch
+   button on a phone. The list is the site's (js/rankings/shortlist.js); here is only where it
+   stands and how many rows it has room for. */
+/* Held to the window, not to the hangar's column: that column is cut off at its top on a low screen. */
+.shortlist {
+  position: fixed;
+  top: 104px;
+  right: 5vw;
+  width: 300px;
+  --rows: 10;
+}
+@media (min-width: 701px) and (max-height: 859px) {
+  .shortlist {
+    --rows: 6;
+  }
+}
+@media (min-width: 701px) and (max-height: 640px) {
+  .shortlist {
+    --rows: 3;
+  }
+}
+@media (min-width: 701px) and (max-width: 900px) {
+  .shortlist {
+    width: 250px;
+  }
+}
+/* On a phone held sideways the caption needs the little room there is. The Rankings button stays. */
+@media (min-width: 701px) and (max-height: 500px) {
+  .shortlist {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  /* On a phone the overlay's screens stand at its foot, as before. With the list in it the start
+     screen can be taller than the phone: then it begins at the top and scrolls, with nothing cut
+     off above. */
+  .overlay {
+    align-items: flex-start;
+  }
+  .overlay > section {
+    margin-top: auto;
+  }
+  .shortlist {
+    position: static;
+    width: auto;
+    max-width: 340px;
+    margin: 18px 0 0;
+    --rows: 3;
+  }
+}

@@ -3,7 +3,7 @@ import { clamp, prefs, formatInt, formatTime, runId, share } from "../../../js/f
 import { Game, autopilot, STEP, UPGRADES, xpForLevel } from "./engine.js?v=1";
 import { Renderer } from "./renderer.js?v=1";
 import { Jukebox } from "./audio.js?v=1";
-import { rankings, makeRecord, player, bindNameField } from "./records.js?v=4";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const root = $("game"),
@@ -400,6 +400,8 @@ $("btn-help").addEventListener("click", () => $("dlg-help").showModal());
 $("btn-ranks").addEventListener("click", () => openRankings("everyone"));
 $("btn-over-ranks").addEventListener("click", () => openRankings("everyone"));
 $("btn-best").addEventListener("click", () => openRankings("device"));
+// The best runs on the start screen. Pressing the list opens the same panel.
+rankings.shortlist($("shortlist"));
 $("btn-share").addEventListener("click", async () => {
   const result = await share({
     title: "Banana Survivors",

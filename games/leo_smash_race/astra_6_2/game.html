@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#15121a">
   <link rel="icon" href="/images/favicon.ico">
   <link rel="preload" as="image" href="art/cover.webp">
-  <link rel="stylesheet" href="style.css?v=1">
-  <script type="module" src="main.js?v=5"></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <script type="module" src="main.js?v=6"></script>
 <title>Leos Smash Racer — GPT 6.2 Astra | What the Ai</title>
 <meta name="description" content="Play Ricochet Rally in Leo’s Smash Racer by GPT 6.2 Astra. Race the Crystal Golem on three pinball tables, smash crates, open vaults and chase your ghost." />
 <link rel="canonical" href="https://whatthe.ai/games/leo_smash_race/astra_6_2/game.html" />
@@ -40,6 +40,7 @@
     <h1>Ricochet<br><em>Rally</em></h1>
     <p class="lede">A pinball race with Leo’s toys. Bank off the rails, smash crates and crack the crystal vault.</p>
     <div class="hero-actions"><button class="primary" id="play" type="button"><svg><use href="#i-play"/></svg> Race now</button><a class="secondary" href="#loadout">Pick your setup</a></div>
+    <whattheai-shortlist class="shortlist" id="shortlist" tone="dark"></whattheai-shortlist>
     <p class="edition">GPT 6.2 Astra Edition</p>
   </div></section>
   <section class="loadout wrap" id="loadout" aria-label="Race setup">
@@ -47,7 +48,7 @@
     <div class="power-note"><svg><use href="#i-gem"/></svg><span><b id="move-name"></b><span id="move-detail"></span></span></div></div>
     <div class="choose"><div class="heading"><h2>Pick a table</h2><span class="rule"></span></div><div id="tables" class="choices" role="group" aria-label="Tables"></div>
     <div class="options"><label><input type="checkbox" id="assist" checked> Steering assist</label><button id="records" class="text-btn" type="button">Table records</button></div>
-    <div class="options"><button id="racer-name" class="text-btn" type="button"></button><button id="ranks" class="text-btn" type="button">Rankings</button></div></div>
+    <div class="options"><button id="racer-name" class="text-btn" type="button"></button></div></div>
   </section>
   <footer class="pit wrap"><a href="/games/leo_smash_race/index.html">All Smash Racer editions</a><button id="launch" class="primary" type="button"><svg><use href="#i-flag"/></svg> Start race</button></footer>
 </main>

@@ -11,7 +11,7 @@ const NAMES=['Leo','Turbo Leo','Rocket Kid','Smash Star','Speedy','Super Pilot',
 const valid=r=>r&&typeof r.playerName==='string'&&r.playerName.length>0&&r.playerName.length<=16&&Number.isSafeInteger(r.score)&&r.score>=0&&r.score<=1000000&&r.ruleset===RULESET;
 /* A row says which racer and which track, in the game's own names for them. */
 const row=r=>{const S=window.LeoSim||{};return {detail:[((S.VEHICLES||{})[r.vehicle]||{}).name,((S.TRACKS||[]).find(t=>t.id===r.track)||{}).name].filter(Boolean).join(', ')};};
-const ready=Promise.all([import('/js/rankings/rankings.js?v=3'),import('/js/rankings/boards.js?v=2')]).then(([M,B])=>({
+const ready=Promise.all([import('/js/rankings/rankings.js?v=4'),import('/js/rankings/boards.js?v=2')]).then(([M,B])=>({
   rankings:M.createRankings(B.BOARDS['leo_smash_race/grokbot'],{valid,row,names:NAMES,ceiling:1000000}),player:M.player,newId:M.runId,
 })).catch(e=>{console.warn("Leo's Smash Race: the rankings could not be loaded.",e);return null;});
 window.LEORANK={ready,RULESET,NAMES};

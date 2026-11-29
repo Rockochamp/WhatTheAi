@@ -1703,3 +1703,34 @@ dialog h2 {
     scroll-behavior: auto !important;
   }
 }
+
+/* The best reigns on the welcome screen: over the kingdom's far bank where the screen is wide, and
+   under the start button on a narrower one. One of the two shows. The list is the site's
+   (js/rankings/shortlist.js); here is only where it stands and how many rows it has room for. */
+.shortlist.in-hero {
+  position: absolute;
+  right: 36px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 300px;
+  --rows: 10;
+}
+.shortlist.in-copy {
+  display: none;
+  max-width: 370px;
+  margin-top: 24px;
+  --rows: 3;
+}
+@media (max-width: 1099px) {
+  .shortlist.in-hero {
+    display: none;
+  }
+  .shortlist.in-copy {
+    display: block;
+  }
+}
+@media (min-width: 761px) and (max-width: 1099px) and (min-height: 900px) {
+  .shortlist.in-copy {
+    --rows: 5;
+  }
+}

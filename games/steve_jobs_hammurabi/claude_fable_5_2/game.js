@@ -3,7 +3,7 @@ import { clamp, prefs, dayKey, formatInt, runId, share } from "../../../js/fable
 import { RULES, fate, dailySeed, initialState, forecast, limits, resolve, advise, reign, mood, epithet, chronicle } from "./engine.js?v=1";
 import { Frieze } from "./frieze.js?v=1";
 import { Lyre } from "./audio.js?v=1";
-import { rankings, makeRecord, player, bindNameField } from "./records.js?v=4";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("hm_fable_"),
@@ -295,6 +295,8 @@ $("btn-home").addEventListener("click", toStart);
 $("btn-ranks").addEventListener("click", () => rankings.open());
 $("btn-legacy-ranks").addEventListener("click", () => rankings.open());
 $("btn-best").addEventListener("click", () => rankings.open({ scope: "device" }));
+// The best reigns on the start screen. Pressing the list opens the same panel.
+rankings.shortlist($("shortlist"));
 for (const dialog of document.querySelectorAll("dialog")) {
   dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());

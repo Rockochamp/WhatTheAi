@@ -577,10 +577,12 @@ function sayRank(text){$('#epRank').textContent=text;}
 function recordLife(rec){sayRank('');if(!RK)return;const mine=++livesRecorded;
   RK.rankings.finish(Object.assign({id:RK.newId(),ruleset:window.KENRANK.RULESET,playerName:RK.player.recordName,life:S.name},rec,{score:Math.max(0,Math.round(rec.score))}),{onStatus:m=>{if(mine===livesRecorded)sayRank(m);}});}
 function openRankings(){window.KENRANK.ready.then(site=>site&&site.rankings.open());}
-$('#btnRank').onclick=openRankings;$('#btnEpRank').onclick=openRankings;
+$('#btnEpRank').onclick=openRankings;
 window.KENRANK.ready.then(site=>{if(!site)return;RK=site;
   /* The name is the player's name on the whole site; a life without one is Ken's. A name the site refuses is said the way this game says things. */
   nameField=site.bindNameField($('#nameInput'),{error:{set textContent(m){if(m)toast(m);}}});
+  /* The best lives on the title card. Pressing the list opens the same panel. */
+  site.rankings.shortlist($('#shortlist'));
   if(!$('#title').classList.contains('hidden'))renderBests();});
 
 })();

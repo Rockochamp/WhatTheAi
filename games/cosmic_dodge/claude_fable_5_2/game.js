@@ -3,7 +3,7 @@ import { clamp, prefs, dayKey, formatInt, formatTime, runId, share } from "../..
 import { Run, autopilot, STEP, fieldWidth, dailySeed } from "./engine.js?v=1";
 import { Renderer } from "./renderer.js?v=1";
 import { Score } from "./audio.js?v=1";
-import { rankings, makeRecord, player, bindNameField } from "./records.js?v=4";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const game = $("game"),
@@ -442,6 +442,8 @@ $("btn-pause").addEventListener("click", togglePause);
 $("btn-ranks").addEventListener("click", () => openRankings());
 $("btn-over-ranks").addEventListener("click", () => openRankings());
 $("btn-best").addEventListener("click", () => openRankings("device"));
+// The best runs on the start screen. Pressing the list opens the same panel.
+rankings.shortlist($("shortlist"));
 $("btn-help").addEventListener("click", () => $("dlg-help").showModal());
 $("btn-sound").addEventListener("click", () => setMuted(!muted));
 $("btn-motion").addEventListener("click", () => setReduced(!reduced));
