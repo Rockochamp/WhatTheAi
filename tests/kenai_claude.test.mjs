@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Life, STATS, MAX_AGE, FULL_SPAN, BORN, mortality } from "../games/kenai/claude_fable_5_2/life.js";
 import { STAGES, CARDS, EVENTS, AMBITIONS } from "../games/kenai/claude_fable_5_2/story.js";
-import { validRecord, compareRecords, makeRecord, board } from "../games/kenai/claude_fable_5_2/records.js";
+import { validRecord, compareRecords, makeRecord, rules, BOARD } from "../games/kenai/claude_fable_5_2/records.js";
 
 const live = (seed, policy = () => 0, ambition = "house") => {
   const life = new Life({ seed, ambition });
@@ -140,7 +140,8 @@ test("records validate and rank", () => {
   for (const bad of [{ score: -1 }, { score: 9999 }, { age: 0 }, { age: 200 }, { ambition: "x" }, { ruleset: 9 }, { playerName: "" }])
     assert.equal(validRecord({ ...record, ...bad }), false, JSON.stringify(bad));
   assert.deepEqual([{ ...record, id: "a", score: 900 }, { ...record, id: "b", score: 1500 }].sort(compareRecords).map((r) => r.id), ["b", "a"]);
-  assert.equal(board.collection, "leaderboard_kenai_claude_fable_5_2_v1");
+  assert.equal(BOARD.collection, "leaderboard_kenai_claude_fable_5_2_v1");
+  assert.deepEqual(rules.row({ ...record, age: 81 }), { detail: "lived to 81" });
 });
 
 test("the page wires every control and never parses story text as markup", () => {

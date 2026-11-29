@@ -1,8 +1,12 @@
-import { createBoard } from "../../../js/fable/kit.js?v=1";
+// Life records: what one life looks like and how two compare. Keeping them on
+// this device, the shared board and the rankings panel are the site's
+// (js/rankings).
+import { createRankings, player, bindNameField } from "../../../js/rankings/rankings.js?v=1";
+import { BOARDS } from "../../../js/rankings/boards.js?v=1";
 import { RULESET, MAX_AGE } from "./life.js?v=1";
 import { AMBITIONS } from "./story.js?v=1";
 
-export const SLUG = "kenai_claude_fable_5_2_v1";
+export const BOARD = BOARDS["kenai/claude_fable_5_2"];
 const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
 
 export const validRecord = (r) =>
@@ -23,4 +27,11 @@ export const compareRecords = (a, b) => b.score - a.score || b.age - a.age;
 export function makeRecord(life, playerName, id) {
   return { id, playerName: playerName || "Anonymous", score: life.score, age: life.age, ambition: life.ambition.id, ruleset: RULESET };
 }
-export const board = createBoard({ slug: SLUG, game: "kenai", valid: validRecord, compare: compareRecords, keep: 10 });
+export const rules = {
+  valid: validRecord,
+  compare: compareRecords,
+  row: (r) => ({ detail: `lived to ${r.age}` }),
+  ceiling: 2400,
+};
+export const rankings = createRankings(BOARD, rules);
+export { player, bindNameField };

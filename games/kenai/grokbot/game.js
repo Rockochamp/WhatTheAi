@@ -34,7 +34,8 @@ function load(){
 function migrate(s){ /* only schema 2 exists; older or unknown saves are discarded safely */ return null; }
 function save(){ try{ if(S) localStorage.setItem(SAVE_KEY,JSON.stringify(S)); localStorage.setItem('kenai.v2.settings',JSON.stringify(settings)); }catch(e){} }
 try{Object.assign(settings,JSON.parse(localStorage.getItem('kenai.v2.settings')||'{}'));}catch(e){}
-function bests(){try{return JSON.parse(localStorage.getItem(BEST_KEY)||'[]')}catch(e){return []}}
+/* The best lives on this device. They are kept by the site's rankings (see rank.js and the end of this file). */
+function bests(){return RK?RK.rankings.device().slice(0,5).map(r=>({name:r.life||r.playerName,age:r.age,score:r.score,cause:r.cause||''})):[];}
 
 /* ---------------- helpers ---------------- */
 const stage=()=>D.STAGES[S.stageIdx];
@@ -54,6 +55,7 @@ function score(){const avgH=S.happyN?S.happySum/S.happyN:S.happy;return Math.rou
 
 /* ---------------- simulation ---------------- */
 let paused=false, acc=0, curEv=null;
+let RK=null, nameField=null, livesRecorded=0; /* the site's rankings, once loaded (see the end of this file) */
 function step(sdt){
   if(!S.alive) return;
   const st=stage();const yrs=sdt/D.YEAR_SECONDS;const prevAge=S.age;S.age+=yrs;S.t+=sdt;
@@ -189,11 +191,11 @@ function doAction(a,el){
 /* ---------------- death ---------------- */
 function die(cause){
   if(!S.alive) return;S.alive=false;S.cause=cause;paused=true;settleAmbition();save();
-  const sc=score();const list=bests();list.push({name:S.name,age:Math.floor(S.age),score:sc,cause,when:new Date().toISOString().slice(0,10)});list.sort((a,b)=>b.score-a.score);
-  try{localStorage.setItem(BEST_KEY,JSON.stringify(list.slice(0,5)));localStorage.removeItem(SAVE_KEY);}catch(e){}
+  const sc=score();const before=bests()[0];
+  try{localStorage.removeItem(SAVE_KEY);}catch(e){}
   const ambRec=S.amb&&AMBS[S.amb]?AMBS[S.amb]:null;
-  rankSubmit={p:submitRank({playerName:S.name,score:sc,age:Math.floor(S.age),cause:String(cause||'').slice(0,60),ambition:ambRec?ambRec.l:'',ambitionMet:!!S.ambOk,grades:(S.grades||[]).join('')}),rank:null,err:null};rankSubmit.p.catch(()=>{});
-  heartbeatOut(()=>{ showEpitaph(sc,list[0]); });
+  recordLife({score:sc,age:Math.floor(S.age),cause:String(cause||'').slice(0,60),ambition:ambRec?ambRec.l:'',ambitionMet:!!S.ambOk,grades:(S.grades||[]).join('')});
+  heartbeatOut(()=>{ showEpitaph(sc,before); });
 }
 function showEpitaph(sc,best){
   $('#tomb').innerHTML=ART.tombstone()+(S.legacy>0||S.tech>=50?`<div class="avatar" title="AI avatar">${ART.avatar('elder')}</div>`:'');
@@ -209,7 +211,7 @@ function showEpitaph(sc,best){
   items.push(`Tech style: ${style}`,`Tech path: ${path} (reliance ${Math.round(ta)}/100)`,`Tech moments: ${S.moments.join(' · ')||'none'}`);if(S.legacy)items.push(`Digital legacy: ${Math.round(S.legacy)} (adds ${Math.min(300,Math.round(S.legacy*2))} to score)`);
   $('#epSummary').innerHTML=items.map((t,i)=>`<li style="animation-delay:${.15*i}s">${esc(t)}</li>`).join('');lastShare=`${S.name} (${YEAR0}–${YEAR0+Math.floor(S.age)}) lived to ${Math.floor(S.age)} in Ken.AI. Life score ${sc}. ${items.find(x=>x.startsWith('Tech path'))}.`;
   $('#epScore').textContent=sc;$('#epBest').textContent=best&&best.score>sc?`(best: ${best.score}, ${best.name})`:'(new best!)';
-  $('#death').classList.remove('hidden');showEpRank();
+  $('#death').classList.remove('hidden');
 }
 let lastShare='';
 $('#btnShare').onclick=async()=>{try{if(navigator.share){await navigator.share({text:lastShare});}else{await navigator.clipboard.writeText(lastShare);toastDeath('Copied to clipboard');}}catch(e){}};
@@ -413,13 +415,14 @@ function showTitle(){
   renderAmbPick();renderMeta();
   $('#game').classList.add('hidden');$('#death').classList.add('hidden');$('#title').classList.remove('hidden');
   const s=load();$('#btnContinue').classList.toggle('hidden',!s);if(s)$('#btnContinue').textContent=`▶ Continue ${s.name} (age ${Math.floor(s.age)})`;
-  const b=bests();$('#bestBox').innerHTML=b.length?'<h3>Best lives</h3><ol>'+b.map(x=>`<li><b>${esc(x.name)}</b>, ${x.age} y · ${esc(x.cause)} · <b>${x.score}</b></li>`).join('')+'</ol>':'';
+  renderBests();
   $('#titleArt').innerHTML=ART.char('youngadult','happy');
 }
+function renderBests(){const b=bests();$('#bestBox').innerHTML=b.length?'<h3>Best lives</h3><ol>'+b.map(x=>`<li><b>${esc(x.name)}</b>, ${esc(x.age)} y · ${esc(x.cause)} · <b>${esc(x.score)}</b></li>`).join('')+'</ol>':'';}
 function startGame(s){S=s;paused=false;deathDone=null;deathTimers.forEach(clearTimeout);document.body.classList.remove('dying','dying2','blue','danger');$('#charWrap').className='';$('#flat').classList.remove('go');$('#skipHint').classList.add('hidden');$('#bg').dataset.room='';lastBadges='';lastScore=null;$('#title').classList.add('hidden');$('#death').classList.add('hidden');$('#game').classList.remove('hidden');lastStageRendered=-1;buildStageUI();render(2);save();ac();}
-$('#btnNew').onclick=()=>{ if(load()&&!confirm('Start a new life? The current life will be lost.')) return; startGame(freshLife($('#nameInput').value,pickedAmb)); play('chime'); };
+$('#btnNew').onclick=()=>{ if(nameField&&!nameField.commit()) return; if(load()&&!confirm('Start a new life? The current life will be lost.')) return; startGame(freshLife($('#nameInput').value,pickedAmb)); play('chime'); };
 $('#btnContinue').onclick=()=>{const s=load();if(s)startGame(s);};
-$('#btnAgain').onclick=()=>{const n=S?S.name:'Ken';$('#nameInput').value=n;showTitle();};
+$('#btnAgain').onclick=()=>{if(!RK)$('#nameInput').value=S?S.name:'Ken';showTitle();};
 $('#btnMenu').onclick=()=>{save();showTitle();};
 $('#btnSpeed').onclick=()=>{const all=DEBUG?SPEEDS.concat([16,64]):SPEEDS;settings.speed=all[(all.indexOf(settings.speed)+1)%all.length]||1;toast('Time speed '+settings.speed+'×');render();save();};
 $('#btnMute').onclick=()=>{settings.muted=!settings.muted;render();save();};
@@ -452,7 +455,7 @@ function setupDebug(){
     if(a==='min'){d.classList.toggle('min');return;}
     if(a==='s16'||a==='s64'){settings.speed=+a.slice(1);}
     if(a==='auto'){autopilot=!autopilot;toast('Autopilot '+(autopilot?'on':'off'));}
-    if(a==='wipe'){localStorage.removeItem(SAVE_KEY);localStorage.removeItem(BEST_KEY);toast('Saves wiped');}
+    if(a==='wipe'){localStorage.removeItem(SAVE_KEY);localStorage.removeItem(BEST_KEY);localStorage.removeItem('whattheai.rankings.kenai/grokbot');toast('Saves wiped');}
     render(2);};
 }
 /* Autopilot (debug/testing). policy: 'first' | 'random' | 'human' (non-AI: picks the lowest-reliance choice and avoids AI actions) */
@@ -568,29 +571,16 @@ function shake(){const s=$('#stage');s.classList.remove('shk');void s.offsetWidt
 
 /* ---------------- boot ---------------- */
 showTitle();if(DEBUG)setupDebug();requestAnimationFrame(frame);
-/* ---------------- global rankings (Firestore, shared with the other whatthe.ai games) ---------------- */
-let rankSubmit=null;
-function submitRank(rec){const R=window.KENRANK;if(!R||!R.allowed())return Promise.reject(new Error('offline'));
-  return R.submit(rec).then(r=>{if(rankSubmit)rankSubmit.rank=r.rank;return r;},e=>{if(rankSubmit)rankSubmit.err=e;throw e;});}
-function showEpRank(){const el=$('#epRank');if(!el)return;if(!rankSubmit||!window.KENRANK||!window.KENRANK.allowed()){el.textContent='';return;}
-  el.textContent='Placing you on the world ranking…';
-  rankSubmit.p.then(r=>{el.textContent=`🌍 You placed #${r.rank} worldwide`;},()=>{el.textContent='Ranking unavailable right now';});}
-function rkEsc(s){return esc(String(s==null?'':s));}
-async function openRankings(){const m=$('#rankModal');m.classList.remove('hidden');const L=$('#rkList'),me=$('#rkMe');me.innerHTML='';
-  const R=window.KENRANK;if(!R||!R.allowed()){L.innerHTML='<p class="rkmsg">Global rankings are available on whatthe.ai.</p>';return;}
-  L.innerHTML='<p class="rkmsg">Loading the world ranking…</p>';
-  try{if(rankSubmit)await rankSubmit.p.catch(()=>{});const rows=await R.top();const mineIds=R.mine();
-    if(!rows.length){L.innerHTML='<p class="rkmsg">No lives ranked yet. Be the first!</p>';return;}
-    let myBest=-1;rows.forEach((r,i)=>{if(myBest<0&&mineIds.includes(r.id))myBest=i;});
-    L.innerHTML=rows.map((r,i)=>{const sub=[r.age!=null?`aged ${r.age}`:'',r.ambition?(r.ambitionMet?'✓ ':'')+r.ambition:'',r.cause||''].filter(Boolean).join(' · ');
-      return `<div class="rkrow${i<3?' g'+(i+1):''}${i===myBest?' me':''}"><span class="rn">${i<3?['🥇','🥈','🥉'][i]:i+1}</span><span class="nm">${rkEsc(r.playerName)}${i===myBest?' (you)':''}<small>${rkEsc(sub)}</small></span><span class="sc">${r.score}</span></div>`;}).join('');
-    if(myBest>=0){me.innerHTML=`Your best: <b>#${myBest+1}</b> with <b>${rows[myBest].score}</b> ★`;const el=L.querySelectorAll('.rkrow')[myBest];el&&el.scrollIntoView({block:'center'});}
-    else if(rankSubmit&&rankSubmit.rank){me.innerHTML=`Your last life placed <b>#${rankSubmit.rank}</b> worldwide`;}
-    else if(mineIds.length)me.innerHTML='Your lives are outside the top 50 so far. Keep living!';
-  }catch(e){L.innerHTML='<p class="rkmsg">Could not load rankings. Check your connection and try again.</p>';}}
-function closeRankings(){$('#rankModal').classList.add('hidden');}
-$('#btnRank').onclick=openRankings;$('#btnEpRank').onclick=openRankings;$('#rkClose').onclick=closeRankings;
-$('#rankModal').addEventListener('click',e=>{if(e.target.id==='rankModal')closeRankings();});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#rankModal').classList.contains('hidden'))closeRankings();});
+/* ---------------- rankings (the site's own, the same in every game on whatthe.ai; see rank.js) ---------------- */
+function sayRank(text){$('#epRank').textContent=text;}
+/* A finished life is kept on this device and, on whatthe.ai, sent to the rankings. The line under the life score says what became of it. */
+function recordLife(rec){sayRank('');if(!RK)return;const mine=++livesRecorded;
+  RK.rankings.finish(Object.assign({id:RK.newId(),ruleset:window.KENRANK.RULESET,playerName:RK.player.recordName,life:S.name},rec,{score:Math.max(0,Math.round(rec.score))}),{onStatus:m=>{if(mine===livesRecorded)sayRank(m);}});}
+function openRankings(){window.KENRANK.ready.then(site=>site&&site.rankings.open());}
+$('#btnRank').onclick=openRankings;$('#btnEpRank').onclick=openRankings;
+window.KENRANK.ready.then(site=>{if(!site)return;RK=site;
+  /* The name is the player's name on the whole site; a life without one is Ken's. A name the site refuses is said the way this game says things. */
+  nameField=site.bindNameField($('#nameInput'),{error:{set textContent(m){if(m)toast(m);}}});
+  if(!$('#title').classList.contains('hidden'))renderBests();});
 
 })();
