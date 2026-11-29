@@ -8,7 +8,9 @@ import {
   pathTo,
   points,
 } from '../games/leo_fire_evolution/ember/worlds.js';
-import { aliases, valid, publish, leaders } from '../games/leo_fire_evolution/ember/board.js';
+import { aliases, valid, rules, BOARD } from '../games/leo_fire_evolution/ember/board.js';
+import { createRankings } from '../js/rankings/rankings.js';
+import { fakeFirestore, fakeStorage } from './helpers/firestore.mjs';
 
 test('every world has a complete reachable trail, including all optional moths', () => {
   assert.equal(worlds.length, 10);
@@ -62,40 +64,55 @@ test('the score rewards exploration and never penalises a long trail', () => {
   }
 });
 
-test('posting is idempotent after a lost response and rankings stay separate by world', async (t) => {
-  const requests = [];
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    const body = options.body ? JSON.parse(options.body) : undefined;
-    requests.push({ url, body });
-    if (options.method === 'GET')
-      return Response.json({ name: 'collection/' + record.id, fields: requests[0].body.fields });
-    if (url.endsWith(':runQuery')) {
-      const fields = requests[0].body.fields;
-      return Response.json([
-        { document: { name: 'collection/' + record.id, fields } },
-        { document: { name: 'collection/bad-row', fields: {} } },
-      ]);
-    }
-    if (requests.length === 2) return Response.json({ error: { status: 'ALREADY_EXISTS' } }, { status: 409 });
-    return Response.json({});
-  });
-  assert.equal(await publish(record), record.alias);
-  assert.equal(await publish({ ...record, alias: aliases[1] }), record.alias);
-  assert.equal(requests[0].url, requests[1].url);
-  assert.ok(requests[0].url.endsWith('world_1?documentId=' + record.id));
-  assert.deepEqual(await leaders(0), [record]);
-  await leaders(9);
-  assert.equal(
-    requests.at(-1).body.structuredQuery.from[0].collectionId,
-    'leaderboard_leo_fire_evolution_v1_world_10',
-  );
+test('a trail is kept on the device, and posting it is idempotent; rankings stay separate by world (stand-in database)', async () => {
+  const db = fakeFirestore();
+  const rankings = createRankings(BOARD, rules, { storage: fakeStorage(), fetch: db.fetch, live: true });
+  // at the gate: kept, not sent
+  const kept = rankings.finish(record, { post: false });
+  await kept.done;
+  assert.equal(kept.message, 'Saved on this device.');
+  assert.equal(db.calls.length, 0);
+  // "Post score", twice (the first reply may have been lost)
+  const posted = rankings.finish(record);
+  await posted.done;
+  assert.equal(posted.state, 'saved');
+  await rankings.submit(record);
+  assert.deepEqual(db.rows('leaderboard_leo_fire_evolution_v1_world_1'), [{ id: record.id, alias: record.alias, steps: 47, moths: 3, score: 1003 }],
+    'the row has the fields it always had, on the board of its world');
+  assert.equal(db.rows('globalStats').length, 0, 'this edition never kept a play counter');
+  assert.deepEqual(await rankings.top({ part: { world: 1 } }), [record]);
+  assert.deepEqual(await rankings.top({ part: { world: 10 } }), []);
+  assert.equal(db.calls.at(-1).body.structuredQuery.from[0].collectionId, 'leaderboard_leo_fire_evolution_v1_world_10');
+  assert.deepEqual(rankings.device({ world: 1 }), [record]);
+  assert.deepEqual(rules.row(record), { detail: '3 of 3 moon moths, 47 steps' });
 });
 
-test('a failed submission can be retried and malformed records never reach the board', async (t) => {
-  const request = t.mock.method(globalThis, 'fetch', async () =>
-    Response.json({ error: { status: 'UNAVAILABLE' } }, { status: 503 }),
-  );
-  await assert.rejects(publish(record), { code: 'UNAVAILABLE' });
-  await assert.rejects(publish({ ...record, alias: 'invalid' }), /Invalid trail/);
-  assert.equal(request.mock.callCount(), 1);
+test('a failed submission can be retried and malformed records never reach the board', async () => {
+  const db = fakeFirestore({ offline: true });
+  const rankings = createRankings(BOARD, rules, { storage: fakeStorage(), fetch: db.fetch, live: true });
+  const said = [];
+  const first = rankings.finish(record, { onStatus: (message, state) => said.push(state) });
+  await first.done;
+  assert.deepEqual(said, ['sending', 'failed']);
+  db.offline = false;
+  await first.post();
+  assert.equal(first.state, 'saved');
+  assert.equal(db.rows('leaderboard_leo_fire_evolution_v1_world_1').length, 1);
+  const bad = rankings.finish({ ...record, id: 'd47ef1bb-e00f-4ce2-aac9-071d37486143', alias: 'invalid' });
+  await bad.done;
+  assert.equal(bad.state, 'invalid');
+  assert.equal(db.rows('leaderboard_leo_fire_evolution_v1_world_1').length, 1);
+});
+
+test('trails this edition kept on the device before are carried over, and rows that are not trails are left out', async () => {
+  const storage = fakeStorage();
+  storage.setItem('leo-fire-evolution-ember-1:records', JSON.stringify([record, { ...record, id: 'e47ef1bb-e00f-4ce2-aac9-071d37486143', world: 2, steps: 120, moths: 0, score: points(0, 120) }]));
+  const db = fakeFirestore();
+  db.seed('leaderboard_leo_fire_evolution_v1_world_1', 'bad-row', {});
+  db.seed('leaderboard_leo_fire_evolution_v1_world_1', 'f47ef1bb-e00f-4ce2-aac9-071d37486143', { alias: { stringValue: aliases[2] }, steps: { integerValue: '60' }, moths: { integerValue: '1' }, score: { integerValue: String(points(1, 60)) } });
+  const rankings = createRankings(BOARD, rules, { storage, fetch: db.fetch, live: true });
+  assert.deepEqual(rankings.device({ world: 1 }).map((r) => r.id), [record.id]);
+  assert.deepEqual(rankings.device({ world: 3 }).map((r) => r.score), [500]);
+  assert.deepEqual(JSON.parse(storage.getItem('whattheai.rankings.leo_fire_evolution/ember')).sent, [], 'none of them is taken for a row of a board');
+  assert.deepEqual((await rankings.top({ part: { world: 1 } })).map((r) => [r.alias, r.score, r.world]), [[aliases[2], points(1, 60), 0]]);
 });

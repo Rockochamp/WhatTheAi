@@ -1,7 +1,11 @@
-import { createBoard } from "../../../js/fable/kit.js?v=1";
+// Journey records: what one journey looks like and how two compare. Keeping
+// them on this device, the shared board and the rankings panel are the
+// site's (js/rankings).
+import { createRankings } from "../../../js/rankings/rankings.js?v=1";
+import { BOARDS } from "../../../js/rankings/boards.js?v=1";
 import { RULESET, PLACES, buildWorld, maxScore } from "./world.js?v=1";
 
-export const SLUG = "leo_fire_evolution_claude_fable_5_2_v1";
+export const BOARD = BOARDS["leo_fire_evolution/claude_fable_5_2"];
 // Names are put together from two lists; nobody types anything.
 export const NAME_A = ["Little", "Brave", "Bright", "Golden", "Wild", "Kind", "Swift", "Sunny"];
 export const NAME_B = ["Spark", "Ember", "Cub", "Flame", "Lion", "Comet", "Lantern", "Star"];
@@ -50,4 +54,17 @@ export function latestPerJourney(records) {
   }
   return [...best.values()];
 }
-export const board = createBoard({ slug: SLUG, game: "leo_fire_evolution", valid: validRecord, compare: compareRecords, keep: 10 });
+const OF_TEN = { en: (n) => `${n} of 10`, de: (n) => `${n} von 10` };
+export const rules = {
+  valid: validRecord,
+  compare: compareRecords,
+  row: (r, lang) => ({ detail: OF_TEN[lang](r.places) }),
+  // On this device a journey is one record that grows. On the shared board
+  // every place adds a row of its own, and each journey is listed once.
+  rowId: (r) => `${r.id}-p${r.places}`,
+  wire: (r) => ({ ...r, id: `${r.id}-p${r.places}`, journey: r.id }),
+  read: (row) => ({ ...row, id: row.journey ?? row.id }),
+  reduce: latestPerJourney,
+  lang: "en", // the page sets this to the language it is showing
+};
+export const rankings = createRankings(BOARD, rules);
