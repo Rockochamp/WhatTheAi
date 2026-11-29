@@ -197,7 +197,7 @@ test("nothing happens after the gate, and his flame always has somewhere to lean
 });
 
 test("records: the site's one name, the game's own names as ideas, and no score higher than the places allow", () => {
-  assert.equal(BOARD.collection, "leaderboard_leo_fire_evolution_claude_fable_5_2_v1");
+  assert.equal(BOARD.id, "leo_fire_evolution/claude_fable_5_2");
   assert.equal(MAX_TOTAL.length, 11);
   assert.equal(MAX_TOTAL[1], maxScore(buildWorld(0)));
   // The names this game used to build are offered with the name field, for a child who would rather tap.

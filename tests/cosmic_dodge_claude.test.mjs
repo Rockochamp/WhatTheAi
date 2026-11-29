@@ -348,8 +348,8 @@ test("records validate, rank and round-trip through storage", () => {
   const unsaved = createRankings(BOARD, rules, { storage: blocked, live: false });
   assert.deepEqual(unsaved.device(), []);
   assert.equal(unsaved.finish(record).persisted, false);
-  assert.equal(BOARD.collection, "leaderboard_cosmic_dodge_claude_fable_5_2_v1");
-  assert.deepEqual(BOARD.daily, { suffix: "_daily", field: "day" }, "today's run has a board of its own");
+  assert.equal(BOARD.id, "cosmic_dodge/claude_fable_5_2");
+  assert.deepEqual(BOARD.daily, { field: "day" }, "today's run has a board of its own");
   assert.deepEqual(rules.row(record), { detail: "Level 5" });
 });
 

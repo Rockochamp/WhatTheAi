@@ -218,8 +218,8 @@ test("records validate and rank", () => {
   assert.ok(validRecord({ ...record, mode: "free", day: "" }));
   const sorted = [{ ...record, id: "a", counsels: 3 }, { ...record, id: "b", counsels: 0 }, { ...record, id: "c", score: 140, finalPawns: 140 }].sort(compareRecords);
   assert.deepEqual(sorted.map((r) => r.id), ["c", "b", "a"]);
-  assert.equal(BOARD.collection, "leaderboard_steve_jobs_hammurabi_claude_fable_5_2_v1");
-  assert.deepEqual(BOARD.daily, { suffix: "_daily", field: "day" }, "today's fate has a board of its own");
+  assert.equal(BOARD.id, "steve_jobs_hammurabi/claude_fable_5_2");
+  assert.deepEqual(BOARD.daily, { field: "day" }, "today's fate has a board of its own");
   assert.deepEqual(rules.row(record), { score: "131 people", detail: "scribe ×1" });
   assert.deepEqual(rules.row({ ...record, counsels: 0 }), { score: "131 people", detail: "unaided" });
   assert.equal(rules.row({ ...record, score: 1 }).score, "1 person");

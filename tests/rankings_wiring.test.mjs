@@ -111,33 +111,3 @@ test("a name from a board is never written into a page as markup", () => {
   }
 });
 
-test("every ranked edition keeps the collection it had before the rankings became one system", () => {
-  // The names as they were on the day of the change. A board whose name moves loses its scores.
-  const before = {
-    "cosmic_dodge/claude_fable_5_2": "leaderboard_cosmic_dodge_claude_fable_5_2_v1",
-    "cosmic_dodge/gpt6_astra": "leaderboard_cosmic_dodge_gpt6_astra_levels_v3",
-    "cosmic_dodge/grok_4_6": "leaderboard_cosmic_dodge_grok_4_6_levels_v1",
-    "cosmic_dodge/gemini_3_5_flash": "leaderboard_cosmic_dodge_gemini_3_5_flash",
-    "cosmic_dodge/chatgpt_o3_mini_high": "leaderboard_cosmic_dodge_chatgpt_o3_mini_high",
-    "steve_jobs_hammurabi/claude_fable_5_2": "leaderboard_steve_jobs_hammurabi_claude_fable_5_2_v1",
-    "steve_jobs_hammurabi/gpt6_astra": "leaderboard_steve_jobs_hammurabi_gpt6_astra_v1",
-    "steve_jobs_hammurabi/grok3_reasoning": "leaderboard_steve_jobs_hammurabi_grok3_reasoning_half_hard_v6",
-    "crazy_clicker/claude_fable_5_2": "leaderboard_crazy_clicker_claude_fable_5_2_v1",
-    "crazy_clicker/grok_4_6": "leaderboard_crazy_clicker_grok_4_6_v1",
-    "crazy_clicker/gemini_2_5_pro": "leaderboard_crazy_clicker_gemini_2_5_pro",
-    "banana_survivors/claude_fable_5_2": "leaderboard_banana_survivors_claude_fable_5_2_v1",
-    "banana_survivors/gpt6_astra": "leaderboard_banana_survivors_gpt6_astra_v3",
-    "banana_survivors/grok_4_6": "leaderboard_banana_survivors_grok_4_6_v3",
-    "kenai/claude_fable_5_2": "leaderboard_kenai_claude_fable_5_2_v1",
-    "kenai/grokbot": "leaderboard_kenai_grokbot_v1",
-    "leo_smash_race/claude_fable_5_2": "leaderboard_leo_smash_race_claude_fable_5_2_v1",
-    "leo_smash_race/grokbot": "leaderboard_leo_smash_race_grokbot_v1",
-    "leo_smash_race/sol": "leaderboard_smarleos_smash_racer_sol_v1_{course}_{mode}",
-    "leo_fire_evolution/claude_fable_5_2": "leaderboard_leo_fire_evolution_claude_fable_5_2_v1",
-    "leo_fire_evolution/ember": "leaderboard_leo_fire_evolution_v1_world_{world}",
-  };
-  for (const [id, collection] of Object.entries(before)) assert.equal(BOARDS[id]?.collection, collection, id);
-  // Two editions had no board then. Theirs are new, so there was nothing to keep.
-  const added = Object.keys(BOARDS).filter((id) => !(id in before)).sort();
-  assert.deepEqual(added, ["banana_survivors/gemini_3_pro", "leo_smash_race/astra_6_2"]);
-});

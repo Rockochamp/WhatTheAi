@@ -140,7 +140,7 @@ test("records validate and rank", () => {
   for (const bad of [{ score: -1 }, { score: 9999 }, { age: 0 }, { age: 200 }, { ambition: "x" }, { ruleset: 9 }, { playerName: "" }])
     assert.equal(validRecord({ ...record, ...bad }), false, JSON.stringify(bad));
   assert.deepEqual([{ ...record, id: "a", score: 900 }, { ...record, id: "b", score: 1500 }].sort(compareRecords).map((r) => r.id), ["b", "a"]);
-  assert.equal(BOARD.collection, "leaderboard_kenai_claude_fable_5_2_v1");
+  assert.equal(BOARD.id, "kenai/claude_fable_5_2");
   assert.deepEqual(rules.row({ ...record, age: 81 }), { detail: "lived to 81" });
 });
 

@@ -13,7 +13,7 @@ import {
   BOARD,
 } from "../games/cosmic_dodge/gpt6_astra/records.js";
 import { createRankings } from "../js/rankings/rankings.js";
-import { fakeFirestore, fakeStorage } from "./helpers/firestore.mjs";
+import { fakeService, fakeStorage } from "./helpers/service.mjs";
 
 function flight() {
   const f = new Flight({ seed: 53 });
@@ -419,8 +419,8 @@ test("blocked storage keeps a run until the tab closes", () => {
 test("local test processes cannot access the production leaderboard", () => {
   assert.equal(isLiveSite(), false);
 });
-test("a run sent twice is recorded once and counted once (stand-in database)", async () => {
-  const db = fakeFirestore();
+test("a run sent twice is recorded once and counted once (the service, on a database in memory)", async () => {
+  const db = fakeService();
   const live = createRankings(BOARD, rules, {
     storage: fakeStorage(),
     fetch: db.fetch,
@@ -441,16 +441,17 @@ test("a run sent twice is recorded once and counted once (stand-in database)", a
   };
   await live.submit(record);
   await live.submit(record);
-  const rows = db.rows(BOARD.collection);
+  const rows = db.rows(BOARD.id);
   assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].id, rows[0].name, rows[0].score], ["same-run", "Pilot", 700]);
   assert.deepEqual(
-    Object.keys(rows[0]).sort(),
-    ["distance", "elapsed", "id", "level", "nearMisses", "playerName", "round", "ruleset", "score", "starlight", "style", "timestamp", "version"],
-    "the row holds what this edition has always stored",
+    Object.keys(rows[0].data).sort(),
+    ["distance", "elapsed", "level", "nearMisses", "round", "ruleset", "starlight", "style"],
+    "next to the name and the score, the row holds what this edition has always stored",
   );
-  assert.equal(rows[0].version, BOARD.stamp.version);
-  assert.equal(db.rows("globalStats")[0].totalGamesPlayed, 1);
-  assert.equal((await live.top())[0].score, 700);
+  assert.equal(db.plays(BOARD.id), 1);
+  const [listed] = await live.top();
+  assert.deepEqual({ ...listed, timestamp: "" }, { ...record, timestamp: "" }, "and it is read back as the run the game made");
   assert.deepEqual(rules.row(record), {
     score: "Level 71",
     detail: "700 asteroids, 0:35",
@@ -477,5 +478,5 @@ test("level rankings exclude old point runs and prefer progress over style", () 
     ranked.map((r) => r.id),
     ["higher", "a", "lower"],
   );
-  assert.equal(BOARD.collection, "leaderboard_cosmic_dodge_gpt6_astra_levels_v3");
+  assert.equal(BOARD.id, "cosmic_dodge/gpt6_astra");
 });

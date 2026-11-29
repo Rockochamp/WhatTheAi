@@ -28,7 +28,7 @@ import {
   BOARD,
 } from "../games/BananaSurvivors/gpt6_astra/records.js";
 import { createRankings } from "../js/rankings/rankings.js";
-import { fakeFirestore, fakeStorage } from "./helpers/firestore.mjs";
+import { fakeService, fakeStorage } from "./helpers/service.mjs";
 import { createControls } from "../games/BananaSurvivors/gpt6_astra/controls.js";
 const ticks = (s, n, input = {}) => {
   for (let i = 0; i < n; i++) update(s, 1 / 60, input);
@@ -442,8 +442,8 @@ test("ten-minute stress run keeps all entity collections bounded", () => {
   assert.ok(s.time > 590);
 });
 
-test("A run sent twice is recorded once and counted once, on the board for the current rules (stand-in database)", async () => {
-  const db = fakeFirestore();
+test("A run sent twice is recorded once and counted once, on the board for the current rules (the service, on a database in memory)", async () => {
+  const db = fakeService();
   const rankings = createRankings(BOARD, rules, { storage: fakeStorage(), fetch: db.fetch, live: true });
   const fresh = { ...record("horde-run", 250), ruleset: 3, evolved: ["peel"], weapons: { peel: 5, seed: 2 }, mastery: { zest: 1 } };
   const result = rankings.finish(fresh);
@@ -451,18 +451,17 @@ test("A run sent twice is recorded once and counted once, on the board for the c
   assert.equal(result.state, "saved");
   await result.post();
   await rankings.submit(fresh);
-  assert.equal(BOARD.collection, "leaderboard_banana_survivors_gpt6_astra_v3");
-  const rows = db.rows(BOARD.collection);
+  assert.equal(BOARD.id, "banana_survivors/gpt6_astra");
+  const rows = db.rows(BOARD.id);
   assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].id, rows[0].name, rows[0].score], [fresh.id, fresh.playerName, 250]);
   assert.deepEqual(
-    Object.keys(rows[0]).sort(),
-    ["bestCombo", "bosses", "createdAt", "evolved", "id", "kills", "level", "loadout", "mastery", "playerName", "round", "ruleset", "score", "seconds", "timestamp", "version", "wave", "weapons"],
-    "the row has the fields this edition has always stored",
+    Object.keys(rows[0].data).sort(),
+    ["bestCombo", "bosses", "createdAt", "evolved", "kills", "level", "loadout", "mastery", "round", "ruleset", "seconds", "wave", "weapons"],
+    "next to the name and the score, the row has the fields this edition has always stored",
   );
-  assert.equal(rows[0].version, "gpt6_astra_v3");
-  assert.deepEqual(db.rows("globalStats").map((r) => [r.id, r.totalGamesPlayed, r.version]), [
-    ["stats_banana_survivors_gpt6_astra_v3", 1, "gpt6_astra_v3"],
-  ]);
+  assert.deepEqual(rows[0].data.weapons, { peel: 5, seed: 2 }, "nested as the game wrote them");
+  assert.equal(db.plays(BOARD.id), 1);
   const second = rankings.finish({ ...fresh, id: "second-run", score: 100, round: 2 });
   await second.done;
   assert.deepEqual((await rankings.top()).map((r) => r.id), ["horde-run", "second-run"]);

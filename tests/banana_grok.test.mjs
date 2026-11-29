@@ -21,7 +21,7 @@ import {
 } from "../games/BananaSurvivors/grok_4_6/records.js";
 import { createRankings } from "../js/rankings/rankings.js";
 import { BOARDS } from "../js/rankings/boards.js";
-import { fakeFirestore, fakeStorage } from "./helpers/firestore.mjs";
+import { fakeService, fakeStorage } from "./helpers/service.mjs";
 import { createGore, GORE_LIMITS } from "../games/BananaSurvivors/grok_4_6/gore.js";
 
 const ticks = (s, n, input = {}) => {
@@ -185,9 +185,9 @@ test("gore budgets stay bounded", () => {
 });
 
 test("global collection is isolated v3 SPLIT, not Astra or Floor", () => {
-  assert.equal(BOARD.collection, "leaderboard_banana_survivors_grok_4_6_v3");
-  assert.notEqual(BOARD.collection, BOARDS["banana_survivors/gpt6_astra"].collection);
-  assert.notEqual(BOARD.collection, BOARDS["banana_survivors/claude_fable_5_2"].collection);
+  assert.equal(BOARD.id, "banana_survivors/grok_4_6");
+  assert.notEqual(BOARD, BOARDS["banana_survivors/gpt6_astra"]);
+  assert.notEqual(BOARD, BOARDS["banana_survivors/claude_fable_5_2"]);
   assert.ok(SESSION_KEY.includes("v3"));
   assert.ok(DEVICE_KEY.includes("v3"));
   assert.ok(!SESSION_KEY.includes("v2"));
@@ -218,23 +218,21 @@ const pulp = (id, score, more = {}) => ({
   ...more,
 });
 
-test("a run sent twice is recorded once and counted once, with the fields it always had (stand-in database)", async () => {
-  const db = fakeFirestore();
+test("a run sent twice is recorded once and counted once, with the fields it always had (the service, on a database in memory)", async () => {
+  const db = fakeService();
   const rankings = createRankings(BOARD, rules, { storage: fakeStorage(), fetch: db.fetch, live: true });
   const result = rankings.finish(pulp("run-1", 900));
   await result.done;
   assert.equal(result.state, "saved");
   await result.post();
-  const rows = db.rows(BOARD.collection);
+  const rows = db.rows(BOARD.id);
   assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].id, rows[0].name, rows[0].score], ["run-1", "Banana", 900]);
   assert.deepEqual(
-    Object.keys(rows[0]).sort(),
-    ["bosses", "bursts", "combo", "createdAt", "crushes", "cuts", "id", "kills", "level", "loadout", "playerName", "round", "ruleset", "score", "seconds", "splits", "timestamp", "version", "wave"],
+    Object.keys(rows[0].data).sort(),
+    ["bosses", "bursts", "combo", "createdAt", "crushes", "cuts", "kills", "level", "loadout", "round", "ruleset", "seconds", "splits", "wave"],
   );
-  assert.equal(rows[0].version, "grok_4_6_v3");
-  assert.deepEqual(db.rows("globalStats").map((r) => [r.id, r.totalGamesPlayed, r.version]), [
-    ["stats_banana_survivors_grok_4_6_v3", 1, "grok_4_6_v3"],
-  ]);
+  assert.equal(db.plays(BOARD.id), 1);
 });
 
 test("device bests saved before are carried over, and a row says hook, time and kills", () => {

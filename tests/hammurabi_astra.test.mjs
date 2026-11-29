@@ -19,7 +19,7 @@ import {
   BOARD,
 } from "../games/steve_jobs_hammurabi/gpt6_astra/records.js";
 import { createRankings } from "../js/rankings/rankings.js";
-import { fakeFirestore, fakeStorage } from "./helpers/firestore.mjs";
+import { fakeService, fakeStorage } from "./helpers/service.mjs";
 const seedRandom = (seed) => () => {
   seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
   return seed / 4294967296;
@@ -301,8 +301,10 @@ test("Invalid scores and names cannot enter the ranking renderer", () => {
     1,
   );
 });
-test("A reign sent twice is recorded once and counted once (stand-in database)", async () => {
-  const db = fakeFirestore();
+const posts = (db) => db.calls.filter((call) => call.method === "POST");
+
+test("A reign sent twice is recorded once and counted once (the service, on a database in memory)", async () => {
+  const db = fakeService();
   const live = createRankings(BOARD, rules, {
     storage: fakeStorage(),
     fetch: db.fetch,
@@ -319,18 +321,14 @@ test("A reign sent twice is recorded once and counted once (stand-in database)",
     "between equal reigns the earlier one stands first",
   );
   assert.equal(await live.total(), 2);
-  assert.ok(
-    [...db.collections.keys()].every((name) =>
-      name.includes("steve_jobs_hammurabi_gpt6_astra_v1") || name === "globalStats",
-    ),
-  );
-  const [row] = db.rows(BOARD.collection);
+  assert.ok(posts(db).every((call) => call.path === "/v1/rankings/steve_jobs_hammurabi/gpt6_astra"));
+  const [row] = db.rows(BOARD.id);
+  assert.equal(row.score, record("actual-run").finalPawns, "the board is sorted by the people a reign ends with");
   assert.deepEqual(
-    Object.keys(row).sort(),
-    ["createdAt", "finalPawns", "finalYear", "id", "playerName", "round", "ruleset", "timestamp", "version"],
-    "the row holds what this edition has always stored",
+    Object.keys(row.data).sort(),
+    ["createdAt", "finalYear", "round", "ruleset"],
+    "next to the name and that number, the row holds what this edition has always stored",
   );
-  assert.equal(row.version, "gpt6_astra_v1");
   assert.equal(BOARD.order, "finalPawns");
   assert.deepEqual(rules.row(record("x", 131)), {
     score: "131 people",

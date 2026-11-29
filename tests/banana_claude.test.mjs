@@ -245,7 +245,7 @@ test("records validate and rank", () => {
   for (const bad of [{ score: -1 }, { score: 5 }, { kills: 1.5 }, { level: 0 }, { elapsed: NaN }, { ruleset: 0 }, { playerName: "" }, { id: "" }])
     assert.equal(validRecord({ ...record, ...bad }), false, JSON.stringify(bad));
   assert.deepEqual([{ ...record, id: "a", score: 5000 }, { ...record, id: "b", score: 9000 }].sort(compareRecords).map((r) => r.id), ["b", "a"]);
-  assert.equal(BOARD.collection, "leaderboard_banana_survivors_claude_fable_5_2_v1");
+  assert.equal(BOARD.id, "banana_survivors/claude_fable_5_2");
   assert.deepEqual(rules.row({ ...record, elapsed: 61.5, level: 4 }), { detail: "1:01, level 4" });
 });
 

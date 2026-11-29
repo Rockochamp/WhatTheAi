@@ -180,7 +180,7 @@ test("records validate and rank by streak, then tightness", () => {
     assert.equal(validRecord({ ...record, ...bad }), false, JSON.stringify(bad));
   const sorted = [{ ...record, id: "a", meanAbsError: 20 }, { ...record, id: "b", meanAbsError: 4 }, { ...record, id: "c", score: record.score + 1 }].sort(compareRecords);
   assert.deepEqual(sorted.map((r) => r.id), ["c", "b", "a"]);
-  assert.equal(BOARD.collection, "leaderboard_crazy_clicker_claude_fable_5_2_v1");
+  assert.equal(BOARD.id, "crazy_clicker/claude_fable_5_2");
   assert.deepEqual(rules.row({ ...record, bpm: 120, meanAbsError: 14 }), { detail: "120 bpm, ±14 ms" });
 });
 

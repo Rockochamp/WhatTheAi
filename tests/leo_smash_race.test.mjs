@@ -268,11 +268,10 @@ test("Comet 17 art: Muse's sprites wired in (manifest v8); boost -> special, cel
   for (const k of ["fwoom:", "crackle:", "mboom:", "kaboom:", "ting:", "hiss:", "chirp:"]) assert.ok(audio.includes(k), k);
 });
 
-test("leaderboard collection unchanged", async () => {
+test("the edition's board is the site's", async () => {
   const { BOARDS } = await import("../js/rankings/boards.js");
   const board = BOARDS["leo_smash_race/grokbot"];
-  assert.equal(board.collection, "leaderboard_leo_smash_race_grokbot_v1");
-  assert.equal(board.stats.doc, "stats_leo_smash_race_grokbot_v1");
+  assert.deepEqual([board.game, board.edition], ["Leos Smash Racer", "Grokbot"]);
   const fs = await import("node:fs");
   const src = fs.readFileSync(new URL("../games/leo_smash_race/grokbot/rank.js", import.meta.url), "utf8");
   assert.ok(src.includes("BOARDS['leo_smash_race/grokbot']"), "the edition's rankings are the site's");

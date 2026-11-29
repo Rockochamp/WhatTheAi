@@ -171,7 +171,7 @@ test("the colour cube: four turns come back, short scrambles are solved in as ma
 });
 
 test("records: the site's one name, the game's racing names as ideas, only plausible numbers", () => {
-  assert.equal(BOARD.collection, "leaderboard_leo_smash_race_claude_fable_5_2_v1");
+  assert.equal(BOARD.id, "leo_smash_race/claude_fable_5_2");
   // The racing names this game used to build are offered with the name field, for a child who would rather tap.
   assert.deepEqual(rules.names, RACING_NAMES);
   assert.deepEqual(RACING_NAMES.slice(0, 2), ["Turbo Leo", "Super Racer"]);

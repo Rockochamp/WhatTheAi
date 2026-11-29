@@ -1,0 +1,24 @@
+// The site's service on Cloudflare: one Worker (src/) and one D1 database.
+//
+// Connected to this repository in the Cloudflare dashboard, every push to main
+// deploys it. By hand: `npx wrangler deploy` from this folder.
+{
+  "name": "whattheai-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-07-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+
+  // Where everything is kept. The tables are created by the service itself.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "whattheai", "database_id": "beac8e23-677b-4c8e-a601-59befa7eacec" }
+  ],
+
+  // How much one visitor address may ask for in a minute, in each Cloudflare
+  // location: reading, adding results and votes, and saying something.
+  "ratelimits": [
+    { "name": "READS", "namespace_id": "4201", "simple": { "limit": 300, "period": 60 } },
+    { "name": "WRITES", "namespace_id": "4202", "simple": { "limit": 60, "period": 60 } },
+    { "name": "POSTS", "namespace_id": "4203", "simple": { "limit": 6, "period": 60 } }
+  ]
+}

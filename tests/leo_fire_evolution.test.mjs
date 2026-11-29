@@ -10,7 +10,7 @@ import {
 } from '../games/leo_fire_evolution/ember/worlds.js';
 import { aliases, valid, rules, BOARD } from '../games/leo_fire_evolution/ember/board.js';
 import { createRankings, nameAllowed, cleanName } from '../js/rankings/rankings.js';
-import { fakeFirestore, fakeStorage } from './helpers/firestore.mjs';
+import { fakeService, fakeStorage } from './helpers/service.mjs';
 import { SITE_BLOCKLIST } from './helpers/blocklist.mjs';
 
 test('every world has a complete reachable trail, including all optional moths', () => {
@@ -73,8 +73,8 @@ test('a trail is walked under the site\'s one name; the trail aliases are ideas 
   for (const name of aliases) assert.ok(nameAllowed(name, SITE_BLOCKLIST) && cleanName(name) === name, name);
 });
 
-test('a trail is kept on the device and goes to its board by itself, once; rankings stay separate by world (stand-in database)', async () => {
-  const db = fakeFirestore();
+test('a trail is kept on the device and goes to its board by itself, once; rankings stay separate by world (the service, on a database in memory)', async () => {
+  const db = fakeService();
   const rankings = createRankings(BOARD, rules, { storage: fakeStorage(), fetch: db.fetch, live: true });
   // at the gate: kept and sent
   const posted = rankings.finish(record);
@@ -85,18 +85,20 @@ test('a trail is kept on the device and goes to its board by itself, once; ranki
   // sent again (the result of a trail is opened once more, or the first reply was lost): still one row
   await rankings.finish(record).done;
   await rankings.submit(record);
-  assert.deepEqual(db.rows('leaderboard_leo_fire_evolution_v1_world_1'), [{ id: record.id, alias: record.alias, steps: 47, moths: 3, score: 1003 }],
-    'the row has the fields it always had, on the board of its world');
-  assert.equal(db.rows('globalStats').length, 0, 'this edition never kept a play counter');
-  assert.deepEqual(await rankings.top({ part: { world: 1 } }), [record]);
+  assert.deepEqual(db.rows(BOARD.id).map(({ id, part, name, score, data }) => ({ id, part, name, score, data })),
+    [{ id: record.id, part: 'world=1', name: record.alias, score: 1003, data: { steps: 47, moths: 3 } }],
+    'one row, on the board of its world, with the fields it always had');
+  assert.equal(db.plays(BOARD.id), 1, 'and one trail counted');
+  const trail = ({ timestamp, ...rest }) => rest;
+  assert.deepEqual((await rankings.top({ part: { world: 1 } })).map(trail), [record], 'read back as the trail the game made');
   assert.deepEqual(await rankings.top({ part: { world: 10 } }), []);
-  assert.equal(db.calls.at(-1).body.structuredQuery.from[0].collectionId, 'leaderboard_leo_fire_evolution_v1_world_10');
+  assert.match(db.calls.at(-1).path, /part=world%3D10/);
   assert.deepEqual(rankings.device({ world: 1 }), [record]);
   assert.deepEqual(rules.row(record), { detail: '3 of 3 moon moths, 47 steps' });
 });
 
 test('a failed submission can be retried and malformed records never reach the board', async () => {
-  const db = fakeFirestore({ offline: true });
+  const db = fakeService({ offline: true });
   const rankings = createRankings(BOARD, rules, { storage: fakeStorage(), fetch: db.fetch, live: true });
   const said = [];
   const first = rankings.finish(record, { onStatus: (message, state) => said.push(state) });
@@ -105,19 +107,19 @@ test('a failed submission can be retried and malformed records never reach the b
   db.offline = false;
   await first.post();
   assert.equal(first.state, 'saved');
-  assert.equal(db.rows('leaderboard_leo_fire_evolution_v1_world_1').length, 1);
+  assert.equal(db.rows(BOARD.id, 'world=1').length, 1);
   const bad = rankings.finish({ ...record, id: 'd47ef1bb-e00f-4ce2-aac9-071d37486143', alias: '' });
   await bad.done;
   assert.equal(bad.state, 'invalid');
-  assert.equal(db.rows('leaderboard_leo_fire_evolution_v1_world_1').length, 1);
+  assert.equal(db.rows(BOARD.id).length, 1);
 });
 
 test('trails this edition kept on the device before are carried over, and rows that are not trails are left out', async () => {
   const storage = fakeStorage();
   storage.setItem('leo-fire-evolution-ember-1:records', JSON.stringify([record, { ...record, id: 'e47ef1bb-e00f-4ce2-aac9-071d37486143', world: 2, steps: 120, moths: 0, score: points(0, 120) }]));
-  const db = fakeFirestore();
-  db.seed('leaderboard_leo_fire_evolution_v1_world_1', 'bad-row', {});
-  db.seed('leaderboard_leo_fire_evolution_v1_world_1', 'f47ef1bb-e00f-4ce2-aac9-071d37486143', { alias: { stringValue: aliases[2] }, steps: { integerValue: '60' }, moths: { integerValue: '1' }, score: { integerValue: String(points(1, 60)) } });
+  const db = fakeService();
+  db.seed(BOARD.id, { id: 'bad-row', part: 'world=1', score: 99999 });
+  db.seed(BOARD.id, { id: 'f47ef1bb-e00f-4ce2-aac9-071d37486143', part: 'world=1', name: aliases[2], score: points(1, 60), data: { steps: 60, moths: 1 } });
   const rankings = createRankings(BOARD, rules, { storage, fetch: db.fetch, live: true });
   assert.deepEqual(rankings.device({ world: 1 }).map((r) => r.id), [record.id]);
   assert.deepEqual(rankings.device({ world: 3 }).map((r) => r.score), [500]);

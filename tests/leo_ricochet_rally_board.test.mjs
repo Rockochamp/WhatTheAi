@@ -1,11 +1,11 @@
-// Ricochet Rally's boards: one per table, through the site's rankings. The
-// database is a stand-in kept in memory.
+// Ricochet Rally's boards: one per table, through the site's rankings and the
+// site's own service, which runs here on a database in memory.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DRIVERS, TABLES, RAIL, start, step } from "../games/leo_smash_race/astra_6_2/sim.js";
 import { BOARD, RULESET, validRecord, makeRecord, rules } from "../games/leo_smash_race/astra_6_2/board.js";
 import { createRankings, createPlayer, player } from "../js/rankings/rankings.js";
-import { fakeFirestore, fakeStorage } from "./helpers/firestore.mjs";
+import { fakeService, fakeStorage } from "./helpers/service.mjs";
 
 /** A race driven to the finish by a simple pilot. */
 function drive(driver = "golem", table = "mine", assist = true) {
@@ -50,8 +50,8 @@ test("more points first; between equal points the faster race", () => {
   assert.deepEqual(rules.row({ ...record, driver: "rex", ms: 47830 }), { detail: "Dino Rex, 47.83 s" }, "who drove, and the time as the game writes it");
 });
 
-test("a finished race goes to the board of its table by itself, with a play counted (stand-in database)", async () => {
-  const db = fakeFirestore();
+test("a finished race goes to the board of its table by itself, with a play counted (the service, on a database in memory)", async () => {
+  const db = fakeService();
   const storage = fakeStorage();
   const who = createPlayer({ storage });
   who.set("Mira");
@@ -63,11 +63,11 @@ test("a finished race goes to the board of its table by itself, with a play coun
   await result.done;
   assert.deepEqual(said.map(([state]) => state), ["sending", "saved"]);
   assert.equal(said.at(-1)[1], "You are number 1 in the rankings.");
-  const [row] = db.rows("leaderboard_leo_smash_race_astra_6_2_v1_pier");
-  assert.equal(typeof row.timestamp, "string", "the server's time");
-  delete row.timestamp;
-  assert.deepEqual(row, { ...record, version: "astra_6_2" });
-  assert.deepEqual(db.rows("globalStats"), [{ id: "stats_leo_smash_race_astra_6_2_v1", totalGamesPlayed: 1, gameTitle: "leo_smash_race", version: "astra_6_2" }]);
+  const [row] = db.rows(BOARD.id, "table=pier");
+  const { id, playerName, score, ...rest } = record;
+  assert.deepEqual({ id: row.id, name: row.name, score: row.score, data: row.data }, { id, name: playerName, score, data: rest });
+  assert.equal(row.at, db.now, "with the service's time");
+  assert.equal(db.plays(BOARD.id), 1);
   // another table is another board
   assert.deepEqual(await rankings.top({ part: { table: "mine" } }), []);
   assert.deepEqual((await rankings.top({ part: { table: "pier" } })).map((r) => [r.playerName, r.table, r.score]), [["Mira", "pier", record.score]]);
@@ -76,7 +76,7 @@ test("a finished race goes to the board of its table by itself, with a play coun
 });
 
 test("a copy of the site keeps races on the device and never touches a board", async () => {
-  const db = fakeFirestore();
+  const db = fakeService();
   const rankings = createRankings(BOARD, rules, { storage: fakeStorage(), fetch: db.fetch, live: false });
   const result = rankings.finish({ ...makeRecord(drive()), playerName: "Mira" });
   await result.done;

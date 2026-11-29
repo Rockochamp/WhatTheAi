@@ -20,7 +20,7 @@ import {
 } from "../games/crazy_clicker/grok_4_6/records.js";
 import { createRankings } from "../js/rankings/rankings.js";
 import { BOARDS } from "../js/rankings/boards.js";
-import { fakeFirestore, fakeStorage } from "./helpers/firestore.mjs";
+import { fakeService, fakeStorage } from "./helpers/service.mjs";
 
 function run() {
   const p = new Pulse();
@@ -138,8 +138,8 @@ test("bpm follows the locked takt", () => {
 });
 
 test("the board stays isolated from Gemini", () => {
-  assert.equal(BOARD.collection, "leaderboard_crazy_clicker_grok_4_6_v1");
-  assert.notEqual(BOARD.collection, BOARDS["crazy_clicker/gemini_2_5_pro"].collection);
+  assert.equal(BOARD.id, "crazy_clicker/grok_4_6");
+  assert.notEqual(BOARD, BOARDS["crazy_clicker/gemini_2_5_pro"]);
   assert.equal(SESSION_KEY, "crazy_clicker_grok_4_6_session_v1");
   assert.equal(RULESET, 1);
 });
@@ -203,22 +203,18 @@ test("a row in the rankings says the beat and the perfects behind a streak", () 
   assert.deepEqual(rules.row(round("b", 1, { taktMs: 0, perfects: 0 })), { detail: "0 perfect" });
 });
 
-test("a finished run goes to the edition's own board, once, with the fields it always had (stand-in database)", async () => {
-  const db = fakeFirestore();
+test("a finished run goes to the edition's own board, once, with the fields it always had (the service, on a database in memory)", async () => {
+  const db = fakeService();
   const rankings = createRankings(BOARD, rules, { storage: fakeStorage(), fetch: db.fetch, live: true });
   const first = rankings.finish(round("run-1", 21));
   await first.done;
   assert.equal(first.state, "saved");
   await first.post();
-  const rows = db.rows(BOARD.collection);
+  const rows = db.rows(BOARD.id);
   assert.equal(rows.length, 1);
-  assert.deepEqual(
-    Object.keys(rows[0]).sort(),
-    ["elapsed", "emberSaves", "id", "perfects", "playerName", "round", "ruleset", "score", "taktMs", "timestamp", "version"],
-  );
-  assert.equal(rows[0].version, "grok_4_6");
-  assert.equal(db.rows("globalStats")[0].totalGamesPlayed, 1);
-  assert.equal(db.rows("globalStats")[0].id, "stats_crazy_clicker_grok_4_6_v1");
+  assert.deepEqual([rows[0].id, rows[0].score], ["run-1", 21]);
+  assert.deepEqual(Object.keys(rows[0].data).sort(), ["elapsed", "emberSaves", "perfects", "round", "ruleset", "taktMs"]);
+  assert.equal(db.plays(BOARD.id), 1);
 });
 
 test("live-site gate keeps preview scores off the worldwide board", () => {

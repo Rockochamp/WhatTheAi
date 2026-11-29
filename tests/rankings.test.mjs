@@ -1,20 +1,20 @@
 // The site's shared rankings: names, device records, the shared boards and
-// the words a result screen is given. The database is a stand-in kept in memory.
+// the words a result screen is given. The boards are kept by the site's own
+// service, which runs here for real on a database in memory.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  cleanName, nameAllowed, displayName, createPlayer, bindNameField, createRankings, toValue, fromValue,
-  toFields, commitBody, queryBody, countBody, isLiveSite, words, dayKey, NAME_MAX, ANONYMOUS,
+  cleanName, nameAllowed, displayName, createPlayer, bindNameField, createRankings, isLiveSite, words, NAME_MAX, ANONYMOUS,
 } from "../js/rankings/rankings.js"; // prettier-ignore
+import { API } from "../js/common/api.js";
 import { BOARDS } from "../js/rankings/boards.js";
 import { inkOn } from "../js/rankings/panel.js";
-import { fakeFirestore, fakeStorage } from "./helpers/firestore.mjs";
+import { fakeService, fakeStorage } from "./helpers/service.mjs";
 
 const BLOCK = ["ass", "hell", "ho", "tit", "fuck", "f u c k", "bastard", "nazi"];
-const DOCS = "projects/cosmicdodge-5ae20/databases/(default)/documents/";
 
-/** A plain score board, like most editions have. */
-function setup({ board = BOARDS["banana_survivors/claude_fable_5_2"], live = true, db = fakeFirestore(), storage = fakeStorage(), rules = {} } = {}) {
+/** A plain score board, like most editions have. `db` is the service. */
+function setup({ board = BOARDS["banana_survivors/claude_fable_5_2"], live = true, db = fakeService(), storage = fakeStorage(), rules = {} } = {}) {
   const who = createPlayer({ storage, blocklist: BLOCK });
   const rankings = createRankings(
     board,
@@ -24,13 +24,15 @@ function setup({ board = BOARDS["banana_survivors/claude_fable_5_2"], live = tru
   return { rankings, db, storage, who, board };
 }
 const run = (id, score, playerName = "Mira") => ({ id, playerName, score });
+/** The requests that add something. */
+const posts = (db) => db.calls.filter((call) => call.method === "POST");
 
 /* ---------------------------------------------------------------- names */
 
 test("a name is tidied the same way everywhere", () => {
   assert.equal(cleanName("  Mira   the \n Brave  "), "Mira the Brave");
   assert.equal(cleanName("<b>Tom</b>"), "bTom/b");
-  assert.equal(cleanName("a​b‮c﻿d"), "abcd", "invisible and reordering marks are dropped");
+  assert.equal(cleanName("a\u200bb\u202ec\ufeffd"), "abcd", "invisible and reordering marks are dropped");
   assert.equal(cleanName("x".repeat(40)).length, NAME_MAX);
   assert.equal(cleanName("Seventeen letters"), "Seventeen letter");
   assert.equal(cleanName("abcdefghijklmn 🦊🦊"), "abcdefghijklmn", "an emoji is never cut in half");
@@ -152,72 +154,50 @@ test("a name being typed is not overwritten when the rankings load late", () => 
 
 /* ------------------------------------------------------------ Firestore */
 
-test("values are written the way the Firebase SDK wrote them", () => {
-  assert.deepEqual(toValue(12), { integerValue: "12" });
-  assert.deepEqual(toValue(12.5), { doubleValue: 12.5 });
-  assert.deepEqual(toValue(0), { integerValue: "0" });
-  assert.deepEqual(toValue("a"), { stringValue: "a" });
-  assert.deepEqual(toValue(true), { booleanValue: true });
-  assert.deepEqual(toValue(null), { nullValue: null });
-  assert.deepEqual(toValue({ a: [1, "b"] }), {
-    mapValue: { fields: { a: { arrayValue: { values: [{ integerValue: "1" }, { stringValue: "b" }] } } } },
+test("a result travels as its name, the number its board is sorted by, and the rest as the game wrote it", async () => {
+  const board = BOARDS["steve_jobs_hammurabi/gpt6_astra"]; // sorted by the pawns a reign ends with
+  const { rankings, db } = setup({ board, rules: { valid: (r) => Number.isSafeInteger(r.finalPawns), ceiling: 600 } });
+  await rankings.submit({ id: "reign-1", playerName: "Mira", finalPawns: 312, finalYear: 10, verdict: "Wise" });
+  assert.deepEqual(db.calls.at(-1), {
+    method: "POST",
+    path: "/v1/rankings/steve_jobs_hammurabi/gpt6_astra",
+    body: { id: "reign-1", name: "Mira", score: 312, data: { finalYear: 10, verdict: "Wise" }, max: 600 },
   });
-  assert.deepEqual(toFields({ a: 1, b: undefined }), { a: { integerValue: "1" } });
-  assert.throws(() => toValue(NaN));
-  const round = { n: 3, x: 1.5, s: "t", ok: false, list: [1, 2], deep: { k: "v" }, none: null };
-  assert.deepEqual(fromValue(toValue(round)), round);
-  assert.equal(fromValue({ timestampValue: "2026-11-28T12:00:01.000Z" }), "2026-11-28T12:00:01.000Z");
+  // It comes back as the record the game made, with the moment the service took it.
+  const [record] = await rankings.top();
+  assert.deepEqual(
+    { ...record, timestamp: typeof record.timestamp },
+    { id: "reign-1", playerName: "Mira", finalPawns: 312, finalYear: 10, verdict: "Wise", timestamp: "string" },
+  );
+  assert.equal(new Date(record.timestamp).getTime(), db.now);
 });
 
-test("a new row and its play counter travel in one write that cannot be applied twice", () => {
-  const body = commitBody({
-    collection: "leaderboard_x",
-    id: "run-1",
-    fields: { playerName: "Mira", score: 7, version: "v" },
-    timestamp: true,
-    stats: { doc: "stats_x", gameTitle: "x", version: "v" },
-  });
-  assert.deepEqual(body, {
-    writes: [
-      {
-        update: {
-          name: `${DOCS}leaderboard_x/run-1`,
-          fields: { playerName: { stringValue: "Mira" }, score: { integerValue: "7" }, version: { stringValue: "v" } },
-        },
-        currentDocument: { exists: false },
-        updateTransforms: [{ fieldPath: "timestamp", setToServerValue: "REQUEST_TIME" }],
-      },
-      {
-        update: { name: `${DOCS}globalStats/stats_x`, fields: { gameTitle: { stringValue: "x" }, version: { stringValue: "v" } } },
-        updateMask: { fieldPaths: ["gameTitle", "version"] },
-        updateTransforms: [{ fieldPath: "totalGamesPlayed", increment: { integerValue: "1" } }],
-      },
-    ],
-  });
-  assert.deepEqual(commitBody({ collection: "c", id: "i", fields: { a: 1 } }), {
-    writes: [{ update: { name: `${DOCS}c/i`, fields: { a: { integerValue: "1" } } }, currentDocument: { exists: false } }],
-  });
+test("the service is asked in a way a browser sends without asking for permission first", async () => {
+  const seen = [];
+  const db = fakeService();
+  const storage = fakeStorage();
+  const rankings = createRankings(
+    BOARDS["kenai/grokbot"],
+    { valid: () => true },
+    { storage, fetch: (url, init) => (seen.push([String(url), init]), db.fetch(url, init)), live: true, player: createPlayer({ storage, blocklist: BLOCK }) },
+  );
+  await rankings.submit(run("a", 1));
+  await rankings.top();
+  const [[postTo, post], [getFrom, get]] = seen;
+  assert.match(API, /^https:\/\/[a-z0-9.-]+$/, "an address, with no slash at its end");
+  assert.equal(postTo, `${API}/v1/rankings/kenai/grokbot`);
+  assert.equal(post.method, "POST");
+  assert.equal(typeof post.body, "string");
+  assert.equal(post.headers, undefined, "no header of its own: the body goes as plain text, which needs no permission round trip");
+  assert.equal(post.keepalive, true, "and it may still leave while the page is closing");
+  assert.equal(getFrom, `${API}/v1/rankings/kenai/grokbot?limit=40`);
+  assert.deepEqual([get.method, get.body, get.cache], ["GET", undefined, "no-store"]);
 });
 
-test("queries ask for one ordered field, so no board needs a special index", () => {
-  assert.deepEqual(queryBody({ collection: "c", order: "score", limit: 40 }), {
-    structuredQuery: { from: [{ collectionId: "c" }], limit: 40, orderBy: [{ field: { fieldPath: "score" }, direction: "DESCENDING" }] },
-  });
-  assert.deepEqual(queryBody({ collection: "c", where: ["day", "2026-11-28"], limit: 200 }).structuredQuery.where, {
-    fieldFilter: { field: { fieldPath: "day" }, op: "EQUAL", value: { stringValue: "2026-11-28" } },
-  });
-  const counting = countBody({ collection: "c", order: "score", atLeast: 10 }).structuredAggregationQuery;
-  assert.equal(counting.structuredQuery.where.fieldFilter.op, "GREATER_THAN_OR_EQUAL");
-  assert.deepEqual(counting.aggregations, [{ alias: "n", count: { upTo: "100000" } }]);
-  assert.deepEqual(countBody({ collection: "c", order: "score", atLeast: 10, ceiling: 99 }).structuredAggregationQuery.structuredQuery.where, {
-    compositeFilter: {
-      op: "AND",
-      filters: [
-        { fieldFilter: { field: { fieldPath: "score" }, op: "GREATER_THAN_OR_EQUAL", value: { integerValue: "10" } } },
-        { fieldFilter: { field: { fieldPath: "score" }, op: "LESS_THAN_OR_EQUAL", value: { integerValue: "99" } } },
-      ],
-    },
-  });
+// Until the service is online its address is a placeholder that leads nowhere: games play, results
+// stay on the device and are sent later. This entry shows as "todo" for as long as that is the case.
+test("the site knows where its service lives", { todo: API.endsWith(".invalid") && "put the service's address into js/common/api.js" }, () => {
+  assert.ok(!API.endsWith(".invalid"));
 });
 
 test("only the real site talks to the shared boards", () => {
@@ -232,8 +212,8 @@ test("only the real site talks to the shared boards", () => {
 
 test("finishing a game keeps it on the device and puts it on the shared board", async () => {
   const { rankings, db, board } = setup();
-  db.seed(board.collection, "a", toFields({ id: "a", playerName: "Ada", score: 900 }));
-  db.seed(board.collection, "b", toFields({ id: "b", playerName: "Bo", score: 100 }));
+  db.seed(board.id, { id: "a", name: "Ada", score: 900 });
+  db.seed(board.id, { id: "b", name: "Bo", score: 100 });
   const said = [];
   const result = rankings.finish(run("mine", 500), { onStatus: (message, state) => said.push([state, message]) });
   assert.equal(result.first, true);
@@ -245,25 +225,18 @@ test("finishing a game keeps it on the device and puts it on the shared board", 
     ["saved", "You are number 2 in the rankings."],
   ]);
   assert.equal(result.place, 2);
-  const row = db.rows(board.collection).find((r) => r.id === "mine");
-  assert.deepEqual(
-    { ...row, timestamp: typeof row.timestamp },
-    { id: "mine", playerName: "Mira", score: 500, version: "claude_fable_5_2", timestamp: "string" },
-    "the row has the edition's version and a server time, as before",
-  );
-  assert.deepEqual(db.rows("globalStats"), [
-    { id: board.stats.doc, gameTitle: "banana_survivors", version: "claude_fable_5_2", totalGamesPlayed: 1 },
-  ]);
+  const row = db.rows(board.id).find((r) => r.id === "mine");
+  assert.deepEqual(row, { id: "mine", part: "", name: "Mira", score: 500, day: null, at: db.now, hidden: 0, data: {} });
   assert.deepEqual((await rankings.top()).map((r) => r.id), ["a", "mine", "b"]);
-  assert.equal(await rankings.total(), 1);
+  assert.equal(await rankings.total(), 3, "every result a board has taken is counted");
 });
 
 test("sending the same game twice changes nothing", async () => {
   const { rankings, db, board } = setup();
   await rankings.submit(run("once", 10));
   await rankings.submit(run("once", 10));
-  assert.equal(db.rows(board.collection).length, 1);
-  assert.equal(db.rows("globalStats")[0].totalGamesPlayed, 1, "and the counter did not move again");
+  assert.equal(db.rows(board.id).length, 1);
+  assert.equal(db.plays(board.id), 1, "and the count did not move again");
 });
 
 test("a preview copy keeps records on the device and never touches the shared board", async () => {
@@ -277,6 +250,8 @@ test("a preview copy keeps records on the device and never touches the shared bo
   await assert.rejects(rankings.submit(run("p", 5)), { code: "preview" });
   assert.equal(await rankings.total(), null);
   assert.equal(await rankings.placeOf(run("p", 5)), null);
+  await rankings.flush();
+  assert.equal(db.calls.length, 0);
 });
 
 test("a result the game could not have produced goes nowhere", async () => {
@@ -291,7 +266,7 @@ test("a result the game could not have produced goes nowhere", async () => {
 });
 
 test("a game finished offline is kept and sent on the next visit", async () => {
-  const db = fakeFirestore({ offline: true });
+  const db = fakeService({ offline: true });
   const storage = fakeStorage();
   const { rankings, board } = setup({ db, storage });
   const said = [];
@@ -302,34 +277,59 @@ test("a game finished offline is kept and sent on the next visit", async () => {
   db.offline = false;
   const { rankings: nextVisit } = setup({ db, storage });
   await nextVisit.flush();
-  assert.deepEqual(db.rows(board.collection).map((r) => [r.id, r.score]), [["later", 42]]);
+  assert.deepEqual(db.rows(board.id).map((r) => [r.id, r.score]), [["later", 42]]);
   assert.deepEqual(JSON.parse(storage.getItem("whattheai.rankings.outbox")), []);
   await nextVisit.flush();
-  assert.equal(db.rows("globalStats")[0].totalGamesPlayed, 1);
+  assert.equal(db.plays(board.id), 1);
 });
 
-test("a result the board refuses is not retried forever", async () => {
-  const db = fakeFirestore({ deny: (collection, op) => op === "create" && collection.startsWith("leaderboard_") });
-  const storage = fakeStorage();
-  const { rankings } = setup({ db, storage });
-  const said = [];
-  await rankings.finish(run("no", 1), { onStatus: (message, state) => said.push([state, message]) }).done;
-  assert.deepEqual(said.at(-1), ["refused", "The rankings did not accept this result. Saved on this device."]);
-  assert.equal(storage.getItem("whattheai.rankings.outbox"), null);
+test("a result waits for the next visit when the service is busy, over its allowance or mid-update", async () => {
+  for (const [status, code] of [[429, "rate_limited"], [503, "unavailable"], [404, "not_found"], [500, undefined]]) {
+    const db = fakeService();
+    const storage = fakeStorage();
+    let down = true;
+    const fetch = (url, init) =>
+      down ? Promise.resolve(new Response(code ? JSON.stringify({ error: { code, message: code } }) : "oops", { status })) : db.fetch(url, init);
+    const who = createPlayer({ storage, blocklist: BLOCK });
+    const board = BOARDS["kenai/grokbot"];
+    const make = () => createRankings(board, { valid: (r) => Number.isSafeInteger(r.score) }, { storage, fetch, live: true, player: who });
+    const result = make().finish(run("waits", 7));
+    await result.done;
+    assert.equal(result.state, "failed", `${status}`);
+    assert.equal(JSON.parse(storage.getItem("whattheai.rankings.outbox")).length, 1, `${status}: kept for later`);
+    down = false;
+    await make().flush();
+    assert.deepEqual(db.rows(board.id).map((r) => r.id), ["waits"], `${status}: sent once the service answers`);
+  }
+});
+
+test("a result the service turns down is not retried forever", async () => {
+  // The rules of this game let through what the service will not keep: a number beyond all bounds, and far too much detail.
+  for (const record of [run("too-high", 2e15), { ...run("too-long", 1), notes: "x".repeat(3000) }]) {
+    const storage = fakeStorage();
+    const { rankings, db, board } = setup({ storage, rules: { valid: (r) => Number.isFinite(r.score) } });
+    const said = [];
+    await rankings.finish(record, { onStatus: (message, state) => said.push([state, message]) }).done;
+    assert.deepEqual(said.at(-1), ["refused", "The rankings did not accept this result. Saved on this device."], record.id);
+    assert.equal(storage.getItem("whattheai.rankings.outbox"), null);
+    assert.equal(db.rows(board.id).length, 0);
+    assert.equal(db.plays(board.id), 0, "and no game was counted");
+    assert.equal(rankings.device().length, 1, "the device still has it");
+  }
 });
 
 test("every board saves a finished game by itself, and names work one way on all of them", async () => {
   for (const board of Object.values(BOARDS)) assert.equal(board.names, undefined, `${board.id} has no name mechanic of its own`);
   // A board made for small children: nothing has to be pressed for a race to count.
   const { rankings, db, board, who } = setup({ board: BOARDS["leo_smash_race/grokbot"] });
-  db.seed(board.collection, "old", toFields({ playerName: "Turbo Leo", score: 9, version: "grokbot" }));
-  db.seed(board.collection, "rude", toFields({ playerName: "ass", score: 8, version: "grokbot" }));
+  db.seed(board.id, { id: "old", name: "Turbo Leo", score: 9 });
+  db.seed(board.id, { id: "rude", name: "ass", score: 8 });
   const said = [];
   const result = rankings.finish(run("kid", 3, who.recordName), { onStatus: (message, state) => said.push(state) });
   await result.done;
   assert.deepEqual(said, ["sending", "saved"]);
-  assert.equal(db.rows(board.collection).find((row) => row.id === "kid").playerName, "Anonymous", "without a name, as everywhere");
-  // A name such a game put on its board before reads as itself; a rude one that was typed is masked.
+  assert.equal(db.rows(board.id).find((row) => row.id === "kid").name, "Anonymous", "without a name, as everywhere");
+  // A name such a game offers reads as itself; a rude one that reached a board is masked.
   globalThis.offensiveWords = BLOCK;
   try {
     const shown = (await rankings.top()).map((record) => displayName(record.playerName, "en"));
@@ -337,6 +337,14 @@ test("every board saves a finished game by itself, and names work one way on all
   } finally {
     delete globalThis.offensiveWords;
   }
+});
+
+test("a name is tidied once more by the service, so a board never holds what the site would not have made", async () => {
+  const { rankings, db, board } = setup({ rules: { valid: (r) => Number.isSafeInteger(r.score) } });
+  await rankings.submit(run("a", 1, "  Mira   the \u202eVery Long Name Indeed "));
+  await rankings.submit({ id: "b", score: 2 });
+  assert.deepEqual(db.rows(board.id).map((row) => row.name), ["Mira the Very Lo", "Anonymous"]);
+  assert.deepEqual((await rankings.top()).map((r) => r.playerName), ["Anonymous", "Mira the Very Lo"]);
 });
 
 test("a name picked in one game before is offered to the site once, and never replaces a choice", () => {
@@ -416,14 +424,41 @@ test("the device keeps the ten best, and a better game is noticed", () => {
   assert.equal(JSON.parse(storage.getItem("whattheai.rankings.banana_survivors/claude_fable_5_2")).records.length, 10);
 });
 
-test("bests kept in an edition's own shape, and its list of its own rows, are carried over", async () => {
+test("records an edition saved before the shared rankings are still there", () => {
+  const storage = fakeStorage();
+  const board = BOARDS["banana_survivors/claude_fable_5_2"];
+  storage.setItem(board.oldKeys[0], JSON.stringify([run("old1", 70), run("old2", 90), { junk: true }]));
+  const { rankings } = setup({ storage, live: false });
+  assert.deepEqual(rankings.device().map((r) => r.id), ["old2", "old1"]);
+  rankings.finish(run("new", 80));
+  assert.deepEqual(rankings.device().map((r) => r.id), ["old2", "new", "old1"]);
+});
+
+test("results that stood on an edition's board before are brought along to the new one, once", async () => {
+  const storage = fakeStorage();
+  const board = BOARDS["banana_survivors/claude_fable_5_2"];
+  storage.setItem(board.oldKeys[0], JSON.stringify([run("old1", 70, "Ada"), run("old2", 90, "Ada"), { junk: true }, run("bad", -1)]));
+  const { rankings, db } = setup({ storage });
+  assert.deepEqual(rankings.device().map((r) => r.id), ["old2", "old1"]);
+  assert.equal(posts(db).length, 0, "nothing is sent while a game is being set up");
+  await rankings.flush();
+  assert.deepEqual(db.rows(board.id).map((r) => [r.id, r.name, r.score]), [["old2", "Ada", 90], ["old1", "Ada", 70]]);
+  assert.deepEqual(JSON.parse(storage.getItem("whattheai.rankings.outbox")), []);
+  assert.equal(await rankings.placeOf(rankings.device()[1]), 2, "and they are rows of the player's own");
+
+  // The next visit has nothing left to bring, and a new game does not send them again.
+  const next = setup({ storage, db });
+  await next.rankings.flush();
+  await next.rankings.finish(run("new", 80, "Ada")).done;
+  assert.deepEqual(posts(db).map((call) => call.body.id), ["old2", "old1", "new"]);
+  assert.equal(db.plays(board.id), 3);
+});
+
+test("bests an edition kept only on the device were never on a board, and are not put on one now", async () => {
   const board = BOARDS["kenai/grokbot"];
   const storage = fakeStorage();
   storage.setItem("kenai.v2.best", JSON.stringify([{ name: "Ken", age: 81, score: 900, cause: "Old age" }]));
-  storage.setItem("kenai.v2.myRanks", JSON.stringify(["row-of-mine", 7, "not/safe"]));
-  const db = fakeFirestore();
-  db.seed(board.collection, "row-of-mine", toFields({ playerName: "Ken", score: 900, ruleset: 1 }));
-  db.seed(board.collection, "someone", toFields({ playerName: "Ada", score: 950, ruleset: 1 }));
+  const db = fakeService();
   const rankings = createRankings(
     board,
     {
@@ -433,19 +468,9 @@ test("bests kept in an edition's own shape, and its list of its own rows, are ca
     { storage, fetch: db.fetch, live: true, player: createPlayer({ storage, blocklist: BLOCK }) },
   );
   assert.deepEqual(rankings.device().map((r) => [r.id, r.score, r.age]), [["before-0", 900, 81]]);
-  const state = JSON.parse(storage.getItem("whattheai.rankings.kenai/grokbot"));
-  assert.deepEqual(state.sent, ["row-of-mine"], "the old row is the player's; the adopted best is not sent again");
-  assert.equal(db.calls.filter((call) => call.path === ":commit").length, 0);
-});
-
-test("records an edition saved before the shared rankings are still there", () => {
-  const storage = fakeStorage();
-  const board = BOARDS["banana_survivors/claude_fable_5_2"];
-  storage.setItem(board.oldKeys[0], JSON.stringify([run("old1", 70), run("old2", 90), { junk: true }]));
-  const { rankings } = setup({ storage, live: false });
-  assert.deepEqual(rankings.device().map((r) => r.id), ["old2", "old1"]);
-  rankings.finish(run("new", 80));
-  assert.deepEqual(rankings.device().map((r) => r.id), ["old2", "new", "old1"]);
+  await rankings.flush();
+  assert.equal(posts(db).length, 0);
+  assert.deepEqual(JSON.parse(storage.getItem("whattheai.rankings.kenai/grokbot")).sent, []);
 });
 
 test("records survive a browser that will not store anything, until the tab closes", () => {
@@ -459,16 +484,18 @@ test("records survive a browser that will not store anything, until the tab clos
 
 test("rows that are not real results are left off the board", async () => {
   const { rankings, db, board } = setup();
-  db.seed(board.collection, "good", toFields({ playerName: "Ada", score: 5 }));
-  db.seed(board.collection, "junk", toFields({ playerName: "Eve", score: "999999" }));
-  db.seed(board.collection, "worse", { playerName: { integerValue: "1" }, score: { integerValue: "9" } });
+  db.seed(board.id, { id: "good", name: "Ada", score: 5 });
+  // Whatever reached the board without the game: a score the game cannot give, and a row nobody can read.
+  db.seed(board.id, { id: "half", name: "Eve", score: 9.5 });
+  db.seed(board.id, { id: "minus", name: "Eve", score: -3 });
+  db.sqlite.prepare("INSERT INTO results (board, id, name, score, data, at) VALUES (?, 'torn', 'Eve', 99, '{torn', 'never')").run(board.id);
   assert.deepEqual((await rankings.top()).map((r) => r.id), ["good"]);
 });
 
 test("an impossible score on the board is neither listed nor counted", async () => {
   const { rankings, db, board } = setup({ rules: { ceiling: 1000 } });
-  db.seed(board.collection, "real", toFields({ playerName: "Ada", score: 900 }));
-  db.seed(board.collection, "absurd", toFields({ playerName: "Eve", score: 99999999 }));
+  db.seed(board.id, { id: "real", name: "Ada", score: 900 });
+  db.seed(board.id, { id: "absurd", name: "Eve", score: 99999999 });
   assert.deepEqual((await rankings.top()).map((r) => r.id), ["real"]);
   assert.equal(await rankings.placeOf(run("me", 500)), 2, "a result not sent yet would stand second");
   const result = rankings.finish(run("mine", 950));
@@ -477,13 +504,11 @@ test("an impossible score on the board is neither listed nor counted", async () 
   assert.equal(rankings.valid(run("too-much", 1001)), false, "and the game cannot record one itself");
 });
 
-const seeded = (playerName, score, at) => ({ ...toFields({ playerName, score }), timestamp: { timestampValue: at } });
-
 test("a result is given the place the list shows it at", async () => {
   const { rankings, db, board } = setup();
-  db.seed(board.collection, "a", seeded("Ada", 500, "2026-01-01T10:00:00Z"));
-  db.seed(board.collection, "b", seeded("Bo", 500, "2026-01-02T10:00:00Z"));
-  db.seed(board.collection, "c", seeded("Cy", 100, "2026-01-03T10:00:00Z"));
+  db.seed(board.id, { id: "a", name: "Ada", score: 500 });
+  db.seed(board.id, { id: "b", name: "Bo", score: 500 });
+  db.seed(board.id, { id: "c", name: "Cy", score: 100 });
   const said = [];
   const result = rankings.finish(run("mine", 500), { onStatus: (message) => said.push(message) });
   await result.done;
@@ -494,63 +519,81 @@ test("a result is given the place the list shows it at", async () => {
 
 test("further down than the first page, the place is the number of results at least as good", async () => {
   const { rankings, db, board } = setup();
-  for (let i = 0; i < 30; i++) db.seed(board.collection, `high-${i}`, seeded(`H${i}`, 1000 + i, "2026-01-01T10:00:00Z"));
-  for (let i = 0; i < 5; i++) db.seed(board.collection, `same-${i}`, seeded(`S${i}`, 40, "2026-01-02T10:00:00Z"));
-  db.seed(board.collection, "low", seeded("Low", 3, "2026-01-02T10:00:00Z"));
+  for (let i = 0; i < 30; i++) db.seed(board.id, { id: `high-${i}`, name: `H${i}`, score: 1000 + i });
+  for (let i = 0; i < 5; i++) db.seed(board.id, { id: `same-${i}`, name: `S${i}`, score: 40 });
+  db.seed(board.id, { id: "low", name: "Low", score: 3 });
   const result = rankings.finish(run("mine", 40));
   await result.done;
   assert.equal(result.place, 36, "30 better, 5 equal and earlier, then this one");
+  assert.equal(db.calls.filter((call) => call.path.includes("/place")).length, 0, "the service said so when it took the result");
   assert.equal(await rankings.placeOf(run("not-sent", 40)), 37, "a result that is not on the board yet would come after it");
   const everything = await rankings.top({ limit: 100 });
   assert.equal(everything.findIndex((r) => r.id === "mine") + 1, 36, "which is where the long list has it");
 });
 
-test("one read of a board serves a game's short list, a new result's place and the panel's first page", async () => {
+test("very far down a board there is no number, and the result line says so plainly", async () => {
   const { rankings, db, board } = setup();
-  for (let i = 0; i < 60; i++) db.seed(board.collection, `r-${i}`, seeded(`P${i}`, 1000 - i, "2026-01-01T10:00:00Z"));
-  const reads = () => db.calls.filter((call) => call.path === ":runQuery").length;
-  assert.equal((await rankings.top({ limit: 10 })).length, 10);
+  const insert = db.sqlite.prepare("INSERT INTO results (board, id, name, score, at) VALUES (?, ?, 'x', ?, 1)");
+  db.sqlite.exec("BEGIN");
+  for (let i = 0; i < 1100; i++) insert.run(board.id, `seed-${i}`, 5000 + i);
+  db.sqlite.exec("COMMIT");
+  const result = rankings.finish(run("mine", 40));
+  await result.done;
+  assert.equal(result.place, null);
+  assert.deepEqual([result.state, result.message], ["saved", "Your result is in the rankings."]);
+  assert.equal(await rankings.placeOf(run("other", 41)), null);
+});
+
+test("one read of a board serves a game's short list, a new result's place, the play count and the panel's first page", async () => {
+  const { rankings, db, board } = setup();
+  for (let i = 0; i < 60; i++) db.seed(board.id, { id: `r-${i}`, name: `P${i}`, score: 1000 - i });
+  const reads = () => db.calls.filter((call) => call.method === "GET").length;
+  // A game's start screen asks for its short list and the count at the same moment.
+  const [short, played] = await Promise.all([rankings.top({ limit: 10 }), rankings.total()]);
+  assert.deepEqual([short.length, played], [10, 60]);
   assert.equal((await rankings.top({ limit: 25 })).length, 25);
   assert.equal(await rankings.placeOf({ ...run("r-7", 993), id: "r-7" }), 8);
+  assert.equal(await rankings.total(), 60);
   assert.equal(reads(), 1);
-  assert.equal(db.calls.at(-1).body.structuredQuery.limit, 40, "a few rows more than a page, in case some do not pass");
+  assert.match(db.calls.at(-1).path, /\?limit=40$/, "a few rows more than a page, in case some do not pass");
   assert.equal((await rankings.top({ limit: 100 })).length, 60);
   assert.equal(reads(), 2, "the long list is read when it is asked for");
   await rankings.submit(run("new", 5));
   await rankings.top({ limit: 10 });
   assert.equal(reads(), 3, "and a new result is seen at once");
+  assert.equal(await rankings.total(), 61, "with its game counted");
 });
 
 test("between equal results the earlier one stands first", async () => {
-  const { rankings, db, board } = setup();
+  const { rankings } = setup();
   await rankings.submit(run("first", 50, "Early"));
   await rankings.submit(run("second", 50, "Late"));
-  assert.deepEqual((await rankings.top()).map((r) => r.playerName), ["Early", "Late"]);
-  // The database writes a whole second without its fraction; read as text that would sort after ".5".
-  db.seed(board.collection, "z-half", { ...toFields({ playerName: "Half past", score: 70 }), timestamp: { timestampValue: "2026-01-01T10:00:00.500Z" } });
-  db.seed(board.collection, "a-whole", { ...toFields({ playerName: "On the dot", score: 70 }), timestamp: { timestampValue: "2026-01-01T10:00:00Z" } });
-  await rankings.submit(run("third", 1, "Refresh"));
-  assert.deepEqual((await rankings.top()).map((r) => r.playerName).slice(0, 2), ["On the dot", "Half past"]);
+  await rankings.submit(run("third", 50, "Latest"));
+  assert.deepEqual((await rankings.top()).map((r) => r.playerName), ["Early", "Late", "Latest"]);
 });
 
 /* ------------------------------------------------------- kinds of board */
 
 test("a game with a daily run has a board for today and counts daily runs among everyone's", async () => {
   const board = BOARDS["cosmic_dodge/claude_fable_5_2"];
-  const today = dayKey();
   const { rankings, db } = setup({
     board,
     rules: { valid: (r) => Number.isSafeInteger(r.score) && (r.mode === "endless" || r.mode === "daily") },
   });
+  const today = new Date(db.now).toISOString().slice(0, 10);
   await rankings.submit({ id: "free", playerName: "Ada", score: 300, mode: "endless", day: "" });
   await rankings.submit({ id: "day", playerName: "Bo", score: 200, mode: "daily", day: today });
+  // A daily run that was played offline long ago and only arrives now.
   await rankings.submit({ id: "old", playerName: "Cy", score: 900, mode: "daily", day: "2020-01-01" });
-  assert.deepEqual(db.rows(board.collection).map((r) => r.id), ["free"]);
-  assert.deepEqual(db.rows(board.collection + "_daily").map((r) => r.id).sort(), ["day", "old"]);
+  assert.deepEqual(db.rows(board.id).map((r) => [r.id, r.day, r.data.mode]), [["free", null, "endless"], ["day", today, "daily"], ["old", null, "daily"]]);
   assert.deepEqual((await rankings.top({ scope: "today" })).map((r) => r.id), ["day"]);
   assert.deepEqual((await rankings.top()).map((r) => r.id), ["old", "free", "day"]);
   assert.equal(await rankings.placeOf({ id: "x", playerName: "D", score: 250, mode: "endless", day: "" }), 3);
-  assert.equal(db.rows("globalStats")[0].totalGamesPlayed, 3, "one counter for both");
+  assert.equal(await rankings.total(), 3, "one count for both");
+  // A game without a daily run sends no day.
+  const plain = setup();
+  await plain.rankings.submit({ ...run("r", 1), mode: "daily", day: today });
+  assert.equal("day" in plain.db.calls.at(-1).body, false);
 });
 
 test("an edition with a board per course keeps them apart", async () => {
@@ -573,114 +616,60 @@ test("an edition with a board per course keeps them apart", async () => {
   await rankings.finish(race("a", "workshop", "crew", 100)).done;
   await rankings.finish(race("b", "workshop", "pro", 300)).done;
   await rankings.finish(race("c", "quarry", "crew", 200)).done;
-  assert.deepEqual(db.rows("leaderboard_smarleos_smash_racer_sol_v1_workshop_crew"), [
-    { id: "a", playerName: "Turbo Leo", racer: "rex", score: 100, time: 60000, ruleset: 1, order: 100190000 },
-  ], "exactly the fields the board has always held: no version, no time stamp, no id");
-  assert.equal(db.rows("globalStats").length, 0);
-  assert.deepEqual((await rankings.top({ part: { course: "workshop", mode: "pro" } })).map((r) => r.id), ["b"]);
+  assert.deepEqual(
+    db.rows(board.id, "course=workshop&mode=crew").map(({ id, name, score, data }) => ({ id, name, score, data })),
+    [{ id: "a", name: "Turbo Leo", score: 100190000, data: { racer: "rex", score: 100, time: 60000, ruleset: 1 } }],
+    "the name, the number the board is sorted by, and the rest as the game wrote it",
+  );
+  assert.deepEqual(db.rows(board.id).map((r) => r.part), ["course=workshop&mode=crew", "course=workshop&mode=pro", "course=quarry&mode=crew"]);
+  const [b] = await rankings.top({ part: { course: "workshop", mode: "pro" } });
+  assert.deepEqual([b.id, b.score, b.order, b.course, b.mode], ["b", 300, 300190000, "workshop", "pro"], "read back as the game wrote it");
   assert.deepEqual(rankings.device({ course: "quarry", mode: "crew" }).map((r) => r.id), ["c"]);
   assert.deepEqual(rankings.device({ course: "quarry", mode: "pro" }), []);
   await assert.rejects(rankings.top({ part: { course: "../x", mode: "pro" } }), { code: "invalid" });
   await assert.rejects(rankings.top({ part: { course: "moon", mode: "pro" } }), { code: "invalid" }, "only boards the game has");
+  await assert.rejects(rankings.top(), { code: "invalid" }, "and never the edition as a whole");
   assert.equal(rankings.last.message, "Du bist auf Platz 1 der Rangliste.");
+  assert.equal(await rankings.total(), 3, "the play count is the edition's, whichever board is open");
 });
 
-test("an older board that still insists on ten characters gets the short form of a long name", async () => {
-  const board = BOARDS["crazy_clicker/gemini_2_5_pro"];
-  const strict = fakeFirestore({ deny: (collection, op, fields) => op === "create" && fields.playerName?.stringValue.length > 10 });
-  const rules = { wire: (r) => ({ playerName: r.playerName, score: r.score }) };
-  const a = setup({ board, db: strict, rules });
-  await a.rankings.finish(run("long", 9, "Bananaman2000")).done;
-  assert.equal(a.rankings.last.state, "saved");
-  assert.deepEqual(strict.rows(board.collection).map((r) => r.playerName), ["Bananaman2"]);
-  assert.equal(a.rankings.device()[0].playerName, "Bananaman2000", "the device keeps the name as typed");
-
-  const relaxed = setup({ board, rules });
-  await relaxed.rankings.finish(run("long", 9, "Bananaman2000")).done;
-  assert.deepEqual(relaxed.db.rows(board.collection).map((r) => r.playerName), ["Bananaman2000"], "a board that takes it gets the whole name");
-  assert.deepEqual(Object.keys(relaxed.db.rows(board.collection)[0]).sort(), ["id", "playerName", "score", "timestamp", "version"]);
-});
-
-test("a board that will not take the play count still takes the result, as the first editions sent it", async () => {
-  const board = BOARDS["cosmic_dodge/chatgpt_o3_mini_high"];
-  const rules = { valid: (r) => Number.isSafeInteger(r.level), wire: (r) => ({ playerName: r.playerName, level: r.level }) };
-  const db = fakeFirestore({ deny: (collection) => collection === "globalStats" });
-  const { rankings } = setup({ board, db, rules });
-  const result = rankings.finish({ id: "AbCdEfGhIjKlMnOpQrSt", playerName: "Mira", level: 7 });
-  await result.done;
-  assert.equal(result.state, "saved");
-  assert.deepEqual(db.rows(board.collection).map((r) => [r.playerName, r.level, r.version]), [["Mira", 7, "chatgpt_o3_mini_high"]]);
-  assert.equal(db.rows("globalStats").length, 0);
-  const commits = db.calls.filter((call) => call.path === ":commit").map((call) => call.body.writes.length);
-  assert.deepEqual(commits, [2, 1, 1], "together first, then the result alone, then one try for the count");
-});
-
-test("a result a board will not have in any form is refused, and nothing of it is stored", async () => {
-  const board = BOARDS["crazy_clicker/gemini_2_5_pro"];
-  const db = fakeFirestore({ deny: (collection, op) => op === "create" && collection === board.collection });
-  const { rankings } = setup({ board, db, rules: { wire: (r) => ({ playerName: r.playerName, score: r.score }) } });
-  const said = [];
-  const result = rankings.finish(run("no", 5, "Bananaman2000"), { onStatus: (message, state) => said.push(state) });
-  await result.done;
-  assert.deepEqual(said, ["sending", "refused"]);
-  assert.equal(result.message, "The rankings did not accept this result. Saved on this device.");
-  assert.equal(db.rows(board.collection).length, 0);
-  assert.equal(db.rows("globalStats").length, 0, "and no game was counted");
-  assert.equal(db.calls.filter((call) => call.path === ":commit").length, 3, "the whole name, the short name, the result alone");
-  assert.equal(rankings.device().length, 1, "the device still has it");
+test("the play count of an edition with several boards can be asked for before any board is open", async () => {
+  const board = BOARDS["leo_smash_race/astra_6_2"];
+  const rules = {
+    valid: (r) => Number.isSafeInteger(r.score),
+    parts: [{ key: "table", label: "Table", options: [["neon", "Neon"], ["moon", "Moon"]] }],
+    partOf: (r) => ({ table: r.table }),
+  };
+  const { rankings, db } = setup({ board, rules });
+  db.seed(board.id, { id: "x", score: 5, part: "table=moon" });
+  assert.equal(await rankings.total(), 1);
+  assert.match(db.calls.at(-1).path, /part=table%3Dneon/, "it comes with the first board's list");
+  const journey = setup({ board: BOARDS["leo_fire_evolution/claude_fable_5_2"] });
+  journey.db.seed(journey.board.id, { id: "x", score: 5 });
+  assert.equal(await journey.rankings.total(), null, "a board whose rows are not games has no count to show");
 });
 
 /* ------------------------------------------------------------ the list */
 
-test("every board is listed once and points at its own collection", () => {
+test("every board is listed once, under the address the service knows it by", async () => {
   const ids = Object.keys(BOARDS);
   assert.equal(ids.length, 23);
-  const collections = ids.map((id) => BOARDS[id].collection);
-  assert.equal(new Set(collections).size, ids.length);
-  const counters = ids.flatMap((id) => (BOARDS[id].stats ? [BOARDS[id].stats.doc] : []));
-  assert.equal(new Set(counters).size, counters.length);
+  const db = fakeService();
   for (const id of ids) {
     const board = BOARDS[id];
     assert.equal(board.id, id);
     assert.match(id, /^[a-z0-9_]+\/[a-z0-9_]+$/);
-    assert.match(board.collection, /^leaderboard_[a-z0-9_{}]+$/);
     assert.match(board.color, /^#[0-9a-f]{6}$/);
     assert.ok(board.game && board.edition && board.noun?.en?.length === 2, id);
-    if (board.stats) assert.equal(board.stats.version, board.stamp.version, id);
-    if (board.daily) assert.deepEqual(board.daily, { suffix: "_daily", field: "day" });
+    if (board.daily) assert.deepEqual(board.daily, { field: "day" });
+    const part = (board.parts ?? []).map((key) => `${key}=x`).join("&");
+    const answer = await db.call("GET", `/v1/rankings/${id}${part && `?part=${encodeURIComponent(part)}`}`);
+    assert.deepEqual([answer.status, answer.body], [200, { rows: [], plays: 0 }], id);
   }
-});
-
-test("the collections are the ones the editions have always used", () => {
-  const expected = {
-    "cosmic_dodge/claude_fable_5_2": "leaderboard_cosmic_dodge_claude_fable_5_2_v1",
-    "cosmic_dodge/gpt6_astra": "leaderboard_cosmic_dodge_gpt6_astra_levels_v3",
-    "cosmic_dodge/grok_4_6": "leaderboard_cosmic_dodge_grok_4_6_levels_v1",
-    "cosmic_dodge/gemini_3_5_flash": "leaderboard_cosmic_dodge_gemini_3_5_flash",
-    "cosmic_dodge/chatgpt_o3_mini_high": "leaderboard_cosmic_dodge_chatgpt_o3_mini_high",
-    "steve_jobs_hammurabi/claude_fable_5_2": "leaderboard_steve_jobs_hammurabi_claude_fable_5_2_v1",
-    "steve_jobs_hammurabi/gpt6_astra": "leaderboard_steve_jobs_hammurabi_gpt6_astra_v1",
-    "steve_jobs_hammurabi/grok3_reasoning": "leaderboard_steve_jobs_hammurabi_grok3_reasoning_half_hard_v6",
-    "crazy_clicker/claude_fable_5_2": "leaderboard_crazy_clicker_claude_fable_5_2_v1",
-    "crazy_clicker/grok_4_6": "leaderboard_crazy_clicker_grok_4_6_v1",
-    "crazy_clicker/gemini_2_5_pro": "leaderboard_crazy_clicker_gemini_2_5_pro",
-    "banana_survivors/claude_fable_5_2": "leaderboard_banana_survivors_claude_fable_5_2_v1",
-    "banana_survivors/gpt6_astra": "leaderboard_banana_survivors_gpt6_astra_v3",
-    "banana_survivors/grok_4_6": "leaderboard_banana_survivors_grok_4_6_v3",
-    "kenai/claude_fable_5_2": "leaderboard_kenai_claude_fable_5_2_v1",
-    "kenai/grokbot": "leaderboard_kenai_grokbot_v1",
-    "leo_smash_race/claude_fable_5_2": "leaderboard_leo_smash_race_claude_fable_5_2_v1",
-    "leo_smash_race/grokbot": "leaderboard_leo_smash_race_grokbot_v1",
-    "leo_smash_race/sol": "leaderboard_smarleos_smash_racer_sol_v1_{course}_{mode}",
-    "leo_fire_evolution/claude_fable_5_2": "leaderboard_leo_fire_evolution_claude_fable_5_2_v1",
-    "leo_fire_evolution/ember": "leaderboard_leo_fire_evolution_v1_world_{world}",
-    // The two editions that had no board until every game got one.
-    "banana_survivors/gemini_3_pro": "leaderboard_banana_survivors_gemini_3_pro_v1",
-    "leo_smash_race/astra_6_2": "leaderboard_leo_smash_race_astra_6_2_v1_{table}",
-  };
-  const actual = Object.fromEntries(Object.entries(BOARDS).map(([id, board]) => [id, board.collection]));
-  assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort());
-  for (const id of Object.keys(expected)) assert.equal(actual[id], expected[id], id);
+  assert.deepEqual(
+    ids.filter((id) => BOARDS[id].parts).map((id) => [id, BOARDS[id].parts]),
+    [["leo_smash_race/sol", ["course", "mode"]], ["leo_smash_race/astra_6_2", ["table"]], ["leo_fire_evolution/ember", ["world"]]],
+  );
 });
 
 test("the words exist in English and German alike", () => {
