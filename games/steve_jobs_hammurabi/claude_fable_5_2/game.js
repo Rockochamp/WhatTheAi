@@ -3,7 +3,7 @@ import { clamp, prefs, dayKey, formatInt, runId, share } from "../../../js/fable
 import { RULES, fate, dailySeed, initialState, forecast, limits, resolve, advise, reign, mood, epithet, chronicle } from "./engine.js?v=1";
 import { Frieze } from "./frieze.js?v=1";
 import { Lyre } from "./audio.js?v=1";
-import { rankings, makeRecord, player, bindNameField } from "./records.js?v=3";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=4";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("hm_fable_"),
@@ -228,7 +228,7 @@ function showLegacy() {
         : `Given the same harvests and plagues, the scribe would have ended with ${formatInt(scribe)}, which is ${formatInt(-diff)} more.`) + aid;
   lyre.finale(diff >= 0 && state.people > 0);
   tally(state);
-  // Kept on this device and, on whatthe.ai, sent to the rankings. Today's fate counts for today and for all time.
+  // Kept on this device and, on whatthe.ai, sent to the rankings. Today's fate counts like any other reign.
   const result = rankings.finish(makeRecord({ state, counsels, mode, day }, name, id), {
     onStatus: (message) => mine === id && (status.textContent = message),
   });
@@ -292,9 +292,8 @@ $("btn-home").addEventListener("click", toStart);
 
 /* -------------------------------------------------------------- rankings */
 // The panel is the site's own, the same in every game on whatthe.ai.
-const boardFor = () => (mode === "daily" ? "today" : "everyone");
-$("btn-ranks").addEventListener("click", () => rankings.open({ scope: boardFor() }));
-$("btn-legacy-ranks").addEventListener("click", () => rankings.open({ scope: boardFor() }));
+$("btn-ranks").addEventListener("click", () => rankings.open());
+$("btn-legacy-ranks").addEventListener("click", () => rankings.open());
 $("btn-best").addEventListener("click", () => rankings.open({ scope: "device" }));
 for (const dialog of document.querySelectorAll("dialog")) {
   dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());

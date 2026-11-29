@@ -19,7 +19,7 @@ import {
   rankings,
   player as identity,
   bindNameField,
-} from "./records.js?v=3";
+} from "./records.js?v=4";
 
 const $ = (id) => document.getElementById(id);
 const all = (sel) => [...document.querySelectorAll(sel)];
@@ -242,7 +242,8 @@ function pauseRun() {
   sound.pause();
 }
 // The rankings panel is the site's own, the same in every game on whatthe.ai.
-// scope: "everyone" or "device"; without one it opens on the shared board.
+// It has the same two lists in every game; data-ranking="device" (the personal best) opens it on
+// everyone's list, where the player's own results are marked.
 function openRankings(scope) {
   pauseRun();
   rankings.open({ scope });

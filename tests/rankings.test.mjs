@@ -730,6 +730,66 @@ test("where a game's rows fold into one result, a week's champion is told after 
 
 /* ------------------------------------------------------------ the list */
 
+/* ------------------------------------------------------------ the window */
+
+/** Rankings whose window is caught instead of drawn: `seen.at(-1)` is what the panel was last given. */
+function windowed(options = {}) {
+  const seen = [];
+  const made = setup({ ...options });
+  const rankings = createRankings(
+    made.board,
+    { valid: (r) => typeof r.playerName === "string" && Number.isSafeInteger(r.score) && r.score >= 0, ...options.rules },
+    { storage: made.storage, fetch: made.db.fetch, live: options.live ?? true, player: made.who, panel: (view) => (seen.push(view), view) },
+  );
+  return { ...made, rankings, seen };
+}
+
+test("the rankings window has the same two lists in every game: this week's and everyone's", () => {
+  for (const board of Object.values(BOARDS)) {
+    const { rankings, seen } = windowed({ board });
+    rankings.open();
+    assert.deepEqual(seen.at(-1).tabs, [["week", "This week"], ["everyone", "Everyone"]], board.id);
+    assert.equal(seen.at(-1).tab, "everyone", `${board.id} opens on everyone's`);
+    rankings.open({ scope: "week" });
+    assert.equal(seen.at(-1).tab, "week", board.id);
+    // A game may still ask for a list the window does not have. It gets everyone's.
+    for (const scope of ["today", "device", "anything"]) {
+      rankings.open({ scope });
+      assert.deepEqual([seen.at(-1).tab, seen.at(-1).tabs.length], ["everyone", 2], `${board.id} asked for ${scope}`);
+    }
+  }
+  const german = windowed({ rules: { lang: "de" } });
+  german.rankings.open();
+  assert.deepEqual(german.seen[0].tabs, [["week", "Diese Woche"], ["everyone", "Alle"]]);
+});
+
+test("a game that asks for the player's own records gets everyone's list with theirs marked", async () => {
+  const { rankings, seen, db } = windowed();
+  db.seed(rankings.board.id, { id: "other", name: "Jon", score: 900 });
+  await rankings.finish(run("mine", 500)).done;
+  rankings.open({ scope: "device" });
+  const { rows, note } = await seen[0].rows({ tab: seen[0].tab, part: null, limit: 25 });
+  assert.deepEqual(rows.map((entry) => [entry.name, entry.score, !!entry.mine, !!entry.focus]), [["Jon", "900", false, false], ["Mira", "500", true, true]]);
+  assert.match(note, /2 runs played worldwide\. Scores count for this edition only\./);
+});
+
+test("a copy of the page has no shared lists: its window shows the records of this device, and says why", async () => {
+  const { rankings, seen, db } = windowed({ live: false });
+  await rankings.finish(run("a", 300)).done;
+  await rankings.finish(run("b", 700)).done;
+  for (const scope of [undefined, "week", "everyone", "device"]) {
+    rankings.open({ scope });
+    assert.deepEqual([seen.at(-1).tabs, seen.at(-1).tab], [[["device", ""]], "device"], String(scope));
+  }
+  const listed = await seen[0].rows({ tab: "device", part: null, limit: 25 });
+  assert.deepEqual(listed.rows.map((entry) => [entry.place, entry.score, !!entry.focus]), [["1", "700", true], ["2", "300", false]]);
+  assert.equal(listed.note, "Online rankings work on whatthe.ai. This copy keeps your records on this device.");
+  assert.equal(db.calls.length, 0, "and nothing is asked of the service");
+  const empty = windowed({ live: false });
+  empty.rankings.open();
+  assert.equal((await empty.seen[0].rows({ tab: "device", part: null, limit: 25 })).empty, "No runs on this device yet.");
+});
+
 test("every board is listed once, under the address the service knows it by", async () => {
   const ids = Object.keys(BOARDS);
   assert.equal(ids.length, 23);

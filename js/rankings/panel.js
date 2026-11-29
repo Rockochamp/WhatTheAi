@@ -6,7 +6,7 @@
 // in two places only: the block at the top and the player's own row.
 //
 // The panel knows nothing about games or databases. rankings.js hands it the
-// words, the tabs and a function that returns the rows of a tab.
+// words, the lists to choose from and a function that returns the rows of one.
 
 const TAG = "whattheai-rankings";
 const DISPLAY = '"Bricolage Grotesque", "Arial Narrow", system-ui, sans-serif';
@@ -64,8 +64,6 @@ h2:focus { outline: none; }
   background: none; color: var(--soft); font-weight: 600; white-space: nowrap;
 }
 .tabs button[aria-selected="true"] { background: var(--ink); color: var(--raised); }
-/* Four lists side by side (a game with a daily run): each takes the room its word needs, a little smaller. */
-.tabs.many button { flex: 1 1 auto; padding: 0 4px; font-size: 0.9em; }
 
 .menus { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 24px 0; }
 .menus label { flex: 1 1 140px; display: grid; gap: 4px; font-size: 0.86em; color: var(--soft); }
@@ -355,7 +353,12 @@ function define() {
             return tab;
           }),
         );
-        el.tabs.classList.toggle("many", view.tabs.length > 3);
+        // One list (a copy of the page, with this device's records) needs nothing to choose from.
+        const choice = view.tabs.length > 1;
+        el.tabs.hidden = !choice;
+        el.board.setAttribute("role", choice ? "tabpanel" : "group");
+        if (choice) el.board.removeAttribute("aria-labelledby");
+        else el.board.setAttribute("aria-labelledby", "title");
         el.menus.hidden = !view.menus.length;
         el.menus.replaceChildren(
           ...view.menus.map((menu) => {
@@ -461,9 +464,8 @@ function define() {
         if (request !== this.request) return; // a newer tab, or the sheet was closed
         el.board.removeAttribute("aria-busy");
         if (failure) {
-          const preview = failure.code === "preview";
-          el.status.textContent = preview ? view.text.preview : view.text.failed;
-          el.retry.hidden = preview;
+          el.status.textContent = view.text.failed;
+          el.retry.hidden = false;
           return;
         }
         el.rows.replaceChildren(...result.rows.map((entry, index) => this.row(entry, index)));

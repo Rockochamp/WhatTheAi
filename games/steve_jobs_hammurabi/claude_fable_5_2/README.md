@@ -10,7 +10,7 @@ What this edition changes is everything around those numbers.
 
 1. **A fixed fate.** All of a reign's luck (ten harvest yields, ten prices, every event roll) is drawn from one seed before year one. Decisions no longer change which random numbers come next, so two rulers can face exactly the same luck.
 2. **The scribe.** A built-in advisor that looks ahead on expected values only; it never sees the fate. It will set a plan for you three times per reign and explain why. When the reign ends, the game rules the same fate again with the scribe's advice every year and shows you the difference.
-3. **Today's fate.** One seed per UTC day for every player, with its own ranking. Because the luck is fixed, it can be replayed and learned.
+3. **Today's fate.** One seed per UTC day for every player. Because the luck is fixed, it can be replayed and learned.
 
 ## Interface
 
@@ -32,7 +32,7 @@ What this edition changes is everything around those numbers.
 
 Score is the population after the last resolved year. Ties rank reigns that used the scribe less above those that used it more. The player's name, the records on this device, the shared board and the rankings panel are the site's own, the same in every game: see `/js/rankings/README.md`. Records this edition kept under `fable_board_steve_jobs_hammurabi_claude_fable_5_2_v1` are carried over.
 
-On `whatthe.ai` a finished reign goes to the board `steve_jobs_hammurabi/claude_fable_5_2` of the site's own service (`/api`). Every reign counts for the all-time list; a daily reign also counts for that day's list. Records carry both `score` and `finalPawns` (the field the site's other Hammurabi boards go by). Scores are client-reported. If the service cannot be reached, the result screen says so, device records still work, and the result is sent on a later visit.
+On `whatthe.ai` a finished reign goes to the board `steve_jobs_hammurabi/claude_fable_5_2` of the site's own service (`/api`). Every reign counts for the week's list and the all-time list, a daily reign like any other. Records carry both `score` and `finalPawns` (the field the site's other Hammurabi boards go by). Scores are client-reported. If the service cannot be reached, the result screen says so, device records still work, and the result is sent on a later visit.
 
 ## Checks
 

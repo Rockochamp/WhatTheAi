@@ -9,14 +9,16 @@ edition of every game, and every edition has a board:
   game is the name in all of them. No game has a name mechanic of its own.
 - **Saving.** A finished game is kept on the device and sent to its board by itself. No game asks
   first.
-- **Records on the device.** The ten best results per board, kept in the browser.
+- **Records on the device.** The ten best results per board, kept in the browser. Games quote them
+  ("your best"); the panel lists them only on a copy of the page, where there are no shared boards.
 - **The shared boards.** One board per edition, kept by the site's own service (`/api`). A board
   only grows: a result is added once and never changed.
 - **This week.** Every board also reads as what arrived since Monday (UTC), and the best result of
   each finished week stays on as that week's champion. No game does anything for this.
 - **The words.** "You are number 4 in the rankings." reads the same after a round of Crazy Clicker as
   after a reign in Hammurabi, in English and in German.
-- **The panel.** One rankings panel, in the site's look, with the game's colour in its header.
+- **The panel.** One rankings panel, in the site's look, with the game's colour in its header. It
+  has the same two lists in every game: This week and Everyone.
 
 | File | What it holds |
 | --- | --- |
@@ -52,7 +54,7 @@ rankings.finish({ id: runId(), playerName: player.recordName, score, level }, {
 });
 
 // Any "Rankings" button.
-rankingsButton.onclick = () => rankings.open();          // or { scope: "week" }, { scope: "device" }
+rankingsButton.onclick = () => rankings.open();          // or { scope: "week" } to open on this week's list
 ```
 
 `finish` keeps the result on the device and, on the live site, sends it. `onStatus` receives the line
@@ -113,7 +115,8 @@ game made, with the moment the service took it as `timestamp`.
   count and the panel's first page. "Show the top 100" is a second read.
 - A result is added once. Sending it again changes nothing, so a result that may not have arrived is
   simply sent again. The answer says where it stands and how many games the board has counted.
-- A daily run counts for that day's list while the day is on, and for the all-time list for good.
+- A daily run carries its day, and the service can list a day's runs (`scope=today`). The panel does
+  not: a daily run counts for the week and for all time like any other.
 - "This week" is one read of the week's list and one of the champions before it. A week is named by
   its Monday (UTC); finished weeks never change, so their champions are kept for two minutes.
 - A place is counted up to 1000. Further down the result line says "Your result is in the rankings."

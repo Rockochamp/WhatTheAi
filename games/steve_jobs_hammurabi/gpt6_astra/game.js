@@ -11,7 +11,7 @@ import {
   player as identity,
   bindNameField,
   displayName,
-} from "./records.js?v=3";
+} from "./records.js?v=4";
 import { createMusic } from "./music.js?v=1";
 import { createKingdomScene } from "./scene.js?v=2";
 const $ = (id) => document.getElementById(id);
@@ -503,7 +503,7 @@ $("change-ruler").addEventListener("click", () => {
   window.scrollTo({ top: 0, behavior: "instant" });
 });
 // The rankings panel is the site's own, the same in every game on whatthe.ai.
-// data-rank is the list a button opens: "everyone" or "device".
+// Every button with data-rank opens it.
 for (const button of document.querySelectorAll("[data-rank]"))
   button.addEventListener("click", () =>
     rankings.open({ scope: button.dataset.rank }),
@@ -520,7 +520,7 @@ async function refreshPreview() {
     $("global-preview").textContent =
       error.code === "preview"
         ? "Global rankings open on whatthe.ai. Your preview reigns stay on this device."
-        : "The global board is temporarily unavailable. Your reigns on this device are ready.";
+        : "The global board is temporarily unavailable. Your reigns are kept on this device.";
   }
 }
 refreshPreview();

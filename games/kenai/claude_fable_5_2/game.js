@@ -2,7 +2,7 @@
 import { prefs, formatInt, runId, share, clamp } from "../../../js/fable/kit.js?v=1";
 import { Life, STATS, STAT_NAMES, MAX_AGE } from "./life.js?v=1";
 import { AMBITIONS, STAGES } from "./story.js?v=1";
-import { rankings, makeRecord, player, bindNameField } from "./records.js?v=3";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=4";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("ken_fable_"),

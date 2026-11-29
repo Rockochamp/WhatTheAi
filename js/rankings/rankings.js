@@ -11,7 +11,7 @@
 // touched inside functions that need them.
 import { ask, isLiveSite } from "../common/api.js?v=1";
 import { ANONYMOUS, NAME_MAX, cleanName } from "./names.js?v=1";
-import { openPanel } from "./panel.js?v=2";
+import { openPanel } from "./panel.js?v=3";
 
 // Shared boards are only used on the real site, so previews and copies never write to them.
 export { ANONYMOUS, NAME_MAX, cleanName, isLiveSite };
@@ -49,15 +49,12 @@ const TEXT = {
     title: "Rankings",
     by: (game, model) => `${game} by ${model}`,
     everyone: "Everyone",
-    today: "Today",
     week: "This week",
-    device: "This device",
     close: "Close rankings",
     you: "you",
     anonymous: "Anonymous",
     loading: "Loading the rankings…",
     empty: (noun) => `No ${noun[1]} here yet. Be the first.`,
-    emptyToday: (noun) => `Nobody has finished today’s ${noun[0]} yet. Be the first.`,
     emptyWeek: (noun) => `No ${noun[1]} this week yet. Be the first.`,
     weekNote: "A week runs from Monday to Sunday (UTC). Its best result stays on as that week’s champion.",
     champions: "Weekly champions",
@@ -93,15 +90,12 @@ const TEXT = {
     title: "Rangliste",
     by: (game, model) => `${game} von ${model}`,
     everyone: "Alle",
-    today: "Heute",
     week: "Diese Woche",
-    device: "Dieses Gerät",
     close: "Rangliste schliessen",
     you: "du",
     anonymous: "Anonym",
     loading: "Rangliste wird geladen …",
     empty: () => "Hier steht noch nichts. Hol dir den ersten Platz.",
-    emptyToday: () => "Heute steht hier noch nichts. Hol dir den ersten Platz.",
     emptyWeek: () => "Diese Woche steht hier noch nichts. Hol dir den ersten Platz.",
     weekNote: "Eine Woche läuft von Montag bis Sonntag (UTC). Ihr bestes Ergebnis bleibt als Wochensieg stehen.",
     champions: "Wochensiege",
@@ -367,7 +361,7 @@ const count = (n, lang) => Math.floor(n).toLocaleString(words(lang).locale);
  * @param {string[]} [rules.names]  Names the game likes to offer. Whoever would rather not type
  *        one can take one of these with a tap; it is the same site-wide name either way.
  * @param {string | (() => string)} [rules.lang]  "en" or "de".
- * @param {object} [env]  For tests: { storage, fetch, live, player }.
+ * @param {object} [env]  For tests: { storage, fetch, live, player, panel }.
  */
 export function createRankings(board, rules, env = {}) {
   const saved = box(env.storage);
@@ -541,7 +535,8 @@ export function createRankings(board, rules, env = {}) {
   let plays; // How many results the edition's boards have taken. It comes with every answer.
   /**
    * The best shared results. scope: "everyone", "week" (since Monday, UTC) or
-   * "today" (the shared daily run).
+   * "today" (the shared daily run of a game that has one; the rankings window
+   * does not list it).
    * A board is read a page at a time: one read serves every list of up to 25
    * rows (a game's own short list, the panel's first page and the place a new
    * result is given), a second one the panel's "show more". A day's or a
@@ -764,22 +759,30 @@ export function createRankings(board, rules, env = {}) {
     };
   }
   /**
-   * Opens the rankings. scope: "everyone", "week", "today" or "device"; by
-   * default, and for a scope this board does not have, the shared board on
-   * the live site and this device's records elsewhere. With `name: true` it opens as
-   * the small sheet that asks for the player's name, and closes when that is done.
+   * Opens the rankings. On whatthe.ai that is two lists, the same two in every
+   * game: this week's and everyone's. `scope` says which one shows first:
+   * "week" or "everyone" (the default, also for anything else a game asks
+   * for). A game that asks for the player's own records ("device") gets
+   * everyone's list as well: the player's results are marked there, and their
+   * best is shown with its place even when it is far down.
+   *
+   * A copy of the page has no shared lists. There the window shows the
+   * records kept on this device, and says why.
+   *
+   * With `name: true` it opens as the small sheet that asks for the player's
+   * name, and closes when that is done.
    */
   function open({ scope, part = null, onClose, name = false } = {}) {
     const text = words(lang());
-    // From the shortest stretch of time to the longest, then this device's own.
-    const tabs = [["week", text.week], ["everyone", text.everyone], ["device", text.device]];
-    if (board.daily) tabs.unshift(["today", text.today]);
-    return openPanel({
+    const shared = live();
+    // From the shorter stretch of time to the longer.
+    const tabs = shared ? [["week", text.week], ["everyone", text.everyone]] : [["device", ""]];
+    return (env.panel ?? openPanel)({
       text,
       color: board.color,
       subtitle: text.by(board.game, board.edition),
       tabs,
-      tab: tabs.some(([key]) => key === scope) ? scope : live() ? "everyone" : "device",
+      tab: !shared ? "device" : scope === "week" ? "week" : "everyone",
       menus: (rules.parts ?? []).map((menu) => ({
         ...menu,
         label: typeof menu.label === "function" ? menu.label(lang()) : menu.label,
@@ -799,12 +802,13 @@ export function createRankings(board, rules, env = {}) {
           return {
             rows: device(chosen).map((record, index) => ({ ...row(record, index), focus: record.id === latest })),
             empty: text.emptyDevice(noun()),
+            note: text.preview,
             about,
           };
         const ids = mine();
         const records = await top({ scope: tab, part: chosen, limit });
         const rows = records.map((record, index) => ({ ...row(record, index), mine: ids.has(record.id) }));
-        const empty = tab === "today" ? text.emptyToday(noun()) : tab === "week" ? text.emptyWeek(noun()) : text.empty(noun());
+        const empty = tab === "week" ? text.emptyWeek(noun()) : text.empty(noun());
         const result = { rows, empty, about };
         // One row is the player's: the game just played, or else their best.
         const at = (id) => rows.find((entry) => entry.id === id);
@@ -821,7 +825,6 @@ export function createRankings(board, rules, env = {}) {
         }
         own ??= result.pinned ? null : rows.find((entry) => entry.mine);
         if (own) own.focus = true;
-        if (tab === "today") return result;
         result.more = records.length >= limit && limit < 100;
         if (tab === "week") {
           // Under this week's list: who won the weeks before. The list stands without it.
