@@ -16,4 +16,4 @@ Every board counts its finished games. The homepage and the model comparison sho
 
 ## What visitors share
 
-The rankings and the board of Yes! I Said It. are the only things shared between visitors. Both are kept by the site's own small service in [`api/`](api/README.md): a Cloudflare Worker and a D1 database on Cloudflare's free plan. It stores a name and a result, or a statement and its votes, and nothing about who sent them. Pages reach it through `js/common/api.js`.
+The rankings and the board of Yes! I Said It. are the only things shared between visitors. Both are kept by the site's own small service in [`api/`](api/README.md): a Cloudflare Worker and a D1 database on Cloudflare's free plan. It stores a name and a result, or a statement and its votes, and nothing about who sent them. Pages reach it through `js/common/api.js`. Before a statement is kept, Cloudflare Turnstile confirms that a person is writing: out of sight, or in a small sheet when it has to ask (`js/said/human.js`, and `api/src/person.js` on the service's side).

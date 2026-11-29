@@ -5,7 +5,8 @@ export class Problem extends Error {
   /**
    * @param {number} status  HTTP status.
    * @param {string} code    A word a page can act on: "invalid", "forbidden", "not_found",
-   *                         "too_large", "rate_limited", "unavailable" or "internal".
+   *                         "too_large", "rate_limited", "unavailable" or "internal"; for a
+   *                         statement also "not_checked" and "not_set_up" (person.js).
    * @param {string} [message]  A sentence for a person.
    */
   constructor(status, code, message = code) {

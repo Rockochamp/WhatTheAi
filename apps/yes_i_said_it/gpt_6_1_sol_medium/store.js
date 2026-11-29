@@ -2,7 +2,7 @@
 // kept by the site's own service; js/said/board.js reads and writes them for
 // every edition of the app.
 import { PAGE_SIZE, VOTE_KEY, normalizePost, validateText, validId, voteChange } from './core.js';
-import { openBoard } from '../../../js/said/board.js?v=1';
+import { openBoard } from '../../../js/said/board.js?v=2';
 
 
 export function readStorage(key, fallback) {

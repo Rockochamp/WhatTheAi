@@ -64,10 +64,22 @@ export function d1(sqlite = new DatabaseSync(":memory:"), log = () => {}) {
  * just created and has nothing yet, and "first" for one left as the first
  * version of the service made it (see FIRST_SCHEMA below).
  */
-export function fakeService({ offline = false, tables = true, limits = {} } = {}) {
+export function fakeService({ offline = false, tables = true, limits = {}, turnstile = null } = {}) {
   const sqlite = new DatabaseSync(":memory:");
   const statements = [];
-  const env = { DB: d1(sqlite, (entry) => statements.push(entry)), ...limits };
+  const env = { DB: d1(sqlite, (entry) => statements.push(entry)), ...limits, ...(turnstile ? { TURNSTILE_SECRET: turnstile.secret } : {}) };
+  /** What the service asked Turnstile, where the check that a person is writing is on. */
+  const verified = [];
+  /** And how it asked: the options of each of those requests. */
+  const verifying = [];
+  // Turnstile's side of that check: `turnstile.verify` answers for a token as Cloudflare would.
+  const siteverify = async (url, init) => {
+    const asked = JSON.parse(init.body);
+    verified.push({ url: String(url), ...asked });
+    verifying.push(init);
+    if (turnstile.down) throw new TypeError("fetch failed");
+    return Response.json(turnstile.verify(asked.response, asked));
+  };
   let clock = Date.parse("2026-11-28T12:00:00Z");
   const all = (sql, ...values) => sqlite.prepare(sql).all(...values).map((row) => ({ ...row }));
 
@@ -78,6 +90,8 @@ export function fakeService({ offline = false, tables = true, limits = {} } = {}
     calls: [],
     /** Every SQL statement the service ran: { sql, values }. */
     statements,
+    verified,
+    verifying,
     offline,
     /** The time the service believes it is. Each request that writes moves it on a second. */
     get now() {
@@ -95,7 +109,7 @@ export function fakeService({ offline = false, tables = true, limits = {} } = {}
       if (method !== "GET") clock += 1000;
       const headers = { Origin: ORIGIN, ...(init.headers ?? {}) };
       for (const [key, value] of Object.entries(headers)) if (value === null) delete headers[key];
-      return handle(new Request(address, { method, headers, body: init.body }), env, { now: clock });
+      return handle(new Request(address, { method, headers, body: init.body }), env, { now: clock, fetch: siteverify });
     },
     /** One request, answered: { status, body, headers }. */
     async call(method, path, body, headers) {

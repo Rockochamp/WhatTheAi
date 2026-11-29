@@ -1,7 +1,7 @@
 // Yes! I Said It. (Claude Fable 5.2): the page.
 import { hashString } from "../../../js/fable/kit.js?v=1";
 import { MAX_LENGTH, HIDDEN_KEY, COOLDOWN_MS, SPARKS, MODES, validId, split, sortPosts, statements, deck, roomRecord, relativeTime, signScale, strongLanguage } from "./core.js?v=1";
-import { connect, readJson, writeJson, readVotes } from "./store.js?v=2";
+import { connect, readJson, writeJson, readVotes } from "./store.js?v=3";
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = "yesisaidit_fable_draft";

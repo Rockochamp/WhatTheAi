@@ -122,13 +122,16 @@ export async function readThread(db, id, query) {
 }
 
 /**
- * POST /v1/said   { text, parentId? }
- * Answers { post }.
+ * POST /v1/said   { text, parentId?, token? }
+ * Answers { post }. `allowed`, where there is one, is asked once what was sent
+ * can be read as a statement and before it is kept: it throws to turn the
+ * statement down (see person.js for the check that a person is writing).
  */
-export async function addPost(db, body, now) {
+export async function addPost(db, body, now, allowed = null) {
   const text = textOf(body.text);
   const parent = body.parentId ?? null;
   if (parent !== null && (typeof parent !== "string" || !ID.test(parent))) throw invalid("That statement cannot be replied to.");
+  if (allowed) await allowed();
   const id = newId();
   // A reply is only written if what it answers is still there, in the same step.
   const statement =

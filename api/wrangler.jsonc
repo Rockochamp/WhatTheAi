@@ -12,6 +12,11 @@
   // Errors are logged. Requests are not, so no visitor's address is kept anywhere.
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
 
+  // Not in this file, and never in the repository: TURNSTILE_SECRET, a secret set on the Worker in the
+  // Cloudflare dashboard (Settings, Variables and Secrets). With it, a statement of Yes! I Said It. is
+  // only kept once Turnstile confirms a person wrote it; without it, nothing is checked. A deploy
+  // leaves secrets as they are.
+
   // Where everything is kept. The tables are created by the service itself.
   "d1_databases": [
     { "binding": "DB", "database_name": "whattheai", "database_id": "beac8e23-677b-4c8e-a601-59befa7eacec" }
