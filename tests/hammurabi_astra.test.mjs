@@ -340,6 +340,7 @@ test("A reign sent twice is recorded once and counted once (stand-in database)",
     score: "0 people",
     detail: "Ended in year 4",
   });
+  assert.equal(rules.row(record("x", 1)).score, "1 person");
 });
 test("A name may be as long as anywhere else on the site", () => {
   assert.equal(validRecord({ ...record("one"), playerName: "Sixteen letters!" }), true);

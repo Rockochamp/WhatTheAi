@@ -58,7 +58,7 @@ export const rules = {
   compare: compareRecords,
   row: (r) => ({
     score: `Level ${r.level}`,
-    detail: `${r.score} asteroids, ${flightTime(r.elapsed)}`,
+    detail: `${r.score} asteroid${r.score === 1 ? "" : "s"}, ${flightTime(r.elapsed)}`,
   }),
   ceiling: 100000000,
 };

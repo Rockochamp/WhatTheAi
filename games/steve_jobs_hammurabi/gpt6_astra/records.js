@@ -66,7 +66,7 @@ export const rules = {
   // More people first, then the longer reign; between equals the earlier one.
   compare: (a, b) => b.finalPawns - a.finalPawns || b.finalYear - a.finalYear,
   row: (r) => ({
-    score: `${r.finalPawns.toLocaleString("en-US")} people`,
+    score: r.finalPawns === 1 ? "1 person" : `${r.finalPawns.toLocaleString("en-US")} people`,
     detail: r.finalYear === 10 ? "10 years completed" : `Ended in year ${r.finalYear}`,
   }),
   ceiling: 600,

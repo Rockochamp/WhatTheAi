@@ -455,6 +455,7 @@ test("a run sent twice is recorded once and counted once (stand-in database)", a
     score: "Level 71",
     detail: "700 asteroids, 0:35",
   });
+  assert.equal(rules.row({ ...record, score: 1, level: 1 }).detail.split(",")[0], "1 asteroid");
 });
 
 test("level rankings exclude old point runs and prefer progress over style", () => {

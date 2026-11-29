@@ -43,7 +43,10 @@ export function makeRecord({ state, counsels, mode, day }, playerName, id) {
 export const rules = {
   valid: validRecord,
   compare: compareRecords,
-  row: (r) => ({ score: `${r.score.toLocaleString("en-US")} people`, detail: r.counsels ? `scribe ×${r.counsels}` : "unaided" }),
+  row: (r) => ({
+    score: r.score === 1 ? "1 person" : `${r.score.toLocaleString("en-US")} people`,
+    detail: r.counsels ? `scribe ×${r.counsels}` : "unaided",
+  }),
   ceiling: RULES.people + RULES.arrivalCap * RULES.years,
 };
 export const rankings = createRankings(BOARD, rules);
