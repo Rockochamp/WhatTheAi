@@ -288,6 +288,7 @@ function define() {
         el.title.textContent = text.title;
         el.subtitle.textContent = view.subtitle;
         el.close.setAttribute("aria-label", text.close);
+        el.dialog.lang = text.locale; // read aloud in the language it is written in, whatever the page says
         el.retry.textContent = text.retry;
         el.tabs.replaceChildren(
           ...view.tabs.map(([key, label]) => {

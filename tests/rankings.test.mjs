@@ -447,10 +447,15 @@ test("one read of a board serves a game's short list, a new result's place and t
 });
 
 test("between equal results the earlier one stands first", async () => {
-  const { rankings } = setup();
+  const { rankings, db, board } = setup();
   await rankings.submit(run("first", 50, "Early"));
   await rankings.submit(run("second", 50, "Late"));
   assert.deepEqual((await rankings.top()).map((r) => r.playerName), ["Early", "Late"]);
+  // The database writes a whole second without its fraction; read as text that would sort after ".5".
+  db.seed(board.collection, "z-half", { ...toFields({ playerName: "Half past", score: 70 }), timestamp: { timestampValue: "2026-01-01T10:00:00.500Z" } });
+  db.seed(board.collection, "a-whole", { ...toFields({ playerName: "On the dot", score: 70 }), timestamp: { timestampValue: "2026-01-01T10:00:00Z" } });
+  await rankings.submit(run("third", 1, "Refresh"));
+  assert.deepEqual((await rankings.top()).map((r) => r.playerName).slice(0, 2), ["On the dot", "Half past"]);
 });
 
 /* ------------------------------------------------------- kinds of board */

@@ -439,7 +439,7 @@ const counterWrite = (stats) => ({
   updateTransforms: [{ fieldPath: "totalGamesPlayed", increment: { integerValue: "1" } }],
 });
 
-/** Counts the rows that beat a score. Rows above `ceiling` are not ones a game could have made. */
+/** Counts the rows at least as good as a score. Rows above `ceiling` are not ones a game could have made. */
 export function countBody({ collection, order, atLeast, ceiling }) {
   const asGood = { fieldFilter: { field: field(order), op: "GREATER_THAN_OR_EQUAL", value: toValue(atLeast) } };
   const real = { fieldFilter: { field: field(order), op: "LESS_THAN_OR_EQUAL", value: toValue(ceiling ?? 0) } };
@@ -518,11 +518,16 @@ export function createRankings(board, rules, env = {}) {
     }
   };
   const compare = rules.compare ?? ((a, b) => b[order] - a[order]);
-  // Between equal results the earlier one keeps its place.
+  // Between equal results the earlier one keeps its place. A row's server time is text
+  // ("2026-11-20T10:00:00.5Z"), a record's own `createdAt` a number; both are a moment.
+  const moment = (record) => {
+    const time = record.timestamp ?? record.createdAt;
+    return typeof time === "string" ? Date.parse(time) : time;
+  };
   const earlier = (a, b) => {
-    const x = a.timestamp ?? a.createdAt,
-      y = b.timestamp ?? b.createdAt;
-    return x && y && typeof x === typeof y ? (x < y ? -1 : x > y ? 1 : 0) : 0;
+    const x = moment(a),
+      y = moment(b);
+    return Number.isFinite(x) && Number.isFinite(y) ? Math.sign(x - y) : 0;
   };
   const best = (a, b) => compare(a, b) || earlier(a, b);
   const partOf = (record) => rules.partOf?.(record) ?? null;
