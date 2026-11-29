@@ -9,14 +9,12 @@ import {
 } from "./engine.js?v=4";
 import { Renderer } from "./renderer.js?v=4";
 import {
-  readRecords,
   readSessionRecords,
   addSessionRecord,
-  addRecord,
-  fetchGlobalRecords,
-  saveGlobalRecord,
-  isLiveSite,
-} from "./records.js?v=4";
+  rankings,
+  player,
+  bindNameField,
+} from "./records.js?v=5";
 const $ = (id) => document.getElementById(id),
   canvas = $("space"),
   stage = $("stage");
@@ -46,14 +44,10 @@ const scoreText = (value) => Math.floor(value).toLocaleString("en-US");
 const timeText = (value) =>
   `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, "0")}`;
 let flight = new Flight(),
-  records = readRecords(storage),
-  rounds = readSessionRecords(tabStorage),
-  pilot = pref("cosmic_dodge_astra_pilot", "");
+  rounds = readSessionRecords(tabStorage);
 let runId = "",
   generation = 0,
-  board = "session",
-  roundNumber = rounds.reduce((max, record) => Math.max(max, record.round), 0),
-  boardRequest = 0;
+  roundNumber = rounds.reduce((max, record) => Math.max(max, record.round), 0);
 const keys = new Set(),
   steering = new DragSteering();
 let lastTime = 0,
@@ -131,94 +125,14 @@ function motionUI() {
   $("motion-button").textContent = `Reduce effects: ${reduced ? "on" : "off"}`;
   $("motion-button").setAttribute("aria-pressed", String(reduced));
 }
-function showBoard(items, status) {
-  $("leaderboard").replaceChildren();
-  items.forEach((record, index) => {
-    const item = document.createElement("li"),
-      rank = document.createElement("span"),
-      name = document.createElement("span"),
-      score = document.createElement("span");
-    rank.className = "rank";
-    rank.textContent = String(index + 1).padStart(2, "0");
-    name.className = "pilot";
-    const title = document.createElement("strong"),
-      detail = document.createElement("small");
-    title.textContent =
-      board === "session"
-        ? `Round ${record.round} · ${record.playerName}`
-        : record.playerName;
-    detail.textContent = `${record.score} asteroids · ${timeText(record.elapsed)}`;
-    name.append(title, detail);
-    if (board === "session" && record.id === runId)
-      item.classList.add("latest-round");
-    score.className = "points";
-    score.textContent = `LVL ${record.level}`;
-    score.title = `${record.score} asteroids cleared · ${timeText(record.elapsed)}`;
-    item.append(rank, name, score);
-    $("leaderboard").append(item);
-  });
-  $("board-status").textContent = status;
-}
-async function renderBoard() {
-  const request = ++boardRequest;
-  $("personal-best").textContent = records.length
-    ? `LEVEL ${records[0].level}`
-    : "—";
-  $("personal-best-caption").textContent = records.length
-    ? `${records[0].playerName} · ${timeText(records[0].elapsed)} in flight`
+// The start screen quotes the best run on this device; the full lists are in
+// the site's rankings panel.
+function showBest() {
+  const best = rankings.device()[0];
+  $("personal-best").textContent = best ? `LEVEL ${best.level}` : "—";
+  $("personal-best-caption").textContent = best
+    ? `${best.playerName} · ${timeText(best.elapsed)} in flight`
     : "Your next great run starts here.";
-  for (const scope of ["session", "local", "global"]) {
-    $(`${scope}-tab`).classList.toggle("active", scope === board);
-    $(`${scope}-tab`).setAttribute("aria-pressed", String(scope === board));
-  }
-  $("board-heading").textContent =
-    board === "session"
-      ? "Session ranking"
-      : board === "global"
-        ? "Global ranking"
-        : "Device bests";
-  if (board === "session") {
-    showBoard(
-      rounds,
-      rounds.length
-        ? `${rounds.length} completed ${rounds.length === 1 ? "round" : "rounds"} in this tab. Every round is kept, including ties. Highest level first.`
-        : "No rounds yet. Play a round to start your session ranking. Your rounds stay here when you refresh this tab.",
-    );
-    return;
-  }
-  if (board === "local") {
-    showBoard(
-      records,
-      records.length
-        ? "Ranked by level, then asteroids cleared. Your top ten on this device."
-        : "Clear skies. Your first flight is waiting.",
-    );
-    return;
-  }
-  if (!isLiveSite()) {
-    showBoard(
-      [],
-      "Worldwide scores are available on whatthe.ai. Your flights here are saved on this device.",
-    );
-    return;
-  }
-  showBoard([], "Loading global ranking…");
-  try {
-    const items = await fetchGlobalRecords();
-    if (request === boardRequest)
-      showBoard(
-        items,
-        items.length
-          ? "Highest levels worldwide. Ties use asteroids cleared."
-          : "Be the first to leave your mark.",
-      );
-  } catch {
-    if (request === boardRequest)
-      showBoard(
-        [],
-        "Global ranking is unavailable. Your session and device rankings still work. Tap Global to retry.",
-      );
-  }
 }
 function view(name) {
   stage.dataset.state = flight.status;
@@ -296,7 +210,7 @@ function hangar() {
   accumulator = 0;
   endAt = 0;
   view("start");
-  renderBoard();
+  showBest();
   $("launch-form").querySelector("button").focus({ preventScroll: true });
 }
 function phase() {
@@ -306,7 +220,7 @@ function phase() {
     updateHUD();
   }
 }
-async function finishFlight(showResults = true) {
+function finishFlight(showResults = true) {
   clearInput();
   accumulator = 0;
   endAt = 0;
@@ -314,7 +228,7 @@ async function finishFlight(showResults = true) {
   const record = {
     id: runId,
     round: roundNumber,
-    playerName: pilot || "Anonymous",
+    playerName: player.recordName,
     score: flight.score,
     elapsed: Number(flight.elapsed.toFixed(2)),
     level: flight.level,
@@ -324,9 +238,7 @@ async function finishFlight(showResults = true) {
     style: flight.bonus,
     ruleset: 3,
   };
-  const previousBest = records[0]?.score ?? -1,
-    saved = addRecord(records, record, storage);
-  records = saved.records;
+  const previousBest = rankings.device()[0]?.score ?? -1;
   rounds = addSessionRecord(rounds, record, tabStorage);
   const sessionPlace = rounds.findIndex((entry) => entry.id === record.id) + 1;
   $("round-summary").textContent =
@@ -339,30 +251,16 @@ async function finishFlight(showResults = true) {
   $("final-time").textContent = timeText(record.elapsed);
   $("final-near").textContent = record.nearMisses;
   $("final-stars").textContent = record.score;
-  const local = saved.persisted
-    ? "Saved on this device."
-    : "Saved for this session. Device storage is unavailable.";
-  $("save-status").textContent = isLiveSite()
-    ? `${local} Syncing worldwide…`
-    : local;
   if (showResults) {
     view("result");
     $("restart-button").focus({ preventScroll: true });
   }
-  renderBoard();
-  if (isLiveSite()) {
-    try {
-      await saveGlobalRecord(record);
-      if (token === generation) {
-        $("save-status").textContent = `${local} Worldwide level recorded.`;
-        if (board === "global") renderBoard();
-      }
-    } catch {
-      if (token === generation)
-        $("save-status").textContent =
-          `${local} Worldwide sync could not be confirmed.`;
-    }
-  }
+  // Kept on this device and, on whatthe.ai, sent to the rankings.
+  rankings.finish(record, {
+    onStatus: (message) =>
+      token === generation && ($("save-status").textContent = message),
+  });
+  showBest();
 }
 function updateHUD() {
   $("score").textContent = String(flight.level).padStart(2, "0");
@@ -496,21 +394,11 @@ function frame(timestamp) {
   if (!document.hidden) renderer.draw(flight, clock, dt, reduced);
   requestAnimationFrame(frame);
 }
-$("pilot-name").value = pilot;
+// The nickname is the player's name on the whole site, not only here.
+const nickname = bindNameField($("pilot-name"), { error: $("name-error") });
 $("launch-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const name = $("pilot-name").value.trim().replace(/\s+/g, " ").slice(0, 16);
-  const blocked =
-    typeof offensiveWords !== "undefined" &&
-    offensiveWords.some((word) => name.toLowerCase().includes(word));
-  if (blocked) {
-    $("name-error").textContent = "Please choose another nickname.";
-    $("pilot-name").focus();
-    return;
-  }
-  pilot = name;
-  setPref("cosmic_dodge_astra_pilot", pilot);
-  $("name-error").textContent = "";
+  if (!nickname.commit()) return;
   startFlight();
 });
 $("restart-button").addEventListener("click", startFlight);
@@ -529,20 +417,15 @@ $("phase-button").addEventListener("pointerdown", (event) => {
 $("phase-button").addEventListener("click", (event) => {
   if (event.detail === 0) phase();
 });
-for (const scope of ["session", "local", "global"]) {
-  $(`${scope}-tab`).addEventListener("click", () => {
-    board = scope;
-    renderBoard();
-  });
-}
 function openDialog(id) {
   pauseFlight();
   $(id).showModal();
 }
-function openRankings(scope = "session") {
-  board = scope;
-  openDialog("records-dialog");
-  renderBoard();
+// The rankings panel is the site's own, the same in every game on whatthe.ai.
+// scope: "everyone" or "device"; without one it opens on the shared board.
+function openRankings(scope) {
+  pauseFlight();
+  rankings.open({ scope });
 }
 $("records-button").addEventListener("click", () => openRankings());
 document
@@ -679,7 +562,7 @@ document.addEventListener("visibilitychange", () => {
 new ResizeObserver(resize).observe(stage);
 soundUI();
 motionUI();
-renderBoard();
+showBest();
 resize();
 view("start");
 requestAnimationFrame(frame);

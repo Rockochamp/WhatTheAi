@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#1c2340" />
     <link rel="icon" href="/images/favicon.ico" />
     <link rel="preload" href="/fonts/fredoka-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="game.css?v=2" />
-    <script type="module" src="game.js?v=2"></script>
+    <link rel="stylesheet" href="game.css?v=3" />
+    <script type="module" src="game.js?v=3"></script>
 <title>Leos Smash Racer — Claude Fable 5.2 | What the Ai</title>
 <meta name="description" content="Play Leos Smash Racer by Claude Fable 5.2: a 3D toy road for small children. Smash block towers, chain up to ×5, boost past seven rivals. English and German." />
 <link rel="canonical" href="https://whatthe.ai/games/leo_smash_race/claude_fable_5_2/game.html" />
@@ -49,9 +49,7 @@
           <div class="picks tracks" id="tracks" role="radiogroup" aria-label="Road"></div>
           <label class="helper"><input type="checkbox" id="assist" checked /> <span data-t="helper">Helper on: the car steers a little by itself</span></label>
           <div class="alias">
-            <span data-t="alias">Racing name:</span>
-            <select id="alias-a" aria-label="First word"></select>
-            <select id="alias-b" aria-label="Second word"></select>
+            <button id="btn-name" type="button"></button>
           </div>
           <div class="go-row">
             <button class="primary" id="btn-cube" type="button" data-t="cubeFirst">Cube first, for a full boost</button>
@@ -106,18 +104,6 @@
       <p class="credit">Made with Claude Fable 5.2</p>
     </main>
 
-    <dialog id="dlg-ranks" aria-labelledby="ranks-title">
-      <div class="dlg-head">
-        <h2 id="ranks-title" data-t="ranks">Rankings</h2>
-        <button class="chip icon" type="button" data-close aria-label="Close">×</button>
-      </div>
-      <div class="tabs" role="group" aria-label="Ranking">
-        <button type="button" data-board="global" aria-pressed="false" data-t="everyone">Everyone</button>
-        <button type="button" data-board="local" aria-pressed="true" data-t="device">This device</button>
-      </div>
-      <ol class="board" id="board"></ol>
-      <p class="status" id="board-status" role="status"></p>
-    </dialog>
     <noscript>Leos Smash Racer needs JavaScript. The <a href="/games/leo_smash_race/index.html">guide</a> explains the game.</noscript>
   </body>
 </html>

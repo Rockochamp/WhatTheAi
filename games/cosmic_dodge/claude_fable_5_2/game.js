@@ -1,9 +1,9 @@
 // Page lifecycle, input and instruments for Cosmic Dodge (Claude Fable 5.2).
-import { clamp, prefs, cleanName, nameAllowed, dayKey, formatInt, formatTime, runId, share, isLiveSite } from "../../../js/fable/kit.js?v=1";
+import { clamp, prefs, dayKey, formatInt, formatTime, runId, share } from "../../../js/fable/kit.js?v=1";
 import { Run, autopilot, STEP, fieldWidth, dailySeed } from "./engine.js?v=1";
 import { Renderer } from "./renderer.js?v=1";
 import { Score } from "./audio.js?v=1";
-import { board, makeRecord } from "./records.js?v=1";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const game = $("game"),
@@ -18,8 +18,7 @@ const ROMAN = ["", " II", " III", " IV", " V", " VI", " VII", " VIII", " IX", " 
 
 let reduced = store.get("reduced", String(motion.matches)) === "true",
   muted = store.get("muted", "false") === "true",
-  mode = store.get("mode", "endless") === "daily" ? "daily" : "endless",
-  pilot = cleanName(store.get("name", ""));
+  mode = store.get("mode", "endless") === "daily" ? "daily" : "endless";
 score.sound.muted = muted;
 score.sound.musicVolume = clamp(Number(store.get("music", "0.6")) || 0, 0, 1);
 
@@ -111,7 +110,7 @@ function pollPad() {
   if (start && !pad.start) togglePause();
   if (go && !pad.go && document.activeElement?.tagName !== "INPUT") {
     if (state === "over") launch();
-    else if (state === "menu" && !document.querySelector("dialog[open]")) $("launch").requestSubmit();
+    else if (state === "menu" && !document.querySelector("dialog[open], whattheai-rankings[open]")) $("launch").requestSubmit();
   }
   pad.start = start;
   pad.go = go;
@@ -364,13 +363,12 @@ function toMenu() {
   showBest();
 }
 function showBest() {
-  const best = board.readLocal()[0];
+  const best = rankings.device()[0];
   $("best").textContent = best ? `${formatInt(best.score)} at level ${best.level}` : "no runs yet";
 }
 function showResult() {
   setState("over");
-  const previous = board.readLocal()[0]?.score ?? 0,
-    record = makeRecord(run, pilot, id),
+  const mine = id,
     status = $("save-status");
   $("final-score").textContent = formatInt(run.score);
   $("final-line").textContent = `Level ${run.level} in ${sectorLabel(run)}${run.mode === "daily" ? `, today’s run` : ""}.`;
@@ -378,60 +376,23 @@ function showResult() {
   $("st-mult").textContent = `×${run.bestMultiplier}`;
   $("st-time").textContent = formatTime(run.time);
   $("st-warp").textContent = `${run.warpTime.toFixed(1)} s`;
-  $("over-title").textContent = run.score > previous && previous > 0 ? "New personal best" : "Run over";
-  const { persisted } = board.addLocal(record);
-  const local = persisted ? "Saved on this device." : "This browser blocks storage, so the score lasts until you close the tab.";
+  $("over-title").textContent = "Run over";
   if (run.score <= 0) status.textContent = "No points this time. Graze a rock to get on the board.";
-  else if (!isLiveSite()) status.textContent = `${local} Shared rankings work on whatthe.ai.`;
   else {
-    const which = run.mode === "daily" ? "today’s ranking and the all-time ranking" : "the all-time ranking",
-      mine = id;
-    status.textContent = `Sending your score to ${which}…`;
-    board.saveGlobal(record, { sub: run.mode === "daily" ? "_daily" : "" }).then(
-      () => mine === id && (status.textContent = `Your score is in ${which}.`),
-      () => mine === id && (status.textContent = `Could not reach the shared ranking. ${local}`),
-    );
+    // Kept on this device and, on whatthe.ai, sent to the rankings. A daily run counts for today and for all time.
+    const result = rankings.finish(makeRecord(run, player.recordName, id), {
+      onStatus: (message) => mine === id && (status.textContent = message),
+    });
+    if (result.improved) $("over-title").textContent = "New personal best";
   }
   $("btn-again").focus();
 }
 
 /* ---------------------------------------------------------- rankings */
-let boardRequest = 0;
-function fillBoard(records, emptyText) {
-  const list = $("board");
-  list.replaceChildren();
-  records.forEach((r, i) => {
-    const li = document.createElement("li");
-    if (r.id === id) li.className = "me";
-    for (const [cls, text] of [["", i + 1], ["name", r.playerName], ["extra", `Level ${r.level}`], ["score", formatInt(r.score)]]) {
-      const span = document.createElement("span");
-      if (cls) span.className = cls;
-      span.textContent = text;
-      li.append(span);
-    }
-    list.append(li);
-  });
-  $("board-status").textContent = records.length ? "" : emptyText;
-}
-async function openBoard(which) {
-  const request = ++boardRequest;
-  for (const tab of document.querySelectorAll("#dlg-ranks [data-board]"))
-    tab.setAttribute("aria-pressed", String(tab.dataset.board === which));
-  if (!$("dlg-ranks").open) $("dlg-ranks").showModal();
-  if (which === "local") return fillBoard(board.readLocal(), "No runs on this device yet. Launch one.");
-  fillBoard([], isLiveSite() ? "Loading…" : "Shared rankings work on whatthe.ai. This is a preview copy.");
-  if (!isLiveSite()) return;
-  try {
-    const records =
-      which === "daily"
-        ? await board.fetchGlobal({ limit: 20, where: ["day", dayKey()], sub: "_daily" })
-        : // all time means every run: the free ones and the daily ones
-          board.rank((await Promise.all([board.fetchGlobal({ limit: 20 }), board.fetchGlobal({ limit: 20, sub: "_daily" })])).flat(), 20);
-    if (request === boardRequest)
-      fillBoard(records, which === "daily" ? "Nobody has flown today’s run yet. Be the first." : "No scores yet. Be the first.");
-  } catch {
-    if (request === boardRequest) fillBoard([], "The shared ranking did not answer. Try again in a moment.");
-  }
+// The panel is the site's own, the same in every game on whatthe.ai.
+function openRankings(scope) {
+  if (state === "playing") togglePause();
+  rankings.open({ scope });
 }
 
 /* ---------------------------------------------------------- controls */
@@ -465,18 +426,11 @@ for (const radio of document.querySelectorAll('input[name="mode"]')) {
   radio.checked = radio.value === mode;
   radio.addEventListener("change", () => radio.checked && setMode(radio.value));
 }
-$("pilot").value = pilot;
+// The nickname is the player's name on the whole site, not only here.
+const nickname = bindNameField($("pilot"), { error: $("name-error") });
 $("launch").addEventListener("submit", (e) => {
   e.preventDefault();
-  const name = cleanName($("pilot").value);
-  if (name && !nameAllowed(name)) {
-    $("name-error").textContent = "Please pick a different nickname.";
-    $("pilot").focus();
-    return;
-  }
-  $("name-error").textContent = "";
-  pilot = name;
-  store.set("name", name);
+  if (!nickname.commit()) return;
   score.unlock();
   launch();
 });
@@ -485,9 +439,9 @@ $("btn-menu").addEventListener("click", toMenu);
 $("btn-quit").addEventListener("click", toMenu);
 $("btn-resume").addEventListener("click", resume);
 $("btn-pause").addEventListener("click", togglePause);
-$("btn-ranks").addEventListener("click", () => openBoard(mode === "daily" ? "daily" : "global"));
-$("btn-over-ranks").addEventListener("click", () => openBoard(run?.mode === "daily" ? "daily" : "global"));
-$("btn-best").addEventListener("click", () => openBoard("local"));
+$("btn-ranks").addEventListener("click", () => openRankings(mode === "daily" ? "today" : "everyone"));
+$("btn-over-ranks").addEventListener("click", () => openRankings(run?.mode === "daily" ? "today" : "everyone"));
+$("btn-best").addEventListener("click", () => openRankings("device"));
 $("btn-help").addEventListener("click", () => $("dlg-help").showModal());
 $("btn-sound").addEventListener("click", () => setMuted(!muted));
 $("btn-motion").addEventListener("click", () => setReduced(!reduced));
@@ -510,8 +464,6 @@ $("music-volume").addEventListener("input", (e) => {
   score.sound.setMusicVolume(v);
   store.set("music", v);
 });
-for (const tab of document.querySelectorAll("#dlg-ranks [data-board]"))
-  tab.addEventListener("click", () => openBoard(tab.dataset.board));
 for (const dialog of document.querySelectorAll("dialog")) {
   dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());

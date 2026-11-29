@@ -1,15 +1,20 @@
-import { createBoard } from "../../../js/fable/kit.js?v=1";
+// Journey records: what one journey looks like and how two compare. Keeping
+// them on this device, the shared board and the rankings panel are the
+// site's (js/rankings).
+import { createRankings, player } from "../../../js/rankings/rankings.js?v=1";
+import { BOARDS } from "../../../js/rankings/boards.js?v=1";
 import { RULESET, PLACES, buildWorld, maxScore } from "./world.js?v=1";
 
-export const SLUG = "leo_fire_evolution_claude_fable_5_2_v1";
-// Names are put together from two lists; nobody types anything.
+export const BOARD = BOARDS["leo_fire_evolution/claude_fable_5_2"];
+// A journey is made under the one name the player has on the whole site. This
+// game's names used to be put together from these two lists; now they are
+// offered next to the name field, so a child can still take one with a tap.
 export const NAME_A = ["Little", "Brave", "Bright", "Golden", "Wild", "Kind", "Swift", "Sunny"];
 export const NAME_B = ["Spark", "Ember", "Cub", "Flame", "Lion", "Comet", "Lantern", "Star"];
-export const validName = (name) => {
-  if (typeof name !== "string") return false;
-  const [a, b, ...rest] = name.split(" ");
-  return rest.length === 0 && NAME_A.includes(a) && NAME_B.includes(b);
-};
+export const CUB_NAMES = NAME_A.map((word, i) => `${word} ${NAME_B[i]}`);
+/** The name this device picked before, if it picked one. */
+export const pickedName = (a, b) =>
+  a || b ? `${NAME_A.includes(a) ? a : NAME_A[0]} ${NAME_B.includes(b) ? b : NAME_B[0]}` : "";
 /** The most a journey can have scored after its first n places. */
 export const MAX_TOTAL = PLACES.reduce((sums, _, i) => [...sums, sums[i] + maxScore(buildWorld(i))], [0]);
 const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
@@ -19,7 +24,9 @@ export const validRecord = (r) =>
   typeof r.id === "string" &&
   r.id.length > 0 &&
   r.id.length <= 64 &&
-  validName(r.playerName) &&
+  typeof r.playerName === "string" &&
+  r.playerName.length > 0 &&
+  r.playerName.length <= 16 &&
   int(r.places, 1, PLACES.length) &&
   int(r.score, 0, MAX_TOTAL[r.places]) &&
   int(r.stars, r.places, r.places * 3) &&
@@ -50,4 +57,19 @@ export function latestPerJourney(records) {
   }
   return [...best.values()];
 }
-export const board = createBoard({ slug: SLUG, game: "leo_fire_evolution", valid: validRecord, compare: compareRecords, keep: 10 });
+const OF_TEN = { en: (n) => `${n} of 10`, de: (n) => `${n} von 10` };
+export const rules = {
+  valid: validRecord,
+  compare: compareRecords,
+  row: (r, lang) => ({ detail: OF_TEN[lang](r.places) }),
+  // On this device a journey is one record that grows. On the shared board
+  // every place adds a row of its own, and each journey is listed once.
+  rowId: (r) => `${r.id}-p${r.places}`,
+  wire: (r) => ({ ...r, id: `${r.id}-p${r.places}`, journey: r.id }),
+  read: (row) => ({ ...row, id: row.journey ?? row.id }),
+  reduce: latestPerJourney,
+  names: CUB_NAMES,
+  lang: "en", // the page sets this to the language it is showing
+};
+export const rankings = createRankings(BOARD, rules);
+export { player };

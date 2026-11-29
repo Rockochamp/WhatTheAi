@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CIRCUITS, INPUT, RACERS, createRace, step, result } from '../games/leo_smash_race/sol/sim.js';
+import { ALIASES, BOARD, orderKey, rules, validRecord } from '../games/leo_smash_race/sol/board.js';
+import { createRankings, words, nameAllowed, cleanName } from '../js/rankings/rankings.js';
+import { fakeService, fakeStorage } from './helpers/service.mjs';
+import { SITE_BLOCKLIST } from './helpers/blocklist.mjs';
 
 test('Knuckles emits three progressively wider punches and clears hazards without consuming pickups', () => {
   const race = createRace('workshop','knuckles','pro');
@@ -39,4 +43,60 @@ test('Knuckles can finish in both classes on every circuit', () => {
     assert.equal(stats.timeout,false,course.id+' '+mode);
     assert.ok(stats.score > 0);
   }
+});
+
+/* ---------------- the world boards ---------------- */
+const drive = (id, score, time, more = {}) => ({ id, playerName: ALIASES[1], racer: RACERS[0].id, score, time, course: 'workshop', mode: 'crew', place: 1, ...more });
+
+test('a race is valid for a board with any name the site allows, a known racer and a real time', () => {
+  assert.equal(validRecord(drive('a', 5000, 60000)), true);
+  assert.equal(validRecord(drive('a', 5000, 60000, { playerName: 'Someone Else' })), true, 'the racer drives under their site name');
+  assert.equal(validRecord(drive('a', 5000, 60000, { playerName: 'Anonymous' })), true);
+  for (const playerName of ['', 'x'.repeat(17), 7, null]) assert.equal(validRecord(drive('a', 5000, 60000, { playerName })), false, String(playerName));
+  // The race names this game always offered are ideas now; all of them are names the site accepts.
+  assert.deepEqual(rules.names, ALIASES);
+  for (const name of ALIASES) assert.ok(nameAllowed(name, SITE_BLOCKLIST) && cleanName(name) === name, name);
+  assert.equal(validRecord(drive('a', 5000, 60000, { racer: 'unknown' })), false);
+  assert.equal(validRecord(drive('a', 5000, 9000)), false, 'nobody finishes in nine seconds');
+  assert.equal(validRecord(drive('a', 200001, 60000)), false);
+  assert.equal(validRecord(drive('a', 5000, 60000, { course: 'moon' })), false);
+  assert.equal(validRecord(drive('a', 5000, 60000, { mode: 'easy' })), false);
+});
+
+test('more points first; between equal points the faster race', () => {
+  assert.ok(orderKey(5000, 60000) > orderKey(4999, 20000));
+  assert.ok(orderKey(5000, 59000) > orderKey(5000, 60000));
+  const ranked = [drive('slow', 5000, 61000), drive('more', 6000, 90000), drive('fast', 5000, 58000)].sort(rules.compare).map(r => r.id);
+  assert.deepEqual(ranked, ['more', 'fast', 'slow']);
+});
+
+test('a race is kept on the device and goes to the board of its course and class by itself (the service, on a database in memory)', async () => {
+  const db = fakeService();
+  const rankings = createRankings(BOARD, rules, { storage: fakeStorage(), fetch: db.fetch, live: true });
+  // at the finish line: kept and sent, under the racer's site name
+  const said = [];
+  const posted = rankings.finish(drive('11111111-1111-4111-8111-111111111111', 5000, 60000, { playerName: 'Vincenz' }), { onStatus: (message, state) => said.push([state, message]) });
+  assert.equal(rankings.device({ course: 'workshop', mode: 'crew' }).length, 1, 'on the device at once');
+  await posted.done;
+  assert.deepEqual(said, [['sending', words('de').sending], ['saved', 'Du bist auf Platz 1 der Rangliste.']], 'in German, as the game speaks');
+  const rows = db.rows(BOARD.id, 'course=workshop&mode=crew').map(({ id, name, score, data }) => ({ id, name, score, data }));
+  assert.deepEqual(rows, [{ id: '11111111-1111-4111-8111-111111111111', name: 'Vincenz', score: orderKey(5000, 60000), data: { racer: RACERS[0].id, score: 5000, time: 60000, ruleset: 1 } }],
+    'sorted by points and time in one number; the rest is what the row always held');
+  assert.equal(db.plays(BOARD.id), 1, 'and the race is counted');
+  assert.deepEqual(rankings.device({ course: 'workshop', mode: 'crew' }).map(r => r.playerName), ['Vincenz'], 'and the device keeps the race once');
+  // another course is another board
+  await rankings.finish(drive('22222222-2222-4222-8222-222222222222', 900, 80000, { course: 'neon', mode: 'pro' })).done;
+  assert.deepEqual((await rankings.top({ part: { course: 'neon', mode: 'pro' } })).map(r => [r.score, r.course, r.mode]), [[900, 'neon', 'pro']]);
+  assert.equal((await rankings.top({ part: { course: 'workshop', mode: 'crew' } })).length, 1);
+});
+
+test('rows of other rules, or with an order that does not follow from points and time, are left out', async () => {
+  const db = fakeService();
+  const row = (id, score, time, more = {}) => db.seed(BOARD.id, { id, part: 'course=quarry&mode=pro', name: ALIASES[0], score: orderKey(score, time), data: { racer: RACERS[0].id, score, time, ruleset: 1 }, ...more });
+  row('good', 4000, 70000);
+  row('other-rules', 9000, 70000, { data: { racer: RACERS[0].id, score: 9000, time: 70000, ruleset: 2 } });
+  row('bent-order', 100, 70000, { score: orderKey(150000, 15000) });
+  const rankings = createRankings(BOARD, rules, { storage: fakeStorage(), fetch: db.fetch, live: true });
+  assert.deepEqual((await rankings.top({ part: { course: 'quarry', mode: 'pro' } })).map(r => r.id), ['good']);
+  assert.deepEqual(rules.row({ ...drive('x', 14000, 71234), racer: RACERS[0].id }), { score: (14000).toLocaleString('de-CH'), detail: RACERS[0].name + ', 1:11.234' }, 'points as the game writes them, then racer and time');
 });

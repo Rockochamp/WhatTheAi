@@ -1,7 +1,7 @@
 // Yes! I Said It. (Claude Fable 5.2): the page.
 import { hashString } from "../../../js/fable/kit.js?v=1";
 import { MAX_LENGTH, HIDDEN_KEY, COOLDOWN_MS, SPARKS, MODES, validId, split, sortPosts, statements, deck, roomRecord, relativeTime, signScale, strongLanguage } from "./core.js?v=1";
-import { connect, readJson, writeJson, readVotes } from "./store.js?v=1";
+import { connect, readJson, writeJson, readVotes } from "./store.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const DRAFT_KEY = "yesisaidit_fable_draft";
@@ -21,7 +21,7 @@ const words = () => (typeof offensiveWords !== "undefined" ? offensiveWords : []
 const paint = (id) => hashString(id) % 4;
 const votesNow = () => readVotes();
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-const friendly = (error) => (error?.message && !/firebase|firestore|permission|quota/i.test(error.message) ? error.message : "The board did not answer. Try again in a moment.");
+const friendly = (error) => error?.message || "The board did not answer. Try again in a moment.";
 
 function setBar(el, post) {
   const s = split(post),

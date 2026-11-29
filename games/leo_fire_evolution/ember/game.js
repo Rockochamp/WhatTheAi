@@ -18,13 +18,12 @@ import {
   portrait,
   castTrail,
 } from './art.js';
-import { aliases, leaders, publish, valid } from './board.js';
+import { aliases, rankings, postedLine, player } from './board.js?v=2';
 
 const el = (id) => document.getElementById(id);
 const ctx = el('field').getContext('2d');
 ctx.scale(SCALE, SCALE);
 const prefix = 'leo-fire-evolution-ember-1:';
-let storageAvailable = true;
 function load(key, fallback) {
   try {
     return JSON.parse(localStorage.getItem(prefix + key)) ?? fallback;
@@ -36,7 +35,7 @@ function store(key, value) {
   try {
     localStorage.setItem(prefix + key, JSON.stringify(value));
   } catch {
-    storageAvailable = false;
+    /* Storage is blocked: the trail lasts for this visit. */
   }
 }
 function newId() {
@@ -55,7 +54,6 @@ const fresh = (world) => ({
   steps: 0,
   finished: false,
   shared: false,
-  alias: aliases[0],
 });
 function usable(s) {
   if (!s || !worlds[s.world] || !Number.isInteger(s.world) || !/^[a-f0-9-]{36}$/.test(s.id)) return false;
@@ -67,7 +65,6 @@ function usable(s) {
     !tiles['#'].includes(s.cell) &&
     Number.isSafeInteger(s.steps) &&
     s.steps >= 0 &&
-    aliases.includes(s.alias) &&
     ['s', 'a', 'm'].every(
       (k) =>
         Array.isArray(s[k]) &&
@@ -79,10 +76,8 @@ function usable(s) {
 }
 const saved = load('trail', null);
 let trail = usable(saved) ? saved : fresh(0),
-  known = load('known', 1),
-  records = load('records', []);
+  known = load('known', 1);
 known = Number.isInteger(known) ? Math.max(1, Math.min(10, known), trail.world + 1) : trail.world + 1;
-records = Array.isArray(records) ? records.filter(valid) : [];
 let tiles,
   ground,
   active = false,
@@ -260,14 +255,26 @@ function record() {
     steps: trail.steps,
     moths: trail.m.length,
     score: points(trail.m.length, trail.steps),
-    alias: trail.alias,
+    alias: player.recordName,
   };
 }
+// A finished trail is kept on this device by the site's rankings (see board.js)
+// and, on whatthe.ai, goes to its world board by itself. What became of it is
+// said in the site's words, the same in every game.
+let kept = null,
+  sayKept = null; // the status line of the result that is open, if one is
 function remember() {
-  const r = record();
-  records = [...records.filter((e) => e.id !== r.id), r].sort((a, b) => b.score - a.score);
-  records = worlds.flatMap((_, i) => records.filter((e) => e.world === i).slice(0, 10));
-  store('records', records);
+  const id = trail.id;
+  kept = rankings.finish(record(), {
+    onStatus(message, state) {
+      if (trail.id !== id) return;
+      if (state === 'saved' && !trail.shared) {
+        trail.shared = true;
+        keep();
+      }
+      sayKept?.(message);
+    },
+  });
 }
 function land() {
   for (const type of ['s', 'm']) {
@@ -538,14 +545,6 @@ el('restart').onclick = () => {
     true,
   );
 };
-function selectField(label, options, selected) {
-  const wrapper = element('label', label),
-    select = document.createElement('select');
-  for (const [value, name] of options) select.add(new Option(name, value));
-  select.value = selected;
-  wrapper.append(select);
-  return [wrapper, select];
-}
 function report() {
   const final = trail.world === 9,
     w = worlds[trail.world],
@@ -580,29 +579,15 @@ function report() {
         (final ? 'Leo carries the Eternal Flame.' : 'Beyond the gate lies ' + worlds[next].name + '.'),
     ),
   );
-  const [label, sel] = selectField(
-    'Trail alias',
-    aliases.map((a) => [a, a]),
-    trail.alias,
-  );
-  body.append(label);
-  sel.disabled = trail.shared;
-  sel.onchange = () => {
-    trail.alias = sel.value;
-    remember();
-    keep();
-  };
-  const status = element(
-    'p',
-    trail.shared
-      ? 'Posted to the world board.'
-      : storageAvailable
-        ? 'Score saved on this device.'
-        : 'Score kept for this session.',
-  );
+  // What became of the score, in the same words as every game on whatthe.ai. A
+  // trail that reached its board on an earlier visit only says that it is there.
+  if (kept?.record.id !== trail.id && !trail.shared) remember();
+  const status = element('p', kept?.record.id === trail.id ? kept.message : postedLine());
   status.setAttribute('role', 'status');
   body.append(status);
-  const onward = action(
+  const token = dialogToken;
+  sayKept = (message) => dialogToken === token && (status.textContent = message);
+  action(
     final ? 'Play again' : 'Enter next world',
     () => {
       closeDialog();
@@ -613,96 +598,17 @@ function report() {
     },
     true,
   );
-  const share = action('Post score', async () => {
-    const snapshot = record(),
-      token = dialogToken;
-    share.disabled = true;
-    sel.disabled = true;
-    onward.disabled = true;
-    rankings.disabled = true;
-    status.textContent = 'Posting…';
-    try {
-      const postedAlias = await publish(snapshot);
-      if (trail.id === snapshot.id) {
-        trail.alias = postedAlias;
-        sel.value = postedAlias;
-        remember();
-        trail.shared = true;
-        keep();
-      }
-      if (dialogToken === token) status.textContent = 'Posted to the world board.';
-    } catch {
-      if (dialogToken === token) {
-        status.textContent = 'Could not reach the world board. Your local score is safe. Try again.';
-        share.disabled = false;
-        sel.disabled = false;
-      }
-    } finally {
-      onward.disabled = false;
-      rankings.disabled = false;
-    }
-  });
-  share.disabled = trail.shared;
-  const rankings = action('Rankings', () => openBoard(trail.world));
+  action('Rankings', () => openBoard(trail.world));
 }
-function listScores(container, rows, empty) {
-  if (!rows.length) {
-    container.append(element('p', empty));
-    return;
-  }
-  const ol = document.createElement('ol');
-  for (const r of rows) {
-    const li = element('li', r.alias);
-    li.append(element('b', r.score + ' pts'));
-    ol.append(li);
-  }
-  container.append(ol);
-}
+// The rankings panel is the site's own, the same in every game on whatthe.ai. It opens on the board of one world.
 function openBoard(index) {
   boardWorld = index;
-  const body = dialog('board', 'Trail rankings', 'The ember ledger'),
-    token = dialogToken;
-  const [wrap, select] = selectField(
-    'World',
-    worlds.map((w, i) => [String(i), w.name]),
-    String(index),
-  );
-  body.append(wrap);
-  select.onchange = () => openBoard(Number(select.value));
-  body.append(
-    element(
-      'p',
-      'Each gate earns 500 points. Each moon moth adds 150. Finish in under 100 steps to earn one extra point for each step saved.',
-    ),
-  );
-  body.append(element('h3', storageAvailable ? 'On this device' : 'This session'));
-  listScores(
-    body,
-    records.filter((r) => r.world === index),
-    'Complete this trail to set a score.',
-  );
-  body.append(element('h3', 'World top 10'));
-  const remote = document.createElement('div');
-  remote.setAttribute('aria-live', 'polite');
-  remote.textContent = 'Gathering scores…';
-  body.append(remote);
-  leaders(index)
-    .then((rows) => {
-      if (dialogToken === token) {
-        remote.replaceChildren();
-        listScores(remote, rows, 'The first place on this trail is still open.');
-      }
-    })
-    .catch(() => {
-      if (dialogToken === token) {
-        remote.textContent = 'World board unavailable. ';
-        const retry = element('button', 'Try again');
-        retry.onclick = () => openBoard(index);
-        remote.append(retry);
-      }
-    });
-  action('Back', back, true);
+  rankings.open({ part: { world: index + 1 } });
 }
 el('ranks').onclick = () => openBoard(active ? trail.world : boardWorld);
+// The player's name is the one they have on the whole site. A trail alias picked here before
+// (the first on the list was only ever a default) becomes that name, unless they already have one.
+if (aliases.includes(saved?.alias) && saved.alias !== aliases[0]) player.offer(saved.alias);
+rankings.nameButton(el('player'));
 soundLabel();
 journal();

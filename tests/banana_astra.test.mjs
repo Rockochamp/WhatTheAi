@@ -24,9 +24,11 @@ import {
   addRecord,
   SESSION_KEY,
   DEVICE_KEY,
-  fetchGlobalRecords,
-  saveGlobalRecord,
+  rules,
+  BOARD,
 } from "../games/BananaSurvivors/gpt6_astra/records.js";
+import { createRankings } from "../js/rankings/rankings.js";
+import { fakeService, fakeStorage } from "./helpers/service.mjs";
 import { createControls } from "../games/BananaSurvivors/gpt6_astra/controls.js";
 const ticks = (s, n, input = {}) => {
   for (let i = 0; i < n; i++) update(s, 1 / 60, input);
@@ -440,89 +442,47 @@ test("ten-minute stress run keeps all entity collections bounded", () => {
   assert.ok(s.time > 590);
 });
 
-test("Global score submission retries are idempotent, including the total count", async () => {
-  const docs = new Map();
-  const ref = (collection, id) => ({
-    collection,
-    id,
-    key: `${collection}/${id}`,
-    get: async () => ({
-      exists: docs.has(`${collection}/${id}`),
-      data: () => docs.get(`${collection}/${id}`),
-    }),
-  });
-  const db = {
-    collection(name) {
-      return {
-        doc: (id) => ref(name, id),
-        orderBy(field, direction) {
-          assert.equal(field, "score");
-          assert.equal(direction, "desc");
-          return {
-            limit(count) {
-              assert.equal(count, 100);
-              return {
-                get: async () => ({
-                  docs: [...docs.entries()]
-                    .filter(([key]) => key.startsWith(name + "/"))
-                    .map(([key, value]) => ({
-                      id: key.split("/")[1],
-                      data: () => value,
-                    })),
-                }),
-              };
-            },
-          };
-        },
-      };
-    },
-    async runTransaction(fn) {
-      return fn({
-        get: (r) => r.get(),
-        set(r, data) {
-          const previous = docs.get(r.key) || {};
-          const next = { ...previous, ...data };
-          if (data.totalGamesPlayed?.increment)
-            next.totalGamesPlayed =
-              (previous.totalGamesPlayed || 0) +
-              data.totalGamesPlayed.increment;
-          docs.set(r.key, next);
-        },
-      });
-    },
-  };
-  const firestore = () => db;
-  firestore.FieldValue = {
-    serverTimestamp: () => 123,
-    increment: (value) => ({ increment: value }),
-  };
-  globalThis.location = { hostname: "whatthe.ai" };
-  globalThis.window = { firebase: { apps: [{}], firestore } };
-  try {
-    await saveGlobalRecord(record("actual-run"));
-    await saveGlobalRecord(record("actual-run"));
-    const result = await fetchGlobalRecords(1);
-    assert.equal(result.records.length, 1);
-    assert.equal(result.total, 1);
-    await saveGlobalRecord({ ...record("second-run", 100), round: 2 });
-    const ties = await fetchGlobalRecords(1);
-    assert.equal(ties.records.length, 2);
-    assert.equal(ties.total, 2);
-    assert.ok(
-      [...docs.keys()].every((key) =>
-        key.includes("banana_survivors_gpt6_astra_v1"),
-      ),
-    );
-    const fresh = { ...record("horde-run", 250), ruleset: 3 };
-    await saveGlobalRecord(fresh);
-    await saveGlobalRecord(fresh);
-    const current = await fetchGlobalRecords();
-    assert.equal(current.records.length, 1);
-    assert.equal(current.records[0].ruleset, 3);
-    assert.equal(current.total, 1);
-    assert.equal((await fetchGlobalRecords(1)).total, 2);
-  } finally {
-    delete globalThis.location;
-    delete globalThis.window;
-  }
+test("A run sent twice is recorded once and counted once, on the board for the current rules (the service, on a database in memory)", async () => {
+  const db = fakeService();
+  const rankings = createRankings(BOARD, rules, { storage: fakeStorage(), fetch: db.fetch, live: true });
+  const fresh = { ...record("horde-run", 250), ruleset: 3, evolved: ["peel"], weapons: { peel: 5, seed: 2 }, mastery: { zest: 1 } };
+  const result = rankings.finish(fresh);
+  await result.done;
+  assert.equal(result.state, "saved");
+  await result.post();
+  await rankings.submit(fresh);
+  assert.equal(BOARD.id, "banana_survivors/gpt6_astra");
+  const rows = db.rows(BOARD.id);
+  assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].id, rows[0].name, rows[0].score], [fresh.id, fresh.playerName, 250]);
+  assert.deepEqual(
+    Object.keys(rows[0].data).sort(),
+    ["bestCombo", "bosses", "createdAt", "evolved", "kills", "level", "loadout", "mastery", "round", "ruleset", "seconds", "wave", "weapons"],
+    "next to the name and the score, the row has the fields this edition has always stored",
+  );
+  assert.deepEqual(rows[0].data.weapons, { peel: 5, seed: 2 }, "nested as the game wrote them");
+  assert.equal(db.plays(BOARD.id), 1);
+  const second = rankings.finish({ ...fresh, id: "second-run", score: 100, round: 2 });
+  await second.done;
+  assert.deepEqual((await rankings.top()).map((r) => r.id), ["horde-run", "second-run"]);
+  assert.equal(await rankings.total(), 2);
+});
+
+test("Runs from earlier rule sets stay off the current board, on the device and online", async () => {
+  assert.equal(rules.valid({ ...record("old"), ruleset: 1 }), false);
+  assert.equal(rules.valid({ ...record("now"), ruleset: 3 }), true);
+  const storage = fakeStorage();
+  storage.setItem(DEVICE_KEY, JSON.stringify([{ ...record("kept", 900), ruleset: 3 }, { ...record("older", 5000), ruleset: 2 }]));
+  const rankings = createRankings(BOARD, rules, { storage, live: false });
+  assert.deepEqual(rankings.device().map((r) => r.id), ["kept"], "device bests saved before are carried over, for the current rules only");
+});
+
+test("A row in the rankings says the stage, the time survived and the kills", () => {
+  assert.deepEqual(rules.row({ ...record("a"), wave: 4, seconds: 192, kills: 1850 }), { detail: "Stage 4, 03:12, 1,850 kills" });
+  assert.equal(rules.row({ ...record("b"), bestCombo: 1, kills: 1 }).detail, "Stage 1, 00:30, 1 kill");
+});
+
+test("A name may be as long as anywhere else on the site", () => {
+  assert.ok(validRecord({ ...record("n"), playerName: "Sixteen letters!" }));
+  assert.ok(!validRecord({ ...record("n"), playerName: "Seventeen letters" }));
 });

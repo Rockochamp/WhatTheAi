@@ -20,15 +20,12 @@ import { createHistory } from "./replay.js?v=6";
 import { createControls } from "./controls.js?v=3";
 import { createAudio } from "./audio.js?v=6";
 import {
-  SESSION_KEY,
-  DEVICE_KEY,
   readRecords,
   addRecord,
-  rankRecords,
-  isLiveSite,
-  fetchGlobalRecords,
-  saveGlobalRecord,
-} from "./records.js?v=5";
+  rankings,
+  player as identity,
+  bindNameField,
+} from "./records.js?v=6";
 const $ = (id) => document.getElementById(id),
   all = (selector) => [...document.querySelectorAll(selector)],
   format = (n) => Math.floor(n).toLocaleString(),
@@ -74,11 +71,8 @@ const options = {
   low: !!saved.low,
 };
 let sessionRecords = readRecords(session),
-  deviceRecords = readRecords(local, DEVICE_KEY),
-  scope = "session",
-  rankRequest = 0,
   currentRecord = null,
-  player = "Banana",
+  lastResult = null,
   loadout = "classic",
   run = null,
   renderer = null,
@@ -201,11 +195,12 @@ function configure() {
   );
   $("sound-button").title = options.audio ? "Sound on" : "Sound off";
 }
+// The menu quotes the best runs on this device; the lists are in the site's rankings panel.
 function personal() {
-  const best = rankRecords(deviceRecords)[0];
-  $("personal-best").textContent = best ? format(best.score) : "—";
-  $("personal-wave").textContent = best
-    ? Math.max(...deviceRecords.map((r) => r.wave))
+  const mine = rankings.device();
+  $("personal-best").textContent = mine.length ? format(mine[0].score) : "—";
+  $("personal-wave").textContent = mine.length
+    ? Math.max(...mine.map((r) => r.wave))
     : "—";
 }
 function buildRail() {
@@ -483,33 +478,6 @@ function start() {
   );
   paintHUD();
 }
-async function save(record) {
-  if (!isLiveSite()) {
-    if (currentRecord?.id === record.id)
-      $("save-status").textContent =
-        "Saved to this session and device. Global rankings connect on whatthe.ai.";
-    return;
-  }
-  if (currentRecord?.id === record.id) {
-    $("save-status").textContent =
-      "Saved here. Sending your score to the global ranking…";
-    $("retry-save").hidden = true;
-  }
-  try {
-    await saveGlobalRecord(record);
-    if (currentRecord?.id === record.id) {
-      $("save-status").textContent =
-        "Saved to this session, this device, and the global ranking.";
-      $("retry-save").hidden = true;
-    }
-  } catch {
-    if (currentRecord?.id === record.id) {
-      $("save-status").textContent =
-        "Your score is saved here. The global ranking could not connect.";
-      $("retry-save").hidden = false;
-    }
-  }
-}
 function deathReplay() {
   if (replay || finished) return;
   replay = history.finish(run);
@@ -598,17 +566,26 @@ function finish(retired = false) {
   sound.stopEffects();
   closeDialogs();
   const result = runSummary(run),
-    oldBest = deviceRecords[0]?.score || 0;
+    oldBest = rankings.device()[0]?.score || 0;
   currentRecord = {
     ...result,
     id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${run.seed}`,
-    playerName: player,
+    playerName: identity.recordName,
     round,
     createdAt: Date.now(),
     ruleset: RULESET,
   };
   sessionRecords = addRecord(sessionRecords, currentRecord, session);
-  deviceRecords = addRecord(deviceRecords, currentRecord, local, DEVICE_KEY);
+  // Kept on this device and, on whatthe.ai, sent to the rankings.
+  const record = currentRecord;
+  $("retry-save").hidden = true;
+  lastResult = rankings.finish(record, {
+    onStatus(message, state) {
+      if (currentRecord?.id !== record.id) return;
+      $("save-status").textContent = message;
+      $("retry-save").hidden = state !== "failed";
+    },
+  });
   personal();
   $("result-label").textContent = retired
     ? "YOU LIVED TO PEEL ANOTHER DAY"
@@ -629,7 +606,7 @@ function finish(retired = false) {
   $("result-best").textContent =
     result.score > oldBest
       ? "YOUR BEST RUN YET"
-      : `PERSONAL BEST ${format(deviceRecords[0]?.score || 0)}`;
+      : `PERSONAL BEST ${format(rankings.device()[0]?.score || 0)}`;
   $("result-stats").replaceChildren();
   for (const [label, value] of [
     ["STAGE", result.wave],
@@ -656,81 +633,12 @@ function finish(retired = false) {
     build.append(node("span", "build-chip", `${MASTERIES[id].name} ${rank}`));
   $("hud").hidden = true;
   openDialog("results-dialog");
-  save(currentRecord);
-}
-async function showRanking() {
-  const request = ++rankRequest;
-  all("[data-scope]").forEach((button) =>
-    button.setAttribute("aria-pressed", String(button.dataset.scope === scope)),
-  );
-  $("refresh-rank").hidden = scope !== "global";
-  $("rank-list").replaceChildren();
-  let records = scope === "session" ? sessionRecords : deviceRecords;
-  if (scope === "global") {
-    if (!isLiveSite()) {
-      $("rank-status").textContent =
-        "Global rankings are available on whatthe.ai. Preview runs stay on this device.";
-      return;
-    }
-    $("rank-status").textContent = "Connecting to the hall of survivors…";
-    try {
-      const data = await fetchGlobalRecords(RULESET);
-      if (request !== rankRequest) return;
-      records = data.records;
-      $("rank-status").textContent =
-        `Top ${records.length} survivors · ${format(data.total)} runs worldwide`;
-    } catch {
-      if (request === rankRequest)
-        $("rank-status").textContent =
-          "The global ranking could not connect. Your local scores are safe. Try refresh.";
-      return;
-    }
-  } else
-    $("rank-status").textContent =
-      scope === "session"
-        ? "Every scored run in this browser session, highest score first."
-        : "Your best 100 runs on this browser and device.";
-  if (!records.length) {
-    $("rank-list").append(
-      node(
-        "li",
-        "rank-empty",
-        "No survivors yet. Be the first banana on the board.",
-      ),
-    );
-    return;
-  }
-  records.forEach((record, i) => {
-    const row = node(
-        "li",
-        `rank-row${record.id === currentRecord?.id ? " current" : ""}`,
-      ),
-      info = node("div", "rank-person"),
-      score = node("div", "rank-score");
-    info.append(
-      node("strong", "", record.playerName),
-      node(
-        "small",
-        "",
-        `Stage ${record.wave} · ${clock(record.seconds)} · ${record.kills} kills${scope === "session" ? ` · run ${record.round}` : ""}`,
-      ),
-    );
-    score.append(
-      node("strong", "", format(record.score)),
-      node("small", "", "POINTS"),
-    );
-    row.append(
-      node("span", "rank-place", String(i + 1).padStart(2, "0")),
-      info,
-      score,
-    );
-    $("rank-list").append(row);
-  });
 }
 function openPanel(name) {
   if (isPlaying()) pause();
-  openDialog(`${name}-dialog`);
-  if (name === "rank") showRanking();
+  // The rankings panel is the site's own, the same in every game on whatthe.ai.
+  if (name === "rank") rankings.open();
+  else openDialog(`${name}-dialog`);
 }
 all("[data-open]").forEach((button) =>
   button.addEventListener("click", () => openPanel(button.dataset.open)),
@@ -748,30 +656,15 @@ all("dialog").forEach((dialog) =>
     }
   }),
 );
+// The name is the player's name on the whole site, not only here.
+const nickname = bindNameField($("nickname"), { error: $("name-error") });
 $("start-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const name = $("nickname").value.trim().slice(0, 10) || "Banana";
-  const blocked =
-    typeof offensiveWords !== "undefined" &&
-    offensiveWords.some((word) =>
-      word.length >= 3
-        ? name.toLowerCase().includes(word)
-        : name.toLowerCase() === word,
-    );
-  if (blocked) {
-    $("name-error").textContent =
-      "Pick another name for the hall of survivors.";
-    $("nickname").focus();
-    return;
-  }
-  $("name-error").textContent = "";
-  player = name;
+  if (!nickname.commit()) return;
   loadout = document.querySelector('[name="loadout"]:checked').value;
-  write("banana_astra_name", player);
   write("banana_astra_loadout", loadout);
   start();
 });
-$("nickname").value = String(read("banana_astra_name", "")).slice(0, 10);
 const previousLoadout = read("banana_astra_loadout", "classic");
 if (LOADOUTS[previousLoadout])
   document.querySelector(`[value="${previousLoadout}"]`).checked = true;
@@ -792,18 +685,8 @@ $("menu-button").addEventListener("click", () => {
   $("start-button").focus();
 });
 $("result-rank").addEventListener("click", () => openPanel("rank"));
-$("retry-save").addEventListener(
-  "click",
-  () => currentRecord && save(currentRecord),
-);
+$("retry-save").addEventListener("click", () => lastResult?.post());
 $("reroll-button").addEventListener("click", doReroll);
-all("[data-scope]").forEach((button) =>
-  button.addEventListener("click", () => {
-    scope = button.dataset.scope;
-    showRanking();
-  }),
-);
-$("refresh-rank").addEventListener("click", showRanking);
 $("sound-button").addEventListener("click", () => {
   options.audio = !options.audio;
   sound.unlock();

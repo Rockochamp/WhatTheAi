@@ -2,10 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-globalThis.offensiveWords ??= [];
+import { SITE_BLOCKLIST } from "./helpers/blocklist.mjs";
+
+globalThis.offensiveWords = SITE_BLOCKLIST; // names are checked against the site's real list
 const dir = "../games/leo_fire_evolution/claude_fable_5_2/";
 const { Visit, guide, buildWorld, maxScore, starsFor, PLACES, FORMS, POINTS, STEP, LEO_R, RULESET, SLEEPERS } = await import(dir + "world.js?v=1");
-const { validRecord, makeRecord, sharedRecord, latestPerJourney, compareRecords, validName, NAME_A, NAME_B, SLUG, MAX_TOTAL, board } = await import(dir + "records.js?v=1");
+const { validRecord, makeRecord, sharedRecord, latestPerJourney, compareRecords, pickedName, CUB_NAMES, NAME_A, NAME_B, BOARD, MAX_TOTAL, rules } = await import(dir + "records.js?v=1");
+const { createRankings, displayName } = await import("../js/rankings/rankings.js");
 
 const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 function walk(index, options, limit = 60 * 600) {
@@ -193,25 +196,37 @@ test("nothing happens after the gate, and his flame always has somewhere to lean
   assert.equal(open.target(), open.world.gate);
 });
 
-test("records: names from two lists, and no score higher than the places allow", () => {
-  assert.equal(SLUG, "leo_fire_evolution_claude_fable_5_2_v1");
-  assert.equal(board.collection, "leaderboard_" + SLUG);
+test("records: the site's one name, the game's own names as ideas, and no score higher than the places allow", () => {
+  assert.equal(BOARD.id, "leo_fire_evolution/claude_fable_5_2");
   assert.equal(MAX_TOTAL.length, 11);
   assert.equal(MAX_TOTAL[1], maxScore(buildWorld(0)));
-  for (const a of NAME_A) for (const b of NAME_B) assert.ok(validName(`${a} ${b}`) && `${a} ${b}`.length <= 16);
-  for (const bad of ["", "Spark", "little spark", "Little  Spark", "Little Spark Cub", "<i>Little</i> Cub", null, 7]) assert.ok(!validName(bad), String(bad));
+  // The names this game used to build are offered with the name field, for a child who would rather tap.
+  assert.deepEqual(rules.names, CUB_NAMES);
+  assert.deepEqual(CUB_NAMES.slice(0, 2), ["Little Spark", "Brave Ember"]);
+  assert.equal(new Set(CUB_NAMES).size, 8);
+  // And every name it could ever have put on the board still reads there as itself.
+  for (const a of NAME_A) for (const b of NAME_B) assert.equal(displayName(`${a} ${b}`, "en"), `${a} ${b}`);
+  // A name picked before the site had one for all games is carried over; a default nobody chose is not.
+  assert.equal(pickedName("Kind", "Comet"), "Kind Comet");
+  assert.equal(pickedName(null, "Lion"), "Little Lion");
+  assert.equal(pickedName("Nobody", "Lion"), "Little Lion");
+  assert.equal(pickedName(null, null), "");
   const journey = { id: "j-1", next: 2, total: 4000, stars: [3, 2] },
     record = makeRecord(journey, "Brave Ember");
   assert.deepEqual(record, { id: "j-1", playerName: "Brave Ember", score: 4000, places: 2, stars: 5, ruleset: RULESET });
   assert.ok(validRecord(record));
-  for (const change of [{ playerName: "Someone" }, { score: -1 }, { score: MAX_TOTAL[2] + 1 }, { score: 1.5 }, { places: 0 }, { places: 11 }, { stars: 1 }, { stars: 7 }, { ruleset: 2 }, { id: "" }])
+  assert.ok(validRecord({ ...record, playerName: "Someone" }) && validRecord({ ...record, playerName: "Anonymous" }), "any name the site allows");
+  for (const change of [{ playerName: "" }, { playerName: "x".repeat(17) }, { playerName: 7 }, { score: -1 }, { score: MAX_TOTAL[2] + 1 }, { score: 1.5 }, { places: 0 }, { places: 11 }, { stars: 1 }, { stars: 7 }, { ruleset: 2 }, { id: "" }])
     assert.ok(!validRecord({ ...record, ...change }), JSON.stringify(change));
   assert.ok(validRecord({ ...record, places: 10, stars: 30, score: MAX_TOTAL[10] }));
   assert.ok(compareRecords({ ...record, score: 5000 }, record) < 0);
   const memory = { data: {}, getItem(k) { return this.data[k] ?? null; }, setItem(k, v) { this.data[k] = String(v); } };
-  board.addLocal(record, memory);
-  board.addLocal({ ...record, score: 4500, places: 3, stars: 7 }, memory);
-  assert.deepEqual(board.readLocal(memory).map((r) => [r.id, r.score]), [["j-1", 4500]], "one row per journey, kept up to date");
+  const device = createRankings(BOARD, rules, { storage: memory, live: false });
+  device.finish(record);
+  device.finish({ ...record, score: 4500, places: 3, stars: 7 });
+  assert.deepEqual(device.device().map((r) => [r.id, r.score]), [["j-1", 4500]], "one row per journey, kept up to date");
+  assert.deepEqual(rules.row(record, "en"), { detail: "2 of 10" });
+  assert.deepEqual(rules.row(record, "de"), { detail: "2 von 10" });
 });
 
 test("the shared board gets a new row for every place, and each journey is listed once", () => {
@@ -224,7 +239,13 @@ test("the shared board gets a new row for every place, and each journey is liste
   assert.ok(!validRecord({ ...one, journey: "" }) && !validRecord({ ...one, journey: 5 }) && !validRecord({ ...one, journey: "x".repeat(65) }));
   const other = sharedRecord({ id: "j-2", next: 1, total: 1600, stars: [3] }, "Wild Star"),
     old = makeRecord({ id: "j-0", next: 1, total: 900, stars: [1] }, "Swift Cub"); // a row saved before journeys were tied together
-  const listed = board.rank(latestPerJourney([one, other, two, old]), 25);
+  // what the page hands to the rankings is the journey; the row and its id are derived from it
+  const journeyRecord = makeRecord({ id: "j-1", next: 2, total: 4200, stars: [3, 2] }, "Kind Comet");
+  assert.deepEqual(rules.wire(journeyRecord), two);
+  assert.equal(rules.rowId(journeyRecord), "j-1-p2");
+  assert.equal(rules.read(two).id, "j-1", "a row read back from the board is its journey again");
+  assert.equal(rules.read(old).id, "j-0");
+  const listed = latestPerJourney([one, other, two, old]).sort(compareRecords).slice(0, 25);
   assert.deepEqual(listed.map((r) => [r.journey ?? r.id, r.places, r.score]), [["j-1", 2, 4200], ["j-2", 1, 1600], ["j-0", 1, 900]]);
   assert.deepEqual(latestPerJourney([]), []);
   const js = readFileSync(new URL(dir + "game.js", import.meta.url), "utf8");
@@ -246,7 +267,7 @@ test("the page: no remote code or fonts, nothing typed by players, both language
   const block = (lang) => js.slice(js.indexOf(`  ${lang}: {`), js.indexOf("\n  },", js.indexOf(`  ${lang}: {`)));
   const keys = (lang) => [...block(lang).matchAll(/^    (\w+):/gm)].map((m) => m[1]).sort();
   assert.deepEqual(keys("en"), keys("de"));
-  assert.ok(keys("en").length > 40);
+  assert.ok(keys("en").length > 30); // the words of the rankings are the site's and live in js/rankings
   for (const key of html.match(/data-t="(\w+)"/g).map((m) => m.slice(8, -1))) assert.ok(keys("en").includes(key), `text for ${key}`);
   for (const kind of SLEEPERS) assert.ok(block("en").includes(`${kind}:`) && block("de").includes(`${kind}:`));
   const seen = {};

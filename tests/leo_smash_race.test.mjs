@@ -268,10 +268,52 @@ test("Comet 17 art: Muse's sprites wired in (manifest v8); boost -> special, cel
   for (const k of ["fwoom:", "crackle:", "mboom:", "kaboom:", "ting:", "hiss:", "chirp:"]) assert.ok(audio.includes(k), k);
 });
 
-test("leaderboard collection unchanged", async () => {
+test("the edition's board is the site's", async () => {
+  const { BOARDS } = await import("../js/rankings/boards.js");
+  const board = BOARDS["leo_smash_race/grokbot"];
+  assert.deepEqual([board.game, board.edition], ["Leos Smash Racer", "Grokbot"]);
   const fs = await import("node:fs");
   const src = fs.readFileSync(new URL("../games/leo_smash_race/grokbot/rank.js", import.meta.url), "utf8");
-  assert.ok(src.includes('COLLECTION="leaderboard_leo_smash_race_grokbot_v1"'));
+  assert.ok(src.includes("BOARDS['leo_smash_race/grokbot']"), "the edition's rankings are the site's");
+  assert.ok(!/firebase/i.test(src));
+});
+
+test("a racer plays under the site's one name, and every finished race is saved by itself", async () => {
+  const fs = await import("node:fs");
+  const read = (file) => fs.readFileSync(new URL("../games/leo_smash_race/grokbot/" + file, import.meta.url), "utf8");
+  const { SITE_BLOCKLIST } = await import("./helpers/blocklist.mjs");
+  const { nameAllowed, cleanName } = await import("../js/rankings/rankings.js");
+  // rank.js is a plain script; run it the way the page does, with the site's modules standing by.
+  const made = [];
+  const { BOARDS } = await import("../js/rankings/boards.js");
+  const site = {
+    createRankings: (board, rules) => (made.push({ board, rules }), { board }),
+    player: { name: "" },
+    runId: () => "id",
+  };
+  const window = { __site: site, __boards: { BOARDS } };
+  const src = read("rank.js").replace("import('/js/rankings/rankings.js?v=1')", "window.__site").replace("import('/js/rankings/boards.js?v=1')", "window.__boards");
+  assert.ok(src.includes("window.__site") && src.includes("window.__boards"), "rank.js loads the site's two modules");
+  new Function("window", "console", src)(window, console);
+  const ready = await window.LEORANK.ready;
+  assert.ok(ready && ready.player === site.player && typeof ready.newId === "function", "the game is handed the site's player");
+  const { rules } = made[0];
+  assert.equal(made[0].board, BOARDS["leo_smash_race/grokbot"]);
+  // The names this game always offered are ideas now; all of them are names the site accepts.
+  assert.deepEqual(rules.names, window.LEORANK.NAMES);
+  assert.equal(rules.names.length, 9);
+  for (const name of [...rules.names, "Racer"]) assert.ok(nameAllowed(name, SITE_BLOCKLIST) && cleanName(name) === name, name);
+  const row = { playerName: "Leo", score: 1200, ruleset: 1 };
+  assert.ok(rules.valid(row) && rules.valid({ ...row, playerName: "Racer" }), "rows from before stay");
+  assert.ok(rules.valid({ ...row, playerName: "Vincenz" }) && rules.valid({ ...row, playerName: "Anonymous" }), "any name the site allows");
+  for (const change of [{ playerName: "" }, { playerName: "x".repeat(17) }, { playerName: 5 }, { score: 1000001 }, { score: -1 }, { ruleset: 2 }])
+    assert.ok(!rules.valid({ ...row, ...change }), JSON.stringify(change));
+  // The page: no pick list of its own and no button that has to be held before a race is saved.
+  const page = read("game.html"), game = read("game.js");
+  assert.ok(!/bSubmit|Hold to put/.test(page + game), "nothing has to be held");
+  assert.ok(!/post:\s*false/.test(game), "a finished race is sent by itself");
+  assert.ok(/id="bName"/.test(page) && /nameButton\(\$\('#bName'\)/.test(game), "the name button is the site's");
+  assert.ok(/playerName: RK\.player\.recordName/.test(game), "the row carries the site name");
 });
 
 /* ---------------- Addendum D: FIRE, Laser Racer, Ira ---------------- */
@@ -480,7 +522,7 @@ test("Addendum D art: Muse drop 5 wired in (manifest v9, fx/ folder), Ira run fr
   const spec = fs.readFileSync(new URL("ART_SPEC.md", base), "utf8"); assert.ok(spec.includes("`fx/`"));
   const proc = fs.readFileSync(new URL("../proc.js", base), "utf8"); assert.ok(/laser\s*\(g, pose\)/.test(proc) && /ira\s*\(g, pose\)/.test(proc), "code-art fallbacks stay");
   const html = fs.readFileSync(new URL("../game.html", base), "utf8");
-  assert.ok(html.includes('id="bFire"') && /manifest\.js\?v=10/.test(html) && /sim\.js\?v=10/.test(html) && /game\.js\?v=14/.test(html));
+  assert.ok(html.includes('id="bFire"') && /manifest\.js\?v=10/.test(html) && /sim\.js\?v=10/.test(html) && /game\.js\?v=15/.test(html));
   const game = fs.readFileSync(new URL("../game.js", base), "utf8");
   assert.ok(/if \(Math\.round\(R\.p\.laneF\) === lane\) \{ drawFx\('back'\);/.test(game) && game.includes("drawFx('front');"), "debris behind every hero, sparks in front");
   assert.ok(game.includes("fs2 = Math.round(fs / 1.15)"), "Sharp Shot word ~15% bigger than the +points line");

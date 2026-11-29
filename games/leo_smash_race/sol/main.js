@@ -1,7 +1,7 @@
 import { CIRCUITS, RACERS, INPUT, STEP, createRace, position, result, step } from './sim.js?v=2';
 import { RaceView, drawMap, spriteURL } from './render.js?v=2';
 import { RaceSound } from './audio.js?v=2';
-import { ALIASES, top, submit } from './board.js?v=2';
+import { ALIASES, rankings, player } from './board.js?v=3';
 import { FACES, MOVES, createCube, faceColors, solved, turn } from './cube.js';
 
 const $ = id => document.getElementById(id);
@@ -24,7 +24,6 @@ const preferences = {
   sound: storage.sound !== false,
   music: storage.music !== false,
   reduced: storage.reduced ?? matchMedia('(prefers-reduced-motion: reduce)').matches,
-  alias: ALIASES.includes(storage.alias) ? storage.alias : ALIASES[0],
   best: typeof storage.best === 'object' && storage.best ? storage.best : {},
 };
 function save() {
@@ -36,11 +35,6 @@ function el(tag, text, style) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
   if (style) node.className = style;
-  return node;
-}
-function option(label, value = label) {
-  const node = el('option', label);
-  node.value = value;
   return node;
 }
 function pressed(button, value) { button.setAttribute('aria-pressed', String(value)); }
@@ -81,10 +75,7 @@ function createGarage() {
     button.append(canvas,info);
     button.addEventListener('click',() => { menuTap(); preferences.course = course; refreshGarage(); save(); });
     $('courses').append(button);
-    $('board-course').append(option(course.name,course.id));
   }
-  for (const name of ALIASES) $('alias').append(option(name));
-  $('alias').value = preferences.alias;
   for (const button of all('[data-mode]')) button.addEventListener('click',() => {
     menuTap();
     preferences.mode = button.dataset.mode;
@@ -340,72 +331,27 @@ function finish() {
     ['Gesamtpunktzahl',count(score.score)],
   ];
   $('finish-stats').replaceChildren(...finishRows.flatMap(([label,value]) => [el('dt',label),el('dd',value)]));
-  $('submit-score').hidden = score.timeout;
-  $('submit-score').querySelector('button').disabled = false;
-  $('alias').disabled = false;
   $('finish-status').textContent = score.timeout ? 'Für die Weltrangliste zählt ein vollständiges Rennen.' : '';
-  finalRecord = { ...score, course:race.circuit.id, mode:race.mode, racer:race.racer.id, id:crypto.randomUUID() };
+  const record = finalRecord = { ...score, course:race.circuit.id, mode:race.mode, racer:race.racer.id, id:crypto.randomUUID() };
+  // A finished race is kept on this device and, on whatthe.ai, goes to its board by itself.
+  // What became of it is said in the site's words, the same in every game.
+  if (!score.timeout) rankings.finish({ ...record, playerName:player.recordName }, {
+    onStatus(message) { if (record === finalRecord) $('finish-status').textContent = message; },
+  });
   show('finish');
 }
 
-let boardRequest = 0;
-let boardReturn = '';
-async function refreshBoard() {
-  const id = ++boardRequest;
-  const course = $('board-course').value, mode = $('board-mode').value;
-  $('board-status').textContent = 'Lade Fahrerfeld …';
-  $('board-list').replaceChildren();
-  try {
-    const rows = await top(course,mode);
-    if (id !== boardRequest) return;
-    $('board-status').textContent = rows.length ? 'Die besten ' + rows.length + ' Rennläufe' : 'Hier steht noch kein Rennlauf. Schnapp dir den ersten Platz!';
-    $('board-list').replaceChildren(...rows.map((row,index) => {
-      const li = el('li');
-      const name = el('div');
-      name.append(el('b',row.playerName),el('small',RACERS.find(r => r.id === row.racer).name));
-      li.append(el('span',String(index+1).padStart(2,'0')),name,el('span',clock(row.time)),el('strong',count(row.score)));
-      return li;
-    }));
-  } catch {
-    if (id === boardRequest) $('board-status').textContent = 'Weltrangliste gerade nicht erreichbar. Erneut öffnen zum Wiederholen.';
-  }
-}
+// The rankings panel is the site's own, the same in every game on whatthe.ai.
+// It opens on the board of the race just driven, or of the course and class picked in the garage.
 function openBoard(fromFinish = false) {
-  boardReturn = fromFinish ? 'finish' : '';
-  if (fromFinish) $('finish').close();
-  $('board-course').value = preferences.course.id;
-  $('board-mode').value = preferences.mode;
-  show('board');
-  refreshBoard();
+  const shown = fromFinish && finalRecord ? finalRecord : { course:preferences.course.id, mode:preferences.mode };
+  rankings.open({ part:{ course:shown.course, mode:shown.mode } });
 }
 
-$('submit-score').addEventListener('submit',async event => {
-  event.preventDefault();
-  const record = finalRecord;
-  if (!record || record.timeout) return;
-  const button = event.currentTarget.querySelector('button');
-  button.disabled = true;
-  $('alias').disabled = true;
-  const playerName = $('alias').value;
-  $('finish-status').textContent = 'Rennlauf wird eingetragen …';
-  try {
-    await submit({ ...record, playerName });
-    if (record === finalRecord) $('finish-status').textContent = 'Dein Rennlauf steht in der Weltrangliste.';
-  } catch {
-    if (record !== finalRecord) return;
-    $('finish-status').textContent = 'Speichern fehlgeschlagen. Probier es nochmals.';
-    button.disabled = false;
-    $('alias').disabled = false;
-  }
-});
-$('alias').addEventListener('change', () => { preferences.alias = $('alias').value; save(); });
-$('board').addEventListener('close',() => {
-  boardRequest++;
-  if (boardReturn && phase === 'finished') show(boardReturn);
-  boardReturn = '';
-});
-$('board-course').addEventListener('change',refreshBoard);
-$('board-mode').addEventListener('change',refreshBoard);
+// The racer's name is the one they have on the whole site. A race name picked here before
+// (the first on the list was only ever a default) becomes that name, unless they already have one.
+if (ALIASES.includes(storage.alias) && storage.alias !== ALIASES[0]) player.offer(storage.alias);
+rankings.nameButton($('player-name'), { onOpen: menuTap });
 
 let puzzle, history;
 function scramble(size) {

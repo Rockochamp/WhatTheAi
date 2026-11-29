@@ -1,6 +1,7 @@
 import { DT, DRIVERS, TABLES, clamp, start, step } from './sim.js';
 import { Display } from './render.js';
 import { RaceSound } from '../sol/audio.js?v=2';
+import { rankings, makeRecord } from './board.js?v=1';
 
 const $ = id=>document.getElementById(id);
 const number=new Intl.NumberFormat('en');
@@ -75,6 +76,9 @@ function records(){
   panel('Table records',driver.name,body,[['Back to garage',null,true]]);
 }
 $('records').onclick=records;
+// The rankings and the racer's name are the site's own, the same in every game on whatthe.ai (see board.js).
+$('ranks').onclick=()=>{sound.unlock();sound.fx('touch');rankings.open({part:{table:table.id}});};
+rankings.nameButton($('racer-name'),{onOpen(){sound.unlock();sound.fx('touch');}});
 function clearInput(){keyboard.clear();pointers.clear();pinPressed=powerPressed=false;document.querySelectorAll('.held').forEach(el=>el.classList.remove('held'));}
 function begin(){
   if(dialog.open)dialog.close();
@@ -126,6 +130,13 @@ function finish(){
   const score=text('div',number.format(race.score)+' pts','result-score');
   const details=[score,row('Race time',fmtTime(race.time)),row('Smashes / rail & bumper hits',race.smashes+' / '+race.banks),row('Best chain / vaults','×'+race.bestCombo+' / '+race.vaults)];
   if(fastest)details.push(text('p','New fastest run. Chase your ghost on this table next time.'));
+  // The race is kept on this device and, on whatthe.ai, goes to its table's board by itself.
+  // What became of it is said in the site's words, the same in every game.
+  const run=race,status=text('p',''),ranks=text('button','Rankings','text-btn');
+  status.setAttribute('role','status');ranks.type='button';
+  ranks.onclick=()=>rankings.open({part:{table:run.table.id}});
+  rankings.finish(makeRecord(run),{onStatus(message){if(race===run)status.textContent=message;}});
+  details.push(status,ranks);
   panel(table.name+' · '+driver.name,['','First place!','Second place!','Third place!'][race.place],details,[
     ['Race again',begin,true],['Next table',()=>{table=TABLES[(TABLES.indexOf(table)+1)%TABLES.length];save('table',table.id);begin();}],['Garage',garage],
   ]);

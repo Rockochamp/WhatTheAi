@@ -2,6 +2,7 @@
 // an in-memory room of sample statements everywhere else, so previews and
 // tests can never write to the real board.
 import { PAGE_SIZE, REPLY_LIMIT, VOTE_KEY, normalizePost, validateText, validId, voteChange, sortPosts } from "./core.js?v=1";
+import { isLiveSite, openBoard } from "../../../js/said/board.js?v=1";
 
 export function readJson(key, fallback, storage = globalThis.localStorage) {
   try {
@@ -30,58 +31,51 @@ function rememberVote(id, vote, storage) {
   return writeJson(VOTE_KEY, votes, storage);
 }
 
-const ORDER = { latest: ["timestamp", "desc"], yes: ["score", "desc"], no: ["score", "asc"], split: ["timestamp", "desc"] };
+// How this edition's four views read the board. "Split" sorts what is loaded, newest first.
+const ORDER = { latest: "latest", yes: "top", no: "bottom", split: "latest" };
+const GONE = "That statement is no longer on the board.";
 
-/** The live board. `db` is a Firestore compat instance. */
-export function createLiveStore(db, fieldValue, storage) {
-  const col = db.collection("comments_yesisaidit"),
-    busy = new Set(),
-    list = (snap) => snap.docs.map((d) => normalizePost(d.id, d.data()));
+/** The live board. `board` is the site's board (js/said/board.js). */
+export function createLiveStore(board, storage) {
+  const busy = new Set(),
+    list = (posts) => posts.map((p) => normalizePost(p.id, p)),
+    gone = (error) => {
+      throw error.code === "not_found" ? new Error(GONE) : error;
+    };
   return {
     live: true,
     async page(mode = "latest", cursor = null) {
-      let q = col.orderBy(...(ORDER[mode] ?? ORDER.latest));
-      if (cursor) q = q.startAfter(cursor);
-      const snap = await q.limit(PAGE_SIZE).get();
-      return { posts: list(snap), cursor: snap.docs.at(-1) ?? null, hasMore: snap.size === PAGE_SIZE };
+      const page = await board.list({ order: ORDER[mode] ?? ORDER.latest, limit: PAGE_SIZE, after: cursor });
+      return { posts: list(page.posts), cursor: page.next, hasMore: page.next !== null };
     },
     async get(id) {
       if (!validId(id)) return null;
-      const doc = await col.doc(id).get();
-      return doc.exists ? normalizePost(doc.id, doc.data()) : null;
+      const thread = await board.thread(id, { limit: 0 });
+      return thread ? normalizePost(thread.post.id, thread.post) : null;
     },
     async replies(id) {
       if (!validId(id)) return [];
-      // equality-only query: served by Firestore's automatic single-field index
-      const snap = await col.where("parentId", "==", id).limit(REPLY_LIMIT).get();
-      return list(snap).sort((a, b) => a.timestamp - b.timestamp);
+      const thread = await board.thread(id, { limit: REPLY_LIMIT });
+      return thread ? list(thread.replies).sort((a, b) => a.timestamp - b.timestamp) : [];
     },
     async post(value, parentId = null) {
       if (globalThis.navigator?.onLine === false) throw new Error("You are offline. Your words are kept here until you reconnect.");
       const text = validateText(value);
-      if (parentId !== null) {
-        if (!validId(parentId)) throw new Error("That statement cannot be replied to.");
-        if (!(await col.doc(parentId).get()).exists) throw new Error("That statement is no longer on the board.");
-      }
-      const ref = await col.add({ text, parentId, upvotes: 0, downvotes: 0, score: 0, timestamp: fieldValue.serverTimestamp() });
-      return normalizePost(ref.id, { text, parentId, upvotes: 0, downvotes: 0, timestamp: Date.now() });
+      if (parentId !== null && !validId(parentId)) throw new Error("That statement cannot be replied to.");
+      const post = await board.post(text, parentId).catch(gone);
+      return normalizePost(post.id, post);
     },
     async vote(id, requested) {
       if (!validId(id)) throw new Error("That statement is unavailable.");
       if (busy.has(id)) return null;
       busy.add(id);
       try {
-        const previous = readVotes(storage)[id] ?? null,
-          ref = col.doc(id);
-        const result = await db.runTransaction(async (tx) => {
-          const doc = await tx.get(ref);
-          if (!doc.exists) throw new Error("That statement is no longer on the board.");
-          const change = voteChange(doc.data(), previous, requested);
-          tx.update(ref, { upvotes: change.upvotes, downvotes: change.downvotes, score: change.score });
-          return { post: normalizePost(id, { ...doc.data(), ...change }), next: change.next };
-        });
-        result.remembered = rememberVote(id, result.next, storage);
-        return result;
+        const remembered = readVotes(storage)[id],
+          previous = remembered === "upvote" || remembered === "downvote" ? remembered : null;
+        // The same rule as everywhere in this edition: the same button twice takes the vote back.
+        const { next } = voteChange({}, previous, requested);
+        const post = await board.vote(id, previous, next).catch(gone);
+        return { post: normalizePost(id, post), next, remembered: rememberVote(id, next, storage) };
       } finally {
         busy.delete(id);
       }
@@ -141,48 +135,9 @@ export function createDemoStore(storage, now = () => Date.now()) {
   };
 }
 
-const SDK = "https://www.gstatic.com/firebasejs/9.22.2/";
-function loadScript(src) {
-  return new Promise((resolve, reject) => {
-    const el = document.createElement("script"),
-      timer = setTimeout(() => {
-        el.remove();
-        reject(new Error("The board took too long to connect."));
-      }, 12000);
-    el.src = src;
-    el.onload = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    el.onerror = () => {
-      clearTimeout(timer);
-      el.remove();
-      reject(new Error("The board could not connect. Check your connection."));
-    };
-    document.head.append(el);
-  });
-}
 let connecting;
 /** The live board on whatthe.ai; the sample room anywhere else. */
 export function connect() {
-  connecting ??= (async () => {
-    if (!["whatthe.ai", "www.whatthe.ai"].includes(location.hostname)) return createDemoStore();
-    if (!window.firebase?.initializeApp) await loadScript(SDK + "firebase-app-compat.js");
-    if (!window.firebase?.firestore) await loadScript(SDK + "firebase-firestore-compat.js");
-    const app = window.firebase.apps.length
-      ? window.firebase.app()
-      : window.firebase.initializeApp({
-          apiKey: "AIzaSyBop7YMrZIO05yknhCm_mqjbtXP_Gl58sE",
-          authDomain: "cosmicdodge-5ae20.firebaseapp.com",
-          projectId: "cosmicdodge-5ae20",
-          storageBucket: "cosmicdodge-5ae20.appspot.com",
-          messagingSenderId: "940230809594",
-          appId: "1:940230809594:web:0b3b1dabe1e5c2f5f47643",
-        });
-    return createLiveStore(app.firestore(), window.firebase.firestore.FieldValue);
-  })().catch((error) => {
-    connecting = null;
-    throw error;
-  });
+  connecting ??= Promise.resolve(isLiveSite() ? createLiveStore(openBoard()) : createDemoStore());
   return connecting;
 }

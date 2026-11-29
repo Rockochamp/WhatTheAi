@@ -1,10 +1,10 @@
 // Leo's Fire Evolution — Claude Fable 5.2 edition. The page around the walk:
 // start card, controls, music that grows as lanterns are lit, the form book,
 // and the board at the end.
-import { prefs, formatInt, runId, isLiveSite, clamp, Sound, Sequencer, midi } from "../../../js/fable/kit.js?v=1";
+import { prefs, formatInt, runId, clamp, Sound, Sequencer, midi } from "../../../js/fable/kit.js?v=1";
 import { Visit, FORMS, PLACES, POINTS, STEP, guide } from "./world.js?v=1";
 import { Renderer, portrait } from "./render.js?v=1";
-import { board, makeRecord, sharedRecord, latestPerJourney, NAME_A, NAME_B } from "./records.js?v=2";
+import { rankings, rules, makeRecord, player, pickedName } from "./records.js?v=3";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("leoFireFable.");
@@ -23,11 +23,8 @@ const TEXT = {
     freshSure: "Really start over?",
     forms: "Fire forms",
     ranks: "Rankings",
-    everyone: "Everyone",
-    device: "This device",
     roar: "Roar",
     points: "points",
-    alias: "Name for the board:",
     again: "A new journey",
     next: "On to the next place",
     stop: "End the journey here",
@@ -50,16 +47,6 @@ const TEXT = {
     endAllText: "All ten places are bright again, and Leo carries the Eternal Flame.",
     endSome: (n) => (n === 1 ? "One place lit" : `${n} places lit`),
     endSomeText: "The journey ends here for now. The dark places will wait.",
-    notSaved: "This browser would not keep the record.",
-    previewOnly: "The shared board works on whatthe.ai. This copy keeps records on this device.",
-    sending: "Sending…",
-    sent: (name) => `${name} is on the shared board.`,
-    refused: "The shared board refused this score. This board still has to be allowed in the site’s Firebase rules.",
-    sendFailed: "The shared board did not answer. The record is still on this device.",
-    empty: "No journeys here yet.",
-    loading: "Loading…",
-    loadFailed: "The shared board did not answer.",
-    places: (n) => `${n} of 10`,
     unknown: "Not found yet",
     langLabel: "Sprache wechseln: Deutsch",
     langButton: "DE",
@@ -75,11 +62,8 @@ const TEXT = {
     freshSure: "Wirklich neu anfangen?",
     forms: "Feuerformen",
     ranks: "Bestenliste",
-    everyone: "Alle",
-    device: "Dieses Gerät",
     roar: "Brüll",
     points: "Punkte",
-    alias: "Name für die Tafel:",
     again: "Eine neue Reise",
     next: "Weiter zum nächsten Ort",
     stop: "Die Reise hier beenden",
@@ -102,16 +86,6 @@ const TEXT = {
     endAllText: "Alle zehn Orte leuchten wieder, und Leo trägt die Ewige Flamme.",
     endSome: (n) => (n === 1 ? "Ein Ort leuchtet" : `${n} Orte leuchten`),
     endSomeText: "Hier endet die Reise fürs Erste. Die dunklen Orte warten.",
-    notSaved: "Dieser Browser wollte den Eintrag nicht behalten.",
-    previewOnly: "Die gemeinsame Bestenliste gibt es auf whatthe.ai. Diese Kopie speichert nur auf diesem Gerät.",
-    sending: "Wird gesendet…",
-    sent: (name) => `${name} steht auf der gemeinsamen Tafel.`,
-    refused: "Die gemeinsame Tafel hat das Ergebnis abgelehnt. Sie muss in den Firebase-Regeln der Seite noch erlaubt werden.",
-    sendFailed: "Die gemeinsame Tafel antwortet nicht. Der Eintrag bleibt auf diesem Gerät.",
-    empty: "Hier ist noch niemand gereist.",
-    loading: "Lädt…",
-    loadFailed: "Die gemeinsame Tafel antwortet nicht.",
-    places: (n) => `${n} von 10`,
     unknown: "Noch nicht entdeckt",
     langLabel: "Switch language: English",
     langButton: "EN",
@@ -120,6 +94,7 @@ const TEXT = {
 };
 let lang = store.get("lang") || ((navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en");
 const t = (key) => TEXT[lang][key] ?? TEXT.en[key];
+rules.lang = () => lang; // the rankings speak the page's language
 
 // ---------- state ----------
 const canvas = $("night"),
@@ -151,9 +126,11 @@ function say(text, seconds = 4) {
   if (text && seconds) sayTimer = setTimeout(() => ($("say").textContent = ""), seconds * 1000);
 }
 
+let nameButton = null; // the title card's "Playing as …" button, in the page's language
 function applyLanguage() {
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
+  nameButton?.refresh();
   $("btn-lang").textContent = t("langButton");
   $("btn-lang").setAttribute("aria-label", t("langLabel"));
   $("btn-start").textContent = journey.next ? t("resume")(journey.next + 1) : t("start");
@@ -271,9 +248,8 @@ function finishVisit() {
   known = clamp(Math.max(known, i + 2), 1, FORMS.length);
   store.set("known", String(known));
   const last = journey.next >= PLACES.length;
-  const { persisted } = board.addLocal(makeRecord(journey, alias()));
   if (!last) store.setJson("journey", journey);
-  shareJourney({ ...journey, stars: [...journey.stars] }, persisted);
+  shareJourney(makeRecord(journey, player.recordName));
   setTimeout(() => {
     if (visit !== v) return;
     $("done-title").textContent = t("lit")(v.world.name[lang]);
@@ -308,19 +284,12 @@ function finishVisit() {
     $("btn-next").focus();
   }, 1500);
 }
-const alias = () => `${$("alias-a").value} ${$("alias-b").value}`;
-// After every place the journey so far goes to the shared board by itself.
-async function shareJourney(snapshot, persisted) {
-  const record = sharedRecord(snapshot, alias()),
-    say = (text) => ($("share-status").textContent = $("post-status").textContent = text);
-  if (!isLiveSite()) return say(persisted ? t("previewOnly") : t("notSaved"));
-  say(t("sending"));
-  try {
-    await board.saveGlobal(record);
-    say(t("sent")(record.playerName));
-  } catch (error) {
-    say(error?.code === "permission-denied" ? t("refused") : t("sendFailed"));
-  }
+// After every place the journey so far is kept on this device and, on
+// whatthe.ai, goes to the rankings by itself.
+function shareJourney(record) {
+  rankings.finish(record, {
+    onStatus: (message) => ($("share-status").textContent = $("post-status").textContent = message),
+  });
 }
 let finished = null;
 function showEnd() {
@@ -334,11 +303,10 @@ function showEnd() {
   startDemo();
   setState("end");
 }
-for (const [sel, list, key] of [[$("alias-a"), NAME_A, "aliasA"], [$("alias-b"), NAME_B, "aliasB"]]) {
-  for (const word of list) sel.append(new Option(word, word));
-  if (list.includes(store.get(key))) sel.value = store.get(key);
-  sel.addEventListener("change", () => store.set(key, sel.value));
-}
+// The player's name is the one they have on the whole site. A name picked here
+// before becomes that name, unless they already have one.
+player.offer(pickedName(store.get("aliasA"), store.get("aliasB")));
+nameButton = rankings.nameButton($("btn-name"));
 
 // ---------- buttons, keys, fingers ----------
 $("btn-start").addEventListener("click", startVisit);
@@ -415,8 +383,7 @@ function steering() {
 }
 
 // ---------- form book and rankings ----------
-const formsDlg = $("dlg-forms"),
-  ranksDlg = $("dlg-ranks");
+const formsDlg = $("dlg-forms");
 let formCanvases = [];
 function openForms() {
   const list = $("forms");
@@ -440,49 +407,12 @@ function openForms() {
   );
   formsDlg.showModal();
 }
-function fillBoard(records, emptyText) {
-  const list = $("board");
-  list.replaceChildren();
-  $("board-status").textContent = records.length ? "" : emptyText;
-  for (const r of records) {
-    const li = document.createElement("li"),
-      name = document.createElement("span"),
-      extra = document.createElement("span"),
-      score = document.createElement("span");
-    name.className = "name";
-    name.textContent = r.playerName;
-    extra.className = "extra";
-    extra.textContent = t("places")(r.places);
-    score.className = "score";
-    score.textContent = formatInt(r.score);
-    if ([journey.id, finished?.id].includes(r.journey ?? r.id)) li.className = "me";
-    li.append(name, extra, score);
-    list.append(li);
-  }
-}
-async function showBoard(which) {
-  for (const b of ranksDlg.querySelectorAll("[data-board]")) b.setAttribute("aria-pressed", String(b.dataset.board === which));
-  if (which === "local") return fillBoard(board.readLocal(), t("empty"));
-  fillBoard([], isLiveSite() ? t("loading") : t("previewOnly"));
-  if (!isLiveSite()) return;
-  try {
-    // the shared board holds a row for every place of a journey; show each journey once
-    fillBoard(board.rank(latestPerJourney(await board.fetchGlobal({ limit: 100 })), 25), t("empty"));
-  } catch {
-    $("board-status").textContent = t("loadFailed");
-  }
-}
 $("btn-forms").addEventListener("click", openForms);
-$("btn-ranks").addEventListener("click", () => {
-  ranksDlg.showModal();
-  showBoard(isLiveSite() ? "global" : "local");
+// The rankings panel is the site's own, the same in every game on whatthe.ai.
+$("btn-ranks").addEventListener("click", () => rankings.open());
+formsDlg.addEventListener("click", (e) => {
+  if (e.target === formsDlg || e.target.closest("[data-close]")) formsDlg.close();
 });
-for (const dlg of [formsDlg, ranksDlg])
-  dlg.addEventListener("click", (e) => {
-    if (e.target === dlg || e.target.closest("[data-close]")) dlg.close();
-    const tab = e.target.closest("[data-board]");
-    if (tab) showBoard(tab.dataset.board);
-  });
 $("btn-sound").addEventListener("click", () => {
   setMuted(!sound.muted);
   if (!sound.muted) {

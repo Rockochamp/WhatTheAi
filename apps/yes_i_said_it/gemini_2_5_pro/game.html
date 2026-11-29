@@ -51,7 +51,7 @@
 
              <div class="global-comment-input">
                 <h3>Start a New Discussion</h3>
-                <textarea id="global-comment-textarea" placeholder="Say something new..."></textarea>
+                <textarea id="global-comment-textarea" placeholder="Say something new..." maxlength="420"></textarea>
                 <button id="submit-global-comment-btn">Submit</button>
             </div>
 
@@ -81,27 +81,12 @@
 
     </div>
 
-    <!-- Firebase SDK -->
-    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
-
-    <script>
-        // IMPORTANT: REPLACE THIS WITH YOUR *PRODUCTION* FIREBASE CONFIG
-        const firebaseConfig = {
-             apiKey: "AIzaSyBop7YMrZIO05yknhCm_mqjbtXP_Gl58sE", // REPLACE
-             authDomain: "cosmicdodge-5ae20.firebaseapp.com", // REPLACE
-             projectId: "cosmicdodge-5ae20", // REPLACE
-             storageBucket: "cosmicdodge-5ae20.appspot.com", // REPLACE
-             messagingSenderId: "940230809594", // REPLACE
-             appId: "1:940230809594:web:0b3b1dabe1e5c2f5f47643" // REPLACE
-        };
-        // --- End of config to replace ---
-
-        // Initialize Firebase
-        firebase.initializeApp(firebaseConfig);
-        const db = firebase.firestore();
+    <!-- The board every edition of this app shares, kept by the site's own service -->
+    <script type="module">
+        import { openBoard } from "/js/said/board.js?v=1";
+        window.yesBoard = openBoard();
     </script>
 
-    <script src="game.js"></script>
+    <script src="game.js?v=2"></script>
 </body>
 </html>

@@ -252,7 +252,7 @@
       {
         "model": "Gemini 3 Pro",
         "path": "/games/BananaSurvivors/game.html",
-        "detail": "The German-language Gold Edition: a voxel banana, automatic combat, XP upgrades and endless boss waves.",
+        "detail": "The German-language Gold Edition: a voxel banana, automatic combat, XP upgrades and endless boss waves. Runs are ranked by kills.",
         "description": "Spiele Banana Survivors Gold Edition von Gemini 3 Pro kostenlos im Browser. Sammle XP, wähle Upgrades und überlebe Monsterhorden und Boss-Wellen.",
         "image": "/images/banana-astra.webp",
         "thumb": "/images/thumbs/BananaSurvivors.webp"
@@ -374,15 +374,15 @@
     "tips": [
       "Ricochet Rally: a ricochet follows your last steering direction. Bounce off a rail to gain speed, then aim for three gold keys and a vault. Your fastest finish leaves a ghost for the same racer and table on this device.",
       "Claude: every toy you hit fills the boost a little, and hits in quick succession build a chain up to ×5. Points count double while the boost burns, so save it for a stretch with a lot to smash.",
-      "Claude: with the helper on the car drifts toward the next toy by itself; turn it off for sharper bends and faster rivals. Pick a racing name from the two lists in the garage; every finished race then goes to the shared board by itself.",
+      "Claude: with the helper on the car drifts toward the next toy by itself; turn it off for sharper bends and faster rivals. Every finished race goes to the rankings by itself, under the name you play with across the site; the garage also offers a few racing names to tap.",
       "Grokbot: Assist mode steers toward smashable targets. A solved cube gives you a full boost, and quick successive smashes build a combo up to ×5.",
-      "GPT-6.1 Sol: Crew offers steering assistance and lighter damage. Use ramps to reach bonus rings, chain up to six smashes, and submit finished races under a preset alias to the leaderboard for your circuit and class."
+      "GPT-6.1 Sol: Crew offers steering assistance and lighter damage. Use ramps to reach bonus rings, and chain up to six smashes. Every finished race goes to the rankings for its circuit and class by itself."
     ],
     "versions": [
       {
         "model": "GPT 6.2 Astra",
         "path": "/games/leo_smash_race/astra_6_2/game.html",
-        "detail": "Ricochet Rally turns the racetrack into a pinball table. Race as Leo’s Crystal Golem, Dino Rex or Knuckles on three tables. Bank off rails, open vaults and chase your fastest ghost.",
+        "detail": "Ricochet Rally turns the racetrack into a pinball table. Race as Leo’s Crystal Golem, Dino Rex or Knuckles on three tables. Bank off rails, open vaults and chase your fastest ghost. Each table has its own rankings.",
         "description": "Play Ricochet Rally in Leo’s Smash Racer by GPT 6.2 Astra. Race the Crystal Golem on three pinball tables, smash crates, open vaults and chase your ghost.",
         "image": "/games/leo_smash_race/astra_6_2/art/cover.webp",
         "thumb": "/images/thumbs/leo-ricochet-rally.webp"
@@ -407,7 +407,7 @@
       {
         "model": "Grokbot",
         "path": "/games/leo_smash_race/grokbot/game.html",
-        "detail": "Side-scrolling action with ten heroes, four tracks, lane changes, flight, assist mode, 2×2 or 3×3 cube warm-up and an optional world leaderboard.",
+        "detail": "Side-scrolling action with ten heroes, four tracks, lane changes, flight, assist mode, 2×2 or 3×3 cube warm-up and a world leaderboard.",
         "description": "Play Leos Smash Racer by Grokbot. Solve a colour cube for boost, fly and smash through crates, walls and barrels.",
         "image": "/images/leo_smash_race.webp?v=3",
         "thumb": "/images/thumbs/leo_smash_race.webp?v=3"
@@ -432,8 +432,8 @@
     ],
     "tips": [
       "Claude: a lantern is worth 100 points plus 20 for every firefly with Leo when it lights, so gather fireflies first. Wind sends half of them home; a roar stills the wind for a while. Each place also hides two sleeping animals worth 250 each.",
-      "Claude: your total goes to the shared board after every place, under a name picked from two lists on the start card. You can end the journey at any point, or light all ten places for the Eternal Flame.",
-      "Astra: each world has three optional moon moths. A cleared world earns 500 points, plus 150 per moth and one point for every step below 100. The ember ledger keeps your ten best trails per world, and Post score sends one to that world’s shared leaderboard."
+      "Claude: your total goes to the rankings after every place, under the name you play with across the site. You can end the journey at any point, or light all ten places for the Eternal Flame.",
+      "Astra: each world has three optional moon moths. A cleared world earns 500 points, plus 150 per moth and one point for every step below 100. Your ten best trails per world are kept on your device, and every finished trail goes to that world’s rankings by itself."
     ],
     "versions": [
       {

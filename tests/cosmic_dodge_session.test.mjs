@@ -5,7 +5,6 @@ import {
   readSessionRecords,
   rankSessionRecords,
   SESSION_KEY,
-  RECORD_KEY,
 } from "../games/cosmic_dodge/gpt6_astra/records.js";
 const record = (round, score = 10) => ({
   id: `round-${round}`,
@@ -17,6 +16,8 @@ const record = (round, score = 10) => ({
   style: 0,
   ruleset: 3,
 });
+// Where the site keeps this edition's device records; the session list must never touch it.
+const RECORD_KEY = "whattheai.rankings.cosmic_dodge/gpt6_astra";
 test("session rankings keep every round, including ties and rounds outside the top ten", () => {
   let rounds = [];
   const storage = { setItem() {} };

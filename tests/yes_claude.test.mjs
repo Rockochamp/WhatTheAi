@@ -6,6 +6,8 @@ import {
 } from "../apps/yes_i_said_it/claude_fable_5_2/core.js";
 import { createLiveStore, createDemoStore, readVotes } from "../apps/yes_i_said_it/claude_fable_5_2/store.js";
 import * as sol from "../apps/yes_i_said_it/gpt_6_1_sol_medium/core.js";
+import { openBoard } from "../js/said/board.js";
+import { fakeService } from "./helpers/service.mjs";
 
 const memory = () => {
   const data = new Map();
@@ -13,43 +15,13 @@ const memory = () => {
 };
 const post = (id, up, down, extra = {}) => normalizePost(id, { text: `statement ${id}`, upvotes: up, downvotes: down, timestamp: 1000, ...extra });
 
-/** A tiny in-memory stand-in for the parts of Firestore the store uses. */
-function fakeFirestore(seed = []) {
-  const docs = new Map(seed.map((d) => [d.id, { ...d.data }]));
-  let auto = 0,
-    writes = 0;
-  const snap = (rows) => ({ docs: rows.map(([id, data]) => ({ id, data: () => ({ ...data }), exists: true })), size: rows.length });
-  const query = (filters = [], order = null, start = null, max = Infinity) => ({
-    where: (f, op, v) => query([...filters, [f, v]], order, start, max),
-    orderBy: (f, dir = "asc") => query(filters, [f, dir], start, max),
-    startAfter: (doc) => query(filters, order, doc.id, max),
-    limit: (n) => query(filters, order, start, n),
-    async get() {
-      let rows = [...docs].filter(([, d]) => filters.every(([f, v]) => d[f] === v));
-      if (order) rows.sort(([, a], [, b]) => (order[1] === "desc" ? b[order[0]] - a[order[0]] : a[order[0]] - b[order[0]]));
-      if (start) rows = rows.slice(rows.findIndex(([id]) => id === start) + 1);
-      return snap(rows.slice(0, max));
-    },
-  });
-  const ref = (id) => ({ id, get: async () => ({ id, exists: docs.has(id), data: () => ({ ...docs.get(id) }) }) });
-  return {
-    docs,
-    get writes() {
-      return writes;
-    },
-    collection: (name) => {
-      assert.equal(name, "comments_yesisaidit");
-      return { ...query(), doc: ref, add: async (data) => (docs.set(`new${++auto}`, { ...data }), writes++, { id: `new${auto}` }) };
-    },
-    async runTransaction(fn) {
-      return fn({
-        get: (r) => r.get(),
-        update: (r, change) => (docs.set(r.id, { ...docs.get(r.id), ...change }), writes++),
-      });
-    },
-  };
+/** The live store on the site's real service code, with a database in memory. */
+function liveStore(seed = []) {
+  const service = fakeService(),
+    storage = memory();
+  for (const statement of seed) service.said.seed(statement);
+  return { service, storage, store: createLiveStore(openBoard({ fetch: service.fetch, live: true }), storage) };
 }
-const fieldValue = { serverTimestamp: () => 5000 };
 
 test("text rules match the board's existing contract", () => {
   for (const sample of ["  hello  ", "a\r\nb", "é".repeat(MAX_LENGTH), "<img onerror=alert(1)>", " 😀 ".repeat(100)]) assert.equal(validateText(sample), sol.validateText(sample));
@@ -122,52 +94,73 @@ test("strong language is matched on whole words only", () => {
   assert.ok(!strongLanguage("anything", []));
 });
 
-test("live store: pages, replies, posting and voting use the shared collection", async () => {
-  const seed = Array.from({ length: PAGE_SIZE + 5 }, (_, i) => ({ id: `p${i}`, data: { text: `t${i}`, parentId: null, upvotes: i, downvotes: 0, score: i, timestamp: i } }));
-  seed.push({ id: "r1", data: { text: "reply", parentId: "p3", upvotes: 0, downvotes: 0, score: 0, timestamp: 900 } });
-  const db = fakeFirestore(seed),
-    storage = memory(),
-    store = createLiveStore(db, fieldValue, storage);
+test("live store: pages, replies, posting and voting use the shared board", async () => {
+  const seed = Array.from({ length: PAGE_SIZE + 5 }, (_, i) => ({ id: `p${i}`, text: `t${i}`, upvotes: i }));
+  seed.push({ id: "r1", text: "reply", parentId: "p3" }, { id: "r2", text: "second reply", parentId: "p3" });
+  const { service, storage, store } = liveStore(seed);
+  assert.equal(store.live, true);
   const first = await store.page("yes");
   assert.equal(first.posts.length, PAGE_SIZE);
   assert.equal(first.posts[0].id, `p${PAGE_SIZE + 4}`);
   assert.ok(first.hasMore);
   const second = await store.page("yes", first.cursor);
-  assert.equal(second.posts.length, 6);
+  assert.equal(second.posts.length, 7);
   assert.equal(second.hasMore, false);
-  assert.deepEqual((await store.replies("p3")).map((p) => p.id), ["r1"]);
+  assert.equal(new Set([...first.posts, ...second.posts].map((p) => p.id)).size, PAGE_SIZE + 7, "no statement twice, none left out");
+  assert.equal((await store.page("latest")).posts[0].id, "r2");
+  assert.equal((await store.page("no")).posts[0].id, "p0");
+  assert.deepEqual((await store.page("split")).posts.map((p) => p.id), (await store.page("latest")).posts.map((p) => p.id), "split sorts what the newest page holds");
+  assert.deepEqual((await store.replies("p3")).map((p) => p.id), ["r1", "r2"]);
   assert.deepEqual(await store.replies("../x"), []);
+  assert.deepEqual(await store.replies("nope"), []);
   assert.equal(await store.get("nope"), null);
-  assert.equal((await store.get("p3")).text, "t3");
+  const p3 = await store.get("p3");
+  assert.deepEqual(p3, { id: "p3", text: "t3", parentId: null, upvotes: 3, downvotes: 0, score: 3, timestamp: p3.timestamp });
+  assert.ok(p3.timestamp > 0, "a time the page can show");
 
   const made = await store.post("  A new thought  ");
-  assert.deepEqual(db.docs.get(made.id), { text: "A new thought", parentId: null, upvotes: 0, downvotes: 0, score: 0, timestamp: 5000 });
+  const row = service.said.rows().at(-1);
+  assert.deepEqual([row.id, row.text, row.parent, row.up, row.down, row.score, row.at], [made.id, "A new thought", null, 0, 0, 0, made.timestamp]);
+  const reply = await store.post("Indeed.", made.id);
+  assert.equal(reply.parentId, made.id);
   await assert.rejects(() => store.post("x", "missing"), /no longer/);
   await assert.rejects(() => store.post("x", "../bad"));
   await assert.rejects(() => store.post("   "));
-  const before = db.writes;
+  const before = service.said.rows().length;
   await assert.rejects(() => store.post("y".repeat(MAX_LENGTH + 1)));
-  assert.equal(db.writes, before, "rejected text writes nothing");
+  assert.equal(service.said.rows().length, before, "rejected text writes nothing");
 
+  const counts = () => service.said.rows().find((entry) => entry.id === "p3");
   let r = await store.vote("p3", "upvote");
   assert.deepEqual([r.next, r.post.upvotes, r.post.score], ["upvote", 4, 4]);
   assert.equal(readVotes(storage).p3, "upvote");
   r = await store.vote("p3", "downvote");
-  assert.deepEqual([r.next, r.post.upvotes, r.post.downvotes, db.docs.get("p3").score], ["downvote", 3, 1, 2]);
+  assert.deepEqual([r.next, r.post.upvotes, r.post.downvotes, counts().score], ["downvote", 3, 1, 2]);
   r = await store.vote("p3", "downvote");
   assert.equal(r.next, null);
   assert.equal(readVotes(storage).p3, undefined);
-  assert.deepEqual([db.docs.get("p3").upvotes, db.docs.get("p3").downvotes], [3, 0]);
+  assert.deepEqual([counts().up, counts().down], [3, 0]);
   await assert.rejects(() => store.vote("missing", "upvote"), /no longer/);
   await assert.rejects(() => store.vote("a/b", "upvote"));
+  await assert.rejects(() => store.vote("p3", "sideways"), /Unknown vote/);
 });
 
 test("live store ignores a second vote on the same statement while one is in flight", async () => {
-  const db = fakeFirestore([{ id: "a", data: { text: "t", parentId: null, upvotes: 0, downvotes: 0, score: 0, timestamp: 1 } }]),
-    store = createLiveStore(db, fieldValue, memory());
+  const { service, store } = liveStore([{ id: "a", text: "t" }]);
   const [one, two] = await Promise.all([store.vote("a", "upvote"), store.vote("a", "upvote")]);
   assert.ok(one && two === null);
-  assert.equal(db.docs.get("a").upvotes, 1);
+  assert.equal(service.said.rows()[0].up, 1);
+});
+
+test("live store: a vote this browser remembers wrongly does no harm, and trouble reads as a sentence", async () => {
+  const { service, storage, store } = liveStore([{ id: "a", text: "t" }]);
+  storage.setItem(VOTE_KEY, JSON.stringify({ a: "sideways" }));
+  const r = await store.vote("a", "upvote");
+  assert.deepEqual([r.next, r.post.upvotes], ["upvote", 1]);
+  service.offline = true;
+  await assert.rejects(() => store.page("latest"), /could not be reached/);
+  await assert.rejects(() => store.vote("a", "upvote"), /could not be reached/);
+  assert.equal(readVotes(storage).a, "upvote", "a vote that did not arrive is not remembered as changed");
 });
 
 test("the sample room behaves like the board and never needs a network", async () => {
@@ -208,7 +201,7 @@ test("the page wires every control and renders user text as text", () => {
   assert.equal(ids.size, all.length, "duplicate ids");
   for (const [, used] of js.matchAll(/\$\("([^"`$]+)"\)/g)) assert.ok(ids.has(used), `missing #${used}`);
   assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML|document\.write/, "statements must never be parsed as markup");
-  assert.match(storeJs, /whatthe\.ai/);
-  assert.match(storeJs, /createDemoStore\(\)/, "previews use the sample room");
+  assert.match(storeJs, /isLiveSite\(\) \? createLiveStore\(openBoard\(\)\) : createDemoStore\(\)/, "the public board on whatthe.ai, the sample room in a preview");
+  assert.doesNotMatch(html + js + storeJs, /firebase|gstatic/i, "the page loads nothing from anyone else to reach the board");
   assert.equal((html.match(/<h1/g) || []).length, 1);
 });

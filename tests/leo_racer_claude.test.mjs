@@ -2,11 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-globalThis.offensiveWords ??= [];
+import { SITE_BLOCKLIST } from "./helpers/blocklist.mjs";
+
+globalThis.offensiveWords = SITE_BLOCKLIST; // names are checked against the site's real list
 const dir = "../games/leo_smash_race/claude_fable_5_2/";
 const { Race, buildTrack, driver, CARS, TRACKS, SMASHABLES, STEP, SEG, RACERS, MAX_COMBO, PLACE_BONUS, RULESET } = await import(dir + "sim.js?v=1");
 const { solvedCube, turn, isSolved, scramble, solve, faceGrid } = await import(dir + "cube.js?v=1");
-const { validRecord, makeRecord, compareRecords, validName, NAME_A, NAME_B, SLUG, board } = await import(dir + "records.js?v=1");
+const { validRecord, makeRecord, compareRecords, pickedName, RACING_NAMES, NAME_A, NAME_B, BOARD, rules } = await import(dir + "records.js?v=1");
+const { createRankings, displayName } = await import("../js/rankings/rankings.js");
 const { rng } = await import("../js/fable/kit.js?v=1");
 
 function run(options, pilot, limit = 60 * 400) {
@@ -167,26 +170,38 @@ test("the colour cube: four turns come back, short scrambles are solved in as ma
   assert.deepEqual(solve(solved), []);
 });
 
-test("records: only names from the two lists, only plausible numbers", () => {
-  assert.equal(SLUG, "leo_smash_race_claude_fable_5_2_v1");
-  assert.equal(board.collection, "leaderboard_" + SLUG);
-  for (const a of NAME_A) for (const b of NAME_B) assert.ok(validName(`${a} ${b}`) && `${a} ${b}`.length <= 16);
-  for (const bad of ["", "Leo", "Turbo  Leo", "Turbo Leo Leo", "turbo leo", "<b>x</b> Leo", null, 5]) assert.ok(!validName(bad), String(bad));
+test("records: the site's one name, the game's racing names as ideas, only plausible numbers", () => {
+  assert.equal(BOARD.id, "leo_smash_race/claude_fable_5_2");
+  // The racing names this game used to build are offered with the name field, for a child who would rather tap.
+  assert.deepEqual(rules.names, RACING_NAMES);
+  assert.deepEqual(RACING_NAMES.slice(0, 2), ["Turbo Leo", "Super Racer"]);
+  assert.equal(new Set(RACING_NAMES).size, 8);
+  // And every name it could ever have put on the board still reads there as itself.
+  for (const a of NAME_A) for (const b of NAME_B) assert.equal(displayName(`${a} ${b}`, "en"), `${a} ${b}`);
+  // A racing name picked before the site had one name for all games is carried over; a default nobody chose is not.
+  assert.equal(pickedName("Dino", "Comet"), "Dino Comet");
+  assert.equal(pickedName("Dino", null), "Dino Leo");
+  assert.equal(pickedName("Nobody", "Fox"), "Turbo Fox");
+  assert.equal(pickedName(null, null), "");
   const { race } = run({ track: "night", car: "dino" }, (r) => driver(r, 1));
   const record = makeRecord(race, "Dino Comet", "run-1");
   assert.ok(validRecord(record));
   assert.equal(record.ruleset, RULESET);
   assert.equal(record.helper, true);
-  for (const change of [{ playerName: "Mister X" }, { score: -1 }, { score: 1e7 }, { score: 1.5 }, { place: 0 }, { place: 9 }, { tenths: 10 }, { car: "tank" }, { track: "moon" }, { helper: "yes" }, { ruleset: 0 }, { id: "" }])
+  assert.ok(validRecord({ ...record, playerName: "Mister X" }) && validRecord({ ...record, playerName: "Anonymous" }), "any name the site allows");
+  for (const change of [{ playerName: "" }, { playerName: "x".repeat(17) }, { playerName: 5 }, { score: -1 }, { score: 1e7 }, { score: 1.5 }, { place: 0 }, { place: 9 }, { tenths: 10 }, { car: "tank" }, { track: "moon" }, { helper: "yes" }, { ruleset: 0 }, { id: "" }])
     assert.ok(!validRecord({ ...record, ...change }), JSON.stringify(change));
   assert.ok(!validRecord(null));
   const slower = { ...record, tenths: record.tenths + 5 },
     higher = { ...record, score: record.score + 1 };
   assert.ok(compareRecords(higher, record) < 0 && compareRecords(record, slower) < 0);
   const memory = { data: {}, getItem(k) { return this.data[k] ?? null; }, setItem(k, v) { this.data[k] = String(v); } };
-  assert.ok(board.addLocal(record, memory).persisted);
-  board.addLocal({ ...record, id: "bad", playerName: "Nope" }, memory);
-  assert.deepEqual(board.readLocal(memory).map((r) => r.id), ["run-1"]);
+  const device = createRankings(BOARD, rules, { storage: memory, live: false });
+  assert.ok(device.finish(record).persisted);
+  device.finish({ ...record, id: "bad", playerName: "" });
+  assert.deepEqual(device.device().map((r) => r.id), ["run-1"]);
+  assert.deepEqual(rules.row(record, "en"), { detail: `${TRACKS.find((t) => t.id === "night").name.en}, helper` });
+  assert.deepEqual(rules.row({ ...record, helper: false }, "de"), { detail: TRACKS.find((t) => t.id === "night").name.de });
 });
 
 test("the page: no remote code or fonts, nothing typed by players, both languages complete", () => {
@@ -204,7 +219,7 @@ test("the page: no remote code or fonts, nothing typed by players, both language
   const keys = (lang) => [...block(lang).matchAll(/^    (\w+):/gm)].map((m) => m[1]).sort();
   assert.deepEqual(keys("en"), keys("de"));
   for (const key of html.match(/data-t="(\w+)"/g).map((m) => m.slice(8, -1))) assert.ok(keys("en").includes(key), `text for ${key}`);
-  assert.match(js, /sendShared\(record/, "a finished race is sent to the shared board without a button");
+  assert.match(js, /rankings\.finish\(mine/, "a finished race goes to the rankings without a button");
   assert.ok(!/btn-save/.test(js + html));
   assert.ok(html.indexOf('id="alias-a"') < html.indexOf('id="cube"'), "the racing name is picked in the garage, before the race");
   const seen = {};

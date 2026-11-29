@@ -1,10 +1,10 @@
 // Leos Smash Racer — Claude Fable 5.2 edition. The page around the race:
 // garage, colour cube, big buttons, sounds, and the board at the end.
-import { prefs, formatInt, runId, isLiveSite, clamp, rng, TAU, Sound } from "../../../js/fable/kit.js?v=1";
+import { prefs, formatInt, runId, clamp, rng, TAU, Sound } from "../../../js/fable/kit.js?v=1";
 import { Race, CARS, TRACKS, STEP, driver } from "./sim.js?v=1";
 import { Renderer } from "./render.js?v=1";
 import { scramble, turn, isSolved, solve } from "./cube.js?v=1";
-import { board, makeRecord, NAME_A, NAME_B } from "./records.js?v=1";
+import { rankings, rules, makeRecord, player, pickedName } from "./records.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("leoRacerFable.");
@@ -30,28 +30,15 @@ const TEXT = {
     skip: "Skip",
     boost: "Boost",
     points: "points",
-    alias: "Racing name:",
     again: "Again",
     garage: "Garage",
     ranks: "Rankings",
-    everyone: "Everyone",
-    device: "This device",
     go: "Go!",
     place: ["1st!", "2nd!", "3rd!", "4th", "5th", "6th", "7th", "8th"],
     detail: (n, combo, time) => `${n} toys smashed, best chain ×${combo}, ${time} seconds`,
     best: "New best on this device!",
-    notSaved: "This browser would not keep the record.",
-    previewOnly: "The shared board works on whatthe.ai. This copy keeps records on this device.",
-    sending: "Sending…",
-    sent: (name) => `${name} is on the shared board!`,
-    refused: "The shared board refused this score. This board still has to be allowed in the site’s Firebase rules.",
-    sendFailed: "The shared board did not answer. The record is still on this device.",
-    empty: "No races here yet.",
-    loading: "Loading…",
-    loadFailed: "The shared board did not answer.",
     langLabel: "Sprache wechseln: Deutsch",
     langButton: "DE",
-    withHelper: "helper",
     honk: "Honk!",
   },
   de: {
@@ -71,37 +58,27 @@ const TEXT = {
     skip: "Überspringen",
     boost: "Turbo",
     points: "Punkte",
-    alias: "Rennname:",
     again: "Nochmal",
     garage: "Garage",
     ranks: "Bestenliste",
-    everyone: "Alle",
-    device: "Dieses Gerät",
     go: "Los!",
     place: ["1. Platz!", "2. Platz!", "3. Platz!", "4. Platz", "5. Platz", "6. Platz", "7. Platz", "8. Platz"],
     detail: (n, combo, time) => `${n} Sachen umgefahren, beste Kette ×${combo}, ${time} Sekunden`,
     best: "Neuer Rekord auf diesem Gerät!",
-    notSaved: "Dieser Browser wollte den Rekord nicht behalten.",
-    previewOnly: "Die gemeinsame Bestenliste gibt es auf whatthe.ai. Diese Kopie speichert nur auf diesem Gerät.",
-    sending: "Wird gesendet…",
-    sent: (name) => `${name} steht auf der gemeinsamen Tafel!`,
-    refused: "Die gemeinsame Tafel hat das Ergebnis abgelehnt. Sie muss in den Firebase-Regeln der Seite noch erlaubt werden.",
-    sendFailed: "Die gemeinsame Tafel antwortet nicht. Der Rekord bleibt auf diesem Gerät.",
-    empty: "Hier ist noch niemand gefahren.",
-    loading: "Lädt…",
-    loadFailed: "Die gemeinsame Tafel antwortet nicht.",
     langLabel: "Switch language: English",
     langButton: "EN",
-    withHelper: "Hilfe",
     honk: "Tuut!",
   },
 };
 let lang = store.get("lang") || ((navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en");
 const t = (key) => TEXT[lang][key] ?? TEXT.en[key];
+rules.lang = () => lang; // the rankings speak the page's language
 
+let nameButton = null; // the garage's "Playing as …" button, in the page's language
 function applyLanguage() {
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
+  nameButton?.refresh();
   $("btn-lang").textContent = t("langButton");
   $("btn-lang").setAttribute("aria-label", t("langLabel"));
   for (const b of document.querySelectorAll(".pick")) b.querySelector("span").textContent = b.item.name[lang];
@@ -443,39 +420,28 @@ function showFinishText() {
   $("final-score").textContent = formatInt(race.score);
   $("detail").textContent = t("detail")(race.smashed, race.bestCombo, race.time.toFixed(1));
 }
-const alias = () => `${$("alias-a").value} ${$("alias-b").value}`;
 function finish() {
   engine.stop();
   sfx.finish(race.stars);
-  const best = board.readLocal()[0]?.score ?? 0;
-  record = makeRecord(race, alias(), runId());
-  const { persisted } = board.addLocal(record);
+  const mine = (record = makeRecord(race, player.recordName, runId())),
+    status = $("save-status");
   showFinishText();
-  sendShared(record, !persisted ? t("notSaved") : race.score > best && best > 0 ? t("best") : "");
+  // Every finished race is kept on this device and, on whatthe.ai, goes to the
+  // rankings by itself, under the racer's name.
+  rankings.finish(mine, {
+    onStatus: (message, state, result) =>
+      record === mine && (status.textContent = [result.improved ? t("best") : "", message].filter(Boolean).join(" ")),
+  });
   setTimeout(() => {
     if (race?.status !== "finished" || attract) return;
     setState("finish");
     $("btn-again").focus();
   }, 1400);
 }
-// Every finished race goes to the shared board by itself, under the name picked in the garage.
-async function sendShared(mine, note) {
-  const status = $("save-status"),
-    say = (text) => record === mine && (status.textContent = [note, text].filter(Boolean).join(" "));
-  if (!isLiveSite()) return say(t("previewOnly"));
-  say(t("sending"));
-  try {
-    await board.saveGlobal(mine);
-    say(t("sent")(mine.playerName));
-  } catch (error) {
-    say(error?.code === "permission-denied" ? t("refused") : t("sendFailed"));
-  }
-}
-for (const [sel, list, key] of [[$("alias-a"), NAME_A, "aliasA"], [$("alias-b"), NAME_B, "aliasB"]]) {
-  for (const word of list) sel.append(new Option(word, word));
-  if (list.includes(store.get(key))) sel.value = store.get(key);
-  sel.addEventListener("change", () => store.set(key, sel.value));
-}
+// The racer's name is the one they have on the whole site. A racing name picked
+// here before becomes that name, unless they already have one.
+player.offer(pickedName(store.get("aliasA"), store.get("aliasB")));
+nameButton = rankings.nameButton($("btn-name"));
 $("btn-again").addEventListener("click", () => startRace(0));
 $("btn-garage").addEventListener("click", showGarage);
 $("btn-quit").addEventListener("click", showGarage);
@@ -528,47 +494,8 @@ for (const type of ["pointerup", "pointercancel", "pointerleave"])
   canvas.addEventListener(type, (e) => fingers.delete(e.pointerId) && fingerSteer());
 
 // ---------- rankings ----------
-const dlg = $("dlg-ranks");
-function fillBoard(records, emptyText) {
-  const list = $("board");
-  list.replaceChildren();
-  $("board-status").textContent = records.length ? "" : emptyText;
-  for (const r of records) {
-    const li = document.createElement("li"),
-      name = document.createElement("span"),
-      extra = document.createElement("span"),
-      score = document.createElement("span");
-    name.className = "name";
-    name.textContent = r.playerName;
-    extra.className = "extra";
-    extra.textContent = `${TRACKS.find((x) => x.id === r.track)?.name[lang] ?? ""}${r.helper ? `, ${t("withHelper")}` : ""}`;
-    score.className = "score";
-    score.textContent = formatInt(r.score);
-    if (record && r.id === record.id) li.className = "me";
-    li.append(name, extra, score);
-    list.append(li);
-  }
-}
-async function showBoard(which) {
-  for (const b of dlg.querySelectorAll("[data-board]")) b.setAttribute("aria-pressed", String(b.dataset.board === which));
-  if (which === "local") return fillBoard(board.readLocal(), t("empty"));
-  fillBoard([], isLiveSite() ? t("loading") : t("previewOnly"));
-  if (!isLiveSite()) return;
-  try {
-    fillBoard(await board.fetchGlobal({ limit: 25 }), t("empty"));
-  } catch {
-    $("board-status").textContent = t("loadFailed");
-  }
-}
-$("btn-ranks").addEventListener("click", () => {
-  dlg.showModal();
-  showBoard(isLiveSite() ? "global" : "local");
-});
-dlg.addEventListener("click", (e) => {
-  if (e.target === dlg || e.target.closest("[data-close]")) dlg.close();
-  const tab = e.target.closest("[data-board]");
-  if (tab) showBoard(tab.dataset.board);
-});
+// The panel is the site's own, the same in every game on whatthe.ai.
+$("btn-ranks").addEventListener("click", () => rankings.open());
 $("btn-sound").addEventListener("click", () => {
   setMuted(!sound.muted);
   if (!sound.muted) {

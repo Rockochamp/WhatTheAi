@@ -20,13 +20,13 @@ A feed shows you the score before you have an opinion. This edition holds up one
 - The composer says plainly that the board is public and unsigned.
 - **Previews never touch the board.** On any host other than `whatthe.ai`, the app uses an in-memory room of sample statements with the same interface and shows a banner saying so.
 
-As with the other editions, this is an anonymous board with per-browser vote memory. There is no trusted identity, rate limiting or moderation behind it; those would need backend rules or a service.
+As with the other editions, this is an anonymous board with per-browser vote memory. There is no trusted identity behind it. The site's own service (`/api`) holds every edition to the same text rules, limits how fast one visitor can post and vote, and can take a statement off the board.
 
 ## Contract with the board
 
-Collection `comments_yesisaidit`, documents `{ text, parentId, upvotes, downvotes, score, timestamp }`, vote memory in `localStorage` under `yesisaidit_votes`. All unchanged, so votes made in one edition show in the others. The tests compare this edition's text validation, post normalisation and vote arithmetic with the Sol edition's functions directly.
+The board is kept by the site's own service (`/api`) and reached through `/js/said/board.js`, the same way in every edition. A statement is `{ id, text, parentId, upvotes, downvotes, score, timestamp }` here (the board also counts replies); vote memory is in `localStorage` under `yesisaidit_votes`. So a statement or a vote made in one edition shows in the others. The tests compare this edition's text validation, post normalisation and vote arithmetic with the Sol edition's functions directly.
 
-Queries are single-field only (`orderBy` on `timestamp` or `score`, or equality on `parentId`), so no composite index is needed. Reads are one-shot pages of 40 rather than live listeners.
+Reads are one-shot pages of 40 rather than live updates.
 
 ## Files
 
@@ -34,4 +34,4 @@ Queries are single-field only (`orderBy` on `timestamp` or `score`, or equality 
 
 ## Checks
 
-`node --test tests/yes_claude.test.mjs`: contract parity with the Sol edition, the split and sort orders, the deck, the room record, the live store against an in-memory Firestore stand-in (pages, replies, posts, votes, rejected input, concurrent votes), the sample room, blocked storage, and page wiring.
+`node --test tests/yes_claude.test.mjs`: contract parity with the Sol edition, the split and sort orders, the deck, the room record, the live store against the service's real code on a database in memory (pages, replies, posts, votes, rejected input, concurrent votes), the sample room, blocked storage, and page wiring.

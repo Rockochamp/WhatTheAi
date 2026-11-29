@@ -231,10 +231,10 @@
     <div class="hud-bottom" id="legend-text">Laden...</div>
   </div>
 
-  <div id="start-screen" class="overlay" style="display:flex;"><div class="card"><h1>Banana Survivors</h1><h2 style="color:var(--gold); font-weight:900; letter-spacing:2px; font-size:16px; margin-bottom:15px;">GOLD EDITION</h2><p style="margin-bottom:25px; font-size:14px; color:#ccc; line-height:1.5;">Die Fleisch-Horden greifen an! <br>Verteidige dich als mutige Voxel-Banane. Sammle XP, wähle mächtige Upgrades und überlebe die endlosen Boss-Wellen.</p><button class="btn-primary" onclick="startGame()">JETZT SPIELEN</button></div></div>
+  <div id="start-screen" class="overlay" style="display:flex;"><div class="card"><h1>Banana Survivors</h1><h2 style="color:var(--gold); font-weight:900; letter-spacing:2px; font-size:16px; margin-bottom:15px;">GOLD EDITION</h2><p style="margin-bottom:25px; font-size:14px; color:#ccc; line-height:1.5;">Die Fleisch-Horden greifen an! <br>Verteidige dich als mutige Voxel-Banane. Sammle XP, wähle mächtige Upgrades und überlebe die endlosen Boss-Wellen.</p><button class="btn-primary" onclick="startGame()">JETZT SPIELEN</button><div id="rank-tools" hidden><button class="btn-secondary" id="rank-open" type="button">RANGLISTE</button><br><button class="btn-secondary" id="rank-name" type="button" style="text-transform:none;"></button></div></div></div>
   <div id="levelup-screen" class="overlay"><div class="card"><h1>UPGRADE</h1><div class="upgrade-grid" id="upgrade-list"></div></div></div>
   <div id="pause-screen" class="overlay"><div class="card"><h1>PAUSE</h1><p style="color:#aaa; margin-bottom:30px;">Spiel pausiert</p><button class="btn-primary" onclick="togglePause()">WEITERSPIELEN</button><br><button class="btn-secondary" onclick="location.reload()">NEUSTART</button></div></div>
-  <div id="gameover-screen" class="overlay"><div class="card"><h1 style="color:#ff0000;">GAME OVER</h1><p style="font-size:18px;">Welle: <span id="final-wave" style="color:var(--gold);">1</span></p><p style="font-size:18px;">Kills: <span id="final-kills" style="color:var(--gold); font-weight:bold;">0</span></p><button class="btn-primary" onclick="location.reload()">NEUSTART</button></div></div>
+  <div id="gameover-screen" class="overlay"><div class="card"><h1 style="color:#ff0000;">GAME OVER</h1><p style="font-size:18px;">Welle: <span id="final-wave" style="color:var(--gold);">1</span></p><p style="font-size:18px;">Kills: <span id="final-kills" style="color:var(--gold); font-weight:bold;">0</span></p><p id="rank-status" role="status" style="font-size:14px; color:#ccc; min-height:1.4em; margin:14px 0 0;"></p><button class="btn-primary" onclick="location.reload()">NEUSTART</button><div id="rank-over" hidden><button class="btn-secondary" id="rank-open-over" type="button">RANGLISTE</button></div></div></div>
 
   <script type="module">
     import * as THREE from 'three';
@@ -989,6 +989,48 @@
       document.getElementById('gameover-screen').style.display = 'flex';
       document.getElementById('final-wave').innerText = gameState.wave;
       document.getElementById('final-kills').innerText = gameState.kills;
+      recordRun();
+    }
+
+    // --- Rankings ---
+    // The player's name, the runs kept on this device, the shared board and the panel that shows
+    // it are the site's own, the same in every game on whatthe.ai (js/rankings). This page only
+    // says what a run is: its kills, then its wave. Should the site's module fail to load, the
+    // game plays on without rankings.
+    const siteReady = Promise.all([import('/js/rankings/rankings.js?v=1'), import('/js/rankings/boards.js?v=1')]).then(([R, B]) => {
+      const whole = (value, low, high) => Number.isSafeInteger(value) && value >= low && value <= high;
+      const minutes = seconds => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+      const rankings = R.createRankings(B.BOARDS['banana_survivors/gemini_3_pro'], {
+        lang: 'de',
+        valid: r => !!r && typeof r.playerName === 'string' && r.playerName.length > 0 && r.playerName.length <= 16
+          && whole(r.kills, 0, 1000000) && whole(r.wave, 1, 999) && whole(r.level, 1, 9999) && whole(r.seconds, 0, 86400) && r.ruleset === 1,
+        // More kills first; between equal kills the later wave, then the shorter run.
+        compare: (a, b) => b.kills - a.kills || b.wave - a.wave || a.seconds - b.seconds,
+        row: r => ({ score: r.kills.toLocaleString(R.words('de').locale) + ' Kills', detail: 'Welle ' + r.wave + ', ' + minutes(r.seconds) + ' Min.' }),
+        ceiling: 1000000,
+      });
+      const open = () => rankings.open();
+      document.getElementById('rank-open').addEventListener('click', open);
+      document.getElementById('rank-open-over').addEventListener('click', open);
+      rankings.nameButton(document.getElementById('rank-name'));
+      document.getElementById('rank-tools').hidden = false;
+      document.getElementById('rank-over').hidden = false;
+      return { rankings, player: R.player, newId: R.runId };
+    }).catch(error => { console.warn('Banana Survivors: the rankings could not be loaded.', error); return null; });
+
+    // A finished run is kept on this device and, on whatthe.ai, goes to the board by itself.
+    // What became of it is said in the site's words, the same in every game.
+    let runRecorded = false;
+    function recordRun() {
+      if (runRecorded) return; // the last hit of a run can land more than once
+      runRecorded = true;
+      const run = { kills: gameState.kills, wave: gameState.wave, level: gameState.level, seconds: Math.floor(gameState.time), ruleset: 1 };
+      siteReady.then(site => {
+        if (!site) return;
+        site.rankings.finish({ id: site.newId(), playerName: site.player.recordName, ...run }, {
+          onStatus(message) { document.getElementById('rank-status').textContent = message; },
+        });
+      });
     }
 
     function render() {

@@ -1,4 +1,9 @@
+// The public board, as this edition uses it. The statements themselves are
+// kept by the site's own service; js/said/board.js reads and writes them for
+// every edition of the app.
 import { PAGE_SIZE, VOTE_KEY, normalizePost, validateText, validId, voteChange } from './core.js';
+import { openBoard } from '../../../js/said/board.js?v=1';
+
 
 export function readStorage(key, fallback) {
   try { const value = JSON.parse(localStorage.getItem(key)); return value === null ? fallback : value; } catch { return fallback; }
@@ -16,75 +21,80 @@ function saveVote(id, vote) {
   if (vote) votes[id] = vote; else delete votes[id];
   return writeStorage(VOTE_KEY, votes);
 }
-function loadScript(url) {
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script'); script.src = url; script.async = true;
-    const timer = setTimeout(() => { script.remove(); reject(new Error('The board took too long to connect. Try again.')); }, 12000);
-    script.onload = () => { clearTimeout(timer); resolve(); };
-    script.onerror = () => { clearTimeout(timer); script.remove(); reject(new Error('The board couldn’t connect. Check your connection and try again.')); };
-    document.head.append(script);
-  });
-}
 let connecting;
 export function connect() {
-  if (connecting) return connecting;
-  connecting = (async () => {
-    if (!window.firebase?.initializeApp) await loadScript('https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js');
-    if (!window.firebase?.firestore) await loadScript('https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js');
-    const app = window.firebase.apps.length ? window.firebase.app() : window.firebase.initializeApp({
-      apiKey:'AIzaSyBop7YMrZIO05yknhCm_mqjbtXP_Gl58sE', authDomain:'cosmicdodge-5ae20.firebaseapp.com', projectId:'cosmicdodge-5ae20', storageBucket:'cosmicdodge-5ae20.appspot.com', messagingSenderId:'940230809594', appId:'1:940230809594:web:0b3b1dabe1e5c2f5f47643'
-    });
-    return createBoardStore(app.firestore(), window.firebase.firestore.FieldValue);
-  })().catch(error => { connecting = null; throw error; });
+  if (!connecting) connecting = Promise.resolve(createBoardStore(openBoard()));
   return connecting;
 }
-export function createBoardStore(db, fieldValue) {
-  const collection = db.collection('comments_yesisaidit');
+// A statement as this edition's core reads one: its time is an object that can say its milliseconds.
+function read(post) { return normalizePost(post.id, { ...post, timestamp: { toMillis: () => post.timestamp } }); }
+export function createBoardStore(board) {
   const pendingVotes = new Set();
-  function query(mode) { return mode === 'love' ? collection.orderBy('score','desc') : mode === 'hate' ? collection.orderBy('score','asc') : collection.orderBy('timestamp','desc'); }
-  function posts(snapshot) { return snapshot.docs.map(doc => normalizePost(doc.id,doc.data())); }
+  const order = mode => mode === 'love' ? 'top' : mode === 'hate' ? 'bottom' : 'latest';
+  async function page(mode, after = null) {
+    const result = await board.list({ order: order(mode), limit: PAGE_SIZE, after });
+    return { posts: result.posts.map(read), cursor: result.next, hasMore: result.next !== null };
+  }
+  // What the board has just told us, so asking for the same statement again right away costs nothing.
+  const known = new Map();
+  function remember(posts) {
+    if (known.size > 400) known.clear();
+    for (const post of posts) known.set(post.id, { post, at: Date.now() });
+  }
+  // A statement and its replies arrive in one answer; whoever listens to either shares it.
+  const threads = new Map();
+  function listenThread(id, listener) {
+    let shared = threads.get(id);
+    if (!shared) {
+      shared = { listeners: new Set(), heard: false, thread: null };
+      threads.set(id, shared);
+      shared.stop = board.watch(() => board.thread(id, { limit: 60 }), thread => {
+        shared.heard = true; shared.thread = thread;
+        if (thread) remember(thread.ancestors);
+        for (const each of [...shared.listeners]) each.receive(thread);
+      }, error => { for (const each of [...shared.listeners]) each.fail?.(error); });
+    } else if (shared.heard) queueMicrotask(() => { if (shared.listeners.has(listener)) listener.receive(shared.thread); });
+    shared.listeners.add(listener);
+    return () => { shared.listeners.delete(listener); if (!shared.listeners.size && threads.get(id) === shared) { shared.stop(); threads.delete(id); } };
+  }
   return {
     listenFeed(mode, receive, fail) {
-      return query(mode).limit(PAGE_SIZE).onSnapshot({includeMetadataChanges:true}, snapshot => receive({posts:posts(snapshot), cursor:snapshot.docs.at(-1), hasMore:snapshot.size === PAGE_SIZE, cached:snapshot.metadata?.fromCache ?? false}), fail);
+      return board.watch(() => page(mode), result => receive({ ...result, cached: false }), fail);
     },
-    async more(mode, cursor) {
-      const snapshot = await query(mode).startAfter(cursor).limit(PAGE_SIZE).get();
-      return {posts:posts(snapshot), cursor:snapshot.docs.at(-1), hasMore:snapshot.size === PAGE_SIZE};
-    },
+    more(mode, cursor) { return page(mode, cursor); },
     async getPost(id) {
       if (!validId(id)) throw new Error('This conversation link is invalid.');
-      const doc = await collection.doc(id).get();
-      return doc.exists ? normalizePost(doc.id,doc.data()) : null;
+      const fresh = known.get(id);
+      if (fresh && Date.now() - fresh.at < 30000) return read(fresh.post);
+      const thread = await board.thread(id, { limit: 0 });
+      if (thread) remember([thread.post, ...thread.ancestors]);
+      return thread ? read(thread.post) : null;
     },
     listenPost(id, receive, fail) {
-      return collection.doc(id).onSnapshot(doc => receive(doc.exists ? normalizePost(doc.id,doc.data()) : null), fail);
+      return listenThread(id, { receive: thread => receive(thread ? read(thread.post) : null), fail });
     },
     listenReplies(id, receive, fail) {
-      // Equality-only query uses Firestore's automatic single-field index.
-      // No recursive scans and no composite index needed for existing data.
-      return collection.where('parentId','==',id).limit(60).onSnapshot(snapshot => receive(posts(snapshot).sort((a,b)=>a.timestamp-b.timestamp)), fail);
+      return listenThread(id, { receive: thread => receive(thread ? thread.replies.map(read).sort((a,b)=>a.timestamp-b.timestamp) : []), fail });
     },
     async post(value, parentId = null) {
       if (navigator.onLine === false) throw new Error('You’re offline. Your draft is kept here; reconnect before sending.');
       const text = validateText(value);
       if (parentId !== null && !validId(parentId)) throw new Error('Choose a valid conversation first.');
-      if (parentId !== null && !(await collection.doc(parentId).get()).exists) throw new Error('This conversation is no longer available.');
-      return collection.add({text,parentId,upvotes:0,downvotes:0,score:0,timestamp:fieldValue.serverTimestamp()});
+      try { return read(await board.post(text, parentId)); }
+      catch (error) { throw error.code === 'not_found' ? new Error('This conversation is no longer available.') : error; }
     },
     async vote(id, requested) {
       if (!validId(id)) throw new Error('This statement is unavailable.');
       if (pendingVotes.has(id)) return null;
       pendingVotes.add(id);
       const perform = async () => {
-        const previous = getVote(id), ref = collection.doc(id);
-        const result = await db.runTransaction(async transaction => {
-          const doc = await transaction.get(ref);
-          if (!doc.exists) throw new Error('This statement is no longer available.');
-          const delta = voteChange(doc.data(),previous,requested);
-          transaction.update(ref,{upvotes:delta.upvotes,downvotes:delta.downvotes,score:delta.score});
-          return {post:normalizePost(id,{...doc.data(),...delta}),next:delta.next};
-        });
-        result.remembered = saveVote(id,result.next);
+        const previous = getVote(id), { next } = voteChange({}, previous, requested);
+        let post;
+        try { post = await board.vote(id, previous, next); }
+        catch (error) { throw error.code === 'not_found' ? new Error('This statement is no longer available.') : error; }
+        // The browser remembers the vote only once the board has it.
+        const result = { post: read(post), next };
+        result.remembered = saveVote(id, next);
         return result;
       };
       try { return navigator.locks ? await navigator.locks.request(`yesisaidit-vote-${id}`,perform) : await perform(); }

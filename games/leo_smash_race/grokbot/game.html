@@ -49,7 +49,7 @@
       <h1 class="logo" data-art="ui.logo"><span class="l1">Leos</span> <span class="l2">Smash Racer</span></h1>
       <p class="credit">Designed by Leo, age 4</p>
       <button id="bPlay" class="cta" aria-label="Play">▶ PLAY</button>
-      <div class="namebox"><button id="bName" class="linkbtn" aria-expanded="false" aria-controls="names">Pick a name</button><div id="names" class="chips hidden" role="radiogroup" aria-label="Racer name"></div></div>
+      <div class="namebox"><button id="bName" class="linkbtn hidden" type="button"></button></div>
       <details class="grownups"><summary>Grown-ups</summary>
         <div class="opts">
           <label class="opt"><input type="checkbox" id="oAssist"> <span>Assist mode <small>steers toward smashables</small></span></label>
@@ -94,7 +94,7 @@
       <ul class="breakdown" id="pBreak"></ul>
       <p class="pbest" id="pBest"></p>
       <div class="pbtns"><button id="bAgain" class="cta">↻ Again!</button><button id="bNewHero" class="ghost">🚗 New hero</button></div>
-      <div class="prank"><button id="bSubmit" class="ghost small hold" aria-label="Hold to put my score on the world board"><span class="fill" aria-hidden="true"></span><span class="t">🌍 Hold to put my score on the world board</span></button><p id="pRank" class="rankmsg"></p></div>
+      <div class="prank"><p id="pRank" class="rankmsg" role="status"></p></div>
     </div>
   </section>
 
@@ -105,7 +105,6 @@
     <label class="opt"><input type="checkbox" id="pMotion"> <span>Reduce motion</span></label>
     <button id="bQuit" class="ghost">🏠 Home</button></div></div>
   <!-- world board -->
-  <div id="rankModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="World board"><div class="mcard rank"><h2>🌍 World board</h2><div id="rkList" class="rklist"></div><p id="rkMe" class="rkme"></p><button id="rkClose" class="ghost">Close</button></div></div>
 </div>
 <script src="art/manifest.js?v=10"></script>
 <script src="sim.js?v=10"></script>
@@ -113,6 +112,6 @@
 <script src="proc.js?v=9"></script>
 <script src="assets.js?v=3"></script>
 <script src="audio.js?v=6"></script>
-<script src="rank.js?v=1"></script>
-<script src="game.js?v=14"></script>
+<script src="rank.js?v=2"></script>
+<script src="game.js?v=15"></script>
 </body></html>

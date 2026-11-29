@@ -21,9 +21,11 @@ play alone on a phone or tablet, and for an adult to enjoy for one more race.
 - **The cube is three taps.** Only the three sides you can see ever turn,
   and the scramble is three turns, so a child can undo it. "Show me" makes
   the right side glow. Solving it fills the boost before the start.
-- **No typing.** The racing name is picked from two short lists in the
-  garage, so nothing a child types ends up anywhere and nothing unkind ends
-  up on the board. Every finished race goes to the shared board by itself.
+- **No typing needed.** A racer plays under the one name they have on the
+  whole site. The garage button opens the site's name sheet, where this
+  game's racing names wait to be taken with one tap, so a child who cannot
+  type still gets a name. A typed name is checked by the site. Every
+  finished race goes to the shared board by itself.
 - **English and German**, chosen from the browser and switchable.
 
 ## Files
@@ -33,8 +35,8 @@ play alone on a phone or tablet, and for an adult to enjoy for one more race.
 | `sim.js` | The race without drawing: roads built from a seed, the car, toys, chains, boost, seven rivals. Fixed step, no randomness during a race. |
 | `cube.js` | The 2×2 colour cube: turns, scramble, shortest solution. |
 | `render.js` | Draws the road, scenery, toys and cars on one canvas. |
-| `game.js` | Garage, cube, buttons, sounds, finish screen, rankings, both languages. |
-| `records.js` | Record format and checks. Local records in this browser; the shared board is the Firestore collection `leaderboard_leo_smash_race_claude_fable_5_2_v1`, used only on whatthe.ai. |
+| `game.js` | Garage, cube, buttons, sounds, finish screen, both languages. |
+| `records.js` | What a race is and how two compare. The racing names it offers. The player's name, the records on this device, the shared board and the rankings panel are the site's own (`/js/rankings`). The board is `leo_smash_race/claude_fable_5_2` on the site's own service (`/api`), used only on whatthe.ai. |
 
 Tests: `node --test tests/leo_racer_claude.test.mjs`.
 

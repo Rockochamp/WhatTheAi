@@ -1,5 +1,5 @@
 import { MAX_LENGTH, SPARKS, validId, visiblePosts, relativeTime, validateText } from './core.js';
-import { connect, getVote, readStorage, writeStorage } from './store.js';
+import { connect, getVote, readStorage, writeStorage } from './store.js?v=2';
 
 const $ = id => document.getElementById(id);
 const state = {store:null, mode:'recent', first:[], older:[], cursor:null, hasMore:false, hidden:new Set((() => { const v=readStorage('yes-sol-hidden',[]); return Array.isArray(v) ? v.filter(validId) : []; })()), feedUnsub:null, feedGeneration:0, loadingMore:false, threadGeneration:0, threadId:null, focused:null, replies:[], threadUnsubs:[], busyVotes:new Set(), lastPost:0, posting:false, replying:false, loaded:false, feedError:false};

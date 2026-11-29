@@ -1,8 +1,8 @@
 // Ken.AI (Claude Fable 5.2): the page.
-import { prefs, cleanName, nameAllowed, formatInt, runId, share, isLiveSite, clamp } from "../../../js/fable/kit.js?v=1";
+import { prefs, formatInt, runId, share, clamp } from "../../../js/fable/kit.js?v=1";
 import { Life, STATS, STAT_NAMES, MAX_AGE } from "./life.js?v=1";
 import { AMBITIONS, STAGES } from "./story.js?v=1";
-import { board, makeRecord } from "./records.js?v=1";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("ken_fable_"),
@@ -11,7 +11,6 @@ const store = prefs("ken_fable_"),
   VAR = { h: "var(--moss)", j: "var(--weld)", b: "var(--madder)", c: "var(--indigo)", m: "var(--umber)" };
 let life = null,
   id = "",
-  player = cleanName(store.get("name", "")),
   shownLog = 0;
 
 /* -------------------------------------------------------------- the loom */
@@ -168,25 +167,18 @@ function choose(i) {
 function finish() {
   setPhase("stone");
   store.setJson("life", null);
-  const record = makeRecord(life, player, id),
-    previous = board.readLocal()[0]?.score ?? 0,
+  const previous = rankings.device()[0]?.score ?? 0,
+    mine = id,
     status = $("save-status");
   $("stone-kicker").textContent = `${life.age} years, ${life.picks.length} choices${life.score > previous && previous > 0 ? ". Your best life yet" : ""}`;
   const ep = $("epitaph");
   ep.replaceChildren(...life.epitaph().map((line) => Object.assign(document.createElement("p"), { textContent: line })));
   $("score").textContent = formatInt(life.score);
   $("grade").textContent = life.grade;
-  const { persisted } = board.addLocal(record),
-    local = persisted ? "Saved on this device." : "This browser blocks storage, so the result lasts until you close the tab.";
-  if (!isLiveSite()) status.textContent = `${local} Shared rankings work on whatthe.ai.`;
-  else {
-    const mine = id;
-    status.textContent = "Adding his life to the ranking…";
-    board.saveGlobal(record).then(
-      () => mine === id && (status.textContent = "His life is in the ranking."),
-      () => mine === id && (status.textContent = `Could not reach the shared ranking. ${local}`),
-    );
-  }
+  // Kept on this device and, on whatthe.ai, sent to the rankings.
+  rankings.finish(makeRecord(life, player.recordName, id), {
+    onStatus: (message) => mine === id && (status.textContent = message),
+  });
   $("btn-again").focus({ preventScroll: true });
 }
 function begin(ambition) {
@@ -219,18 +211,11 @@ for (const a of AMBITIONS) {
   wishes.append(label);
 }
 if (!wishes.querySelector("input:checked")) wishes.querySelector("input").checked = true;
-$("player").value = player;
+// The name is the player's name on the whole site, not only here.
+const playerName = bindNameField($("player"), { error: $("name-error") });
 $("begin").addEventListener("submit", (e) => {
   e.preventDefault();
-  const name = cleanName($("player").value);
-  if (name && !nameAllowed(name)) {
-    $("name-error").textContent = "Please pick a different name.";
-    $("player").focus();
-    return;
-  }
-  $("name-error").textContent = "";
-  player = name;
-  store.set("name", name);
+  if (!playerName.commit()) return;
   const ambition = wishes.querySelector("input:checked").value;
   store.set("ambition", ambition);
   begin(ambition);
@@ -253,43 +238,10 @@ $("btn-share").addEventListener("click", async () => {
   if (result === "copied") $("save-status").textContent = "Copied. Paste it anywhere.";
   if (result === "failed") $("save-status").textContent = "Sharing is not available in this browser.";
 });
-let boardRequest = 0;
-function fillBoard(records, emptyText) {
-  const list = $("board");
-  list.replaceChildren();
-  records.forEach((r, i) => {
-    const li = document.createElement("li");
-    if (r.id === id) li.className = "me";
-    for (const [cls, text] of [["", i + 1], ["name", r.playerName], ["extra", `lived to ${r.age}`], ["score", formatInt(r.score)]]) {
-      const span = document.createElement("span");
-      if (cls) span.className = cls;
-      span.textContent = text;
-      li.append(span);
-    }
-    list.append(li);
-  });
-  $("board-status").textContent = records.length ? "" : emptyText;
-}
-async function openBoard(which) {
-  const request = ++boardRequest;
-  for (const tab of document.querySelectorAll("#dlg-ranks [data-board]"))
-    tab.setAttribute("aria-pressed", String(tab.dataset.board === which));
-  if (!$("dlg-ranks").open) $("dlg-ranks").showModal();
-  if (which === "local") return fillBoard(board.readLocal(), "No lives on this device yet.");
-  fillBoard([], isLiveSite() ? "Loading…" : "Shared rankings work on whatthe.ai. This is a preview copy.");
-  if (!isLiveSite()) return;
-  try {
-    const records = await board.fetchGlobal({ limit: 25 });
-    if (request === boardRequest) fillBoard(records, "No lives yet. Be the first.");
-  } catch {
-    if (request === boardRequest) fillBoard([], "The ranking did not answer. Try again in a moment.");
-  }
-}
-$("btn-ranks").addEventListener("click", () => openBoard("global"));
-$("btn-stone-ranks").addEventListener("click", () => openBoard("global"));
+// The rankings panel is the site's own, the same in every game on whatthe.ai.
+$("btn-ranks").addEventListener("click", () => rankings.open({ scope: "everyone" }));
+$("btn-stone-ranks").addEventListener("click", () => rankings.open({ scope: "everyone" }));
 $("btn-help").addEventListener("click", () => $("dlg-help").showModal());
-for (const tab of document.querySelectorAll("#dlg-ranks [data-board]"))
-  tab.addEventListener("click", () => openBoard(tab.dataset.board));
 for (const dialog of document.querySelectorAll("dialog")) {
   dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());

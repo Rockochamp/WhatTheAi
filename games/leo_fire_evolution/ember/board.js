@@ -1,12 +1,15 @@
-// The site uses Firestore for its other casual world leaderboards too.
+// The world boards of Leo's Fire Evolution: one for every trail. The trails
+// kept on this device, the boards, the player's name and the rankings panel
+// are the site's own (js/rankings). A trail is walked under the name the
+// player has on the whole site, and every finished trail goes to its board by
+// itself.
+import { createRankings, words, player } from '../../../js/rankings/rankings.js?v=1';
+import { BOARDS } from '../../../js/rankings/boards.js?v=1';
 import { points, worlds } from './worlds.js';
+
+export const BOARD = BOARDS['leo_fire_evolution/ember'];
+// The trail aliases this game has always offered. They used to be the only names; now they are ideas.
 export const aliases = ['Ember Fox', 'Moss Scout', 'Moon Moth', 'Cinder Cub', 'Star Finch', 'Fern Sprite'];
-const endpoint =
-  'https://firestore.googleapis.com/v1/projects/cosmicdodge-5ae20/databases/(default)/documents';
-function collection(world) {
-  if (!Number.isInteger(world) || !worlds[world]) throw Error('Unknown trail');
-  return 'leaderboard_leo_fire_evolution_v1_world_' + (world + 1);
-}
 export function valid(record) {
   return (
     record &&
@@ -17,84 +20,32 @@ export function valid(record) {
     record.steps > 0 &&
     record.steps <= 1000000 &&
     record.score === points(record.moths, record.steps) &&
-    aliases.includes(record.alias) &&
+    typeof record.alias === 'string' &&
+    record.alias.length > 0 &&
+    record.alias.length <= 16 &&
     /^[a-f0-9-]{36}$/.test(record.id) &&
     Number.isInteger(record.world) &&
     !!worlds[record.world]
   );
 }
-async function request(path, body) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
-  try {
-    const response = await fetch(endpoint + path, {
-      method: body ? 'POST' : 'GET',
-      headers: body ? { 'Content-Type': 'application/json' } : {},
-      cache: 'no-store',
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      const reason = await response.json().catch(() => ({}));
-      throw Object.assign(Error('World board unavailable'), { code: reason.error?.status });
-    }
-    return await response.json();
-  } finally {
-    clearTimeout(timer);
-  }
-}
-function readRecord(document, world) {
-  if (!document?.name || !document.fields) return null;
-  const fields = document.fields;
-  const record = {
-    id: document.name.split('/').pop(),
-    world,
-    alias: fields.alias?.stringValue,
-    steps: Number(fields.steps?.integerValue),
-    moths: Number(fields.moths?.integerValue),
-    score: Number(fields.score?.integerValue),
-  };
-  return valid(record) ? record : null;
-}
-export async function publish(record) {
-  if (!valid(record)) throw Error('Invalid trail');
-  const num = (n) => ({ integerValue: String(n) });
-  const { score, steps, moths, alias, id, world } = record;
-  try {
-    await request('/' + collection(world) + '?documentId=' + id, {
-      fields: {
-        alias: { stringValue: alias },
-        steps: num(steps),
-        moths: num(moths),
-        score: num(score),
-      },
-    });
-  } catch (err) {
-    if (err.code !== 'ALREADY_EXISTS') throw err;
-    // A previous POST may have reached the board even if its reply was lost.
-    const previous = readRecord(await request('/' + collection(world) + '/' + id), world);
-    if (
-      !previous ||
-      previous.id !== id ||
-      previous.score !== score ||
-      previous.steps !== steps ||
-      previous.moths !== moths
-    )
-      throw Error('Conflicting trail');
-    return previous.alias;
-  }
-  return alias;
-}
-export async function leaders(world) {
-  const rows = await request(':runQuery', {
-    structuredQuery: {
-      from: [{ collectionId: collection(world) }],
-      orderBy: [{ field: { fieldPath: 'score' }, direction: 'DESCENDING' }],
-      limit: 25,
-    },
-  });
-  return rows
-    .map((row) => readRecord(row.document, world))
-    .filter(Boolean)
-    .slice(0, 10);
-}
+
+export const rules = {
+  valid,
+  // The boards are numbered from one; the game counts its worlds from zero.
+  partOf: (record) => ({ world: record.world + 1 }),
+  parts: [{ key: 'world', label: 'World', options: worlds.map((world, index) => [index + 1, world.name]) }],
+  // A row keeps the fields it always had.
+  wire: ({ alias, steps, moths, score }) => ({ alias, steps, moths, score }),
+  read: (row, part) => ({ ...row, world: Number(part?.world) - 1 }),
+  row: (record) => ({ detail: record.moths + ' of 3 moon moths, ' + record.steps + ' steps' }),
+  about:
+    'Each gate earns 500 points. Each moon moth adds 150. Finish in under 100 steps to earn one extra point for each step saved.',
+  // The trails this edition kept on the device before. Not all of them were posted, so none is taken for a row of a board.
+  adopt: (read) => read('leo-fire-evolution-ember-1:records') ?? [],
+  names: aliases,
+  ceiling: points(3, 1),
+};
+export const rankings = createRankings(BOARD, rules);
+export { player };
+/** The line for a trail that is on its board already, in the site's words. */
+export const postedLine = () => words('en').sent;
