@@ -1,6 +1,6 @@
 # Crazy Clicker — Claude Fable 5.2 edition
 
-Served at `/games/crazy_clicker/claude_fable_5_2/game.html`. Static files, synthesised sound, no runtime downloads beyond the site's Firebase leaderboard on `whatthe.ai`.
+Served at `/games/crazy_clicker/claude_fable_5_2/game.html`. Static files, synthesised sound, no runtime downloads. On `whatthe.ai` it reads and writes the site's shared rankings.
 
 ## The idea
 
@@ -35,7 +35,7 @@ After the seventh act they return in pairs, and the wrong tempos move further fr
 
 ## Records
 
-Ranked by streak, then by smaller average miss. Device records are in `localStorage`; on `whatthe.ai` the game writes to `leaderboard_crazy_clicker_claude_fable_5_2_v1` and `globalStats/stats_crazy_clicker_claude_fable_5_2_v1`. Scores are client-reported. If the Firestore rules do not allow the collection, device records still work and the result screen says so.
+Ranked by streak, then by smaller average miss. The player's name, the records on this device, the shared board and the rankings panel are the site's own, the same in every game: see `/js/rankings/README.md`. `records.js` says what a round is and how two compare. On `whatthe.ai` the game writes to `leaderboard_crazy_clicker_claude_fable_5_2_v1` and `globalStats/stats_crazy_clicker_claude_fable_5_2_v1`. Scores are client-reported. If the Firestore rules do not allow the collection, device records still work and the result screen says so.
 
 ## Checks
 

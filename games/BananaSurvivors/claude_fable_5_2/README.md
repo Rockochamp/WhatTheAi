@@ -43,7 +43,7 @@ WASD or arrows; hold the left mouse button to run toward the cursor; drag anywhe
 
 ## Records
 
-Score is points from tumbles and pile-ups plus two per second survived. Device records are in `localStorage`; on `whatthe.ai` the game writes to `leaderboard_banana_survivors_claude_fable_5_2_v1` and `globalStats/stats_banana_survivors_claude_fable_5_2_v1`. Scores are client-reported. If the Firestore rules do not allow the collection, device records still work and the result screen says so.
+Score is points from tumbles and pile-ups plus two per second survived. The player's name, the records on this device, the shared board and the rankings panel are the site's own, the same in every game: see `/js/rankings/README.md`. `records.js` says what a run is and how two compare. On `whatthe.ai` the game writes to `leaderboard_banana_survivors_claude_fable_5_2_v1` and `globalStats/stats_banana_survivors_claude_fable_5_2_v1`. Scores are client-reported. If the Firestore rules do not allow the collection, device records still work and the result screen says so.
 
 ## Checks
 

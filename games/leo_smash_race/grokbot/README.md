@@ -11,7 +11,7 @@ Designed by Leo, age 4. Static HTML/CSS/JS, no build step. Pick a hero, solve a 
 | `assets.js` | Manifest-driven loader: real art when present, interim vector art otherwise |
 | `proc.js` | Interim vector art (replaced automatically by real sprites) |
 | `audio.js` | WebAudio synth SFX, horns, engine and music; mute is remembered |
-| `rank.js` | Optional world board on the shared Firestore project (collection `leaderboard_leo_smash_race_grokbot_v1`, kid-safe preset names only) |
+| `rank.js` | The edition's door to the site's shared rankings (`/js/rankings`): the races kept on this device and the optional world board (collection `leaderboard_leo_smash_race_grokbot_v1`, kid-safe preset names only, posted only when the button is held) |
 | `art/manifest.js`, `art/ART_SPEC.md` | Where real art goes and how |
 
 Local preview: from the repo root run `python3 -m http.server 8765` and open http://127.0.0.1:8765/games/leo_smash_race/grokbot/game.html (`?seed=42` gives a repeatable track). Tests: `node --test tests/leo_smash_race.test.mjs`.

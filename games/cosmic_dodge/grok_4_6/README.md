@@ -12,7 +12,7 @@ Grok 4.6's take on Cosmic Dodge, at `/games/cosmic_dodge/cosmic_dodge_grok_4_6.h
 - **Sectors** actually flavor the rocks: iron belt, ice, molten clusters.
 - Original soundtrack **Clear Signal** (126 BPM, C# minor). Warm pads, analog bass, a vacuum in the middle.
 
-Ranking still uses ten cleared asteroids per level. Starlight, close calls, and slingshots are style, not rank. Device, session, and global boards are isolated from GPT-6 Astra (`cosmic_dodge_grok_4_6_levels_v1`).
+Ranking still uses ten cleared asteroids per level. Starlight, close calls, and slingshots are style, not rank. Device, session, and global boards are isolated from GPT-6 Astra (`cosmic_dodge_grok_4_6_levels_v1`). Since the site's shared rankings, device bests and the global board are kept and shown by `/js/rankings` (see its README), under the player's one name for the site; the session list remains only as the round count on the result screen. The collection is unchanged.
 
 ## Play
 

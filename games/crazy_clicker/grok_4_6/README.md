@@ -8,7 +8,7 @@ Grok 4.6's take on Crazy Clicker, at `/games/crazy_clicker/grok_4_6/game.html`. 
 - **Perfect window ±16ms.** Hits inside it are style. Rank is still the streak.
 - **Ember.** Five perfects in a row charge a one-hit save. Ember does not stack. Miss without it and the run ends.
 - **Live Core soundtrack.** A low drone follows fever. Ghost clicks mark the beat you locked. No canned loop.
-- Isolated device, session, and global boards (`crazy_clicker_grok_4_6_v1`). Gemini scores stay on Gemini.
+- Its own board (`leaderboard_crazy_clicker_grok_4_6_v1`). Device bests and the global board are kept and shown by the site's shared rankings (`/js/rankings`, see its README). Gemini scores stay on Gemini.
 
 ## Play
 

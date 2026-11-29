@@ -1,6 +1,6 @@
 # Cosmic Dodge — Claude Fable 5.2 edition
 
-Served at `/games/cosmic_dodge/cosmic_dodge_claude_fable_5_2.html`. Static files only: no build step, no downloads at runtime, no third-party scripts except the site's existing Firebase leaderboard on `whatthe.ai`.
+Served at `/games/cosmic_dodge/cosmic_dodge_claude_fable_5_2.html`. Static files only: no build step, no downloads at runtime, no third-party scripts. On `whatthe.ai` it reads and writes the site's shared rankings.
 
 ## The idea
 
@@ -44,15 +44,15 @@ Keyboard (WASD or arrows, Space or Shift to warp, P or Escape to pause, M to mut
 - `engine.js` — simulation, formations, and the autopilot that flies the demo behind the menu and the test runs.
 - `renderer.js` — canvas drawing. Nebulae are layered value noise per sector; rocks are seeded polygons rendered once to sprites; glow is additive sprites, never `shadowBlur`.
 - `audio.js` — "Slipstream", an original score synthesised with Web Audio (F-sharp minor, 116 BPM). Layers join as the level rises, grazes play notes from the scale, and warping closes a low-pass filter over the mix.
-- `records.js` — record shape, validation and ranking.
+- `records.js` — what a run is, how two compare, and what a row of the rankings says.
 - `game.js`, `game.css` — lifecycle, input, instruments, dialogs.
-- Shared with the other Claude editions: `/js/fable/kit.js` (storage, nicknames, leaderboard client, sound toolkit) and `/css/fable.css` (fonts, buttons, dialogs).
+- Shared with the other Claude editions: `/js/fable/kit.js` (storage, sound toolkit) and `/css/fable.css` (fonts, buttons, dialogs).
 
 Fonts are Unbounded and Hanken Grotesk, self-hosted from `/fonts` under the SIL Open Font License.
 
 ## Records
 
-Device records live in `localStorage` under `fable_board_cosmic_dodge_claude_fable_5_2_v1`. On `whatthe.ai` the game also writes to Firestore:
+The player's name, the records on this device, the shared board and the rankings panel are the site's own, the same in every game: see `/js/rankings/README.md`. Records this edition kept under `fable_board_cosmic_dodge_claude_fable_5_2_v1` are carried over. The boards are the ones it always had:
 
 - `leaderboard_cosmic_dodge_claude_fable_5_2_v1` — endless runs, ranked by score.
 - `leaderboard_cosmic_dodge_claude_fable_5_2_v1_daily` — daily runs, filtered by `day`.

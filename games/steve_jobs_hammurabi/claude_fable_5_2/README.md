@@ -1,6 +1,6 @@
 # Steve Jobs – Hammurabi — Claude Fable 5.2 edition
 
-Served at `/games/steve_jobs_hammurabi/claude_fable_5_2/game.html`. Static files, no build step, no runtime downloads beyond the site's Firebase leaderboard on `whatthe.ai`.
+Served at `/games/steve_jobs_hammurabi/claude_fable_5_2/game.html`. Static files, no build step, no runtime downloads. On `whatthe.ai` it reads and writes the site's shared rankings.
 
 ## Same economy, three new ideas
 
@@ -24,13 +24,13 @@ What this edition changes is everything around those numbers.
 - `engine.js` — rules, fate, forecast, the scribe, chronicle text. No DOM.
 - `frieze.js` — the SVG mosaic.
 - `audio.js` — a synthesised lyre: melody, drone and event sounds.
-- `records.js` — record shape, validation, ranking.
+- `records.js` — what a reign is, how two compare, and what a row of the rankings says.
 - `game.js`, `game.css`, `game.html` — the page.
 - Shared: `/js/fable/kit.js`, `/css/fable.css`, and Fraunces from `/fonts` (SIL Open Font License).
 
 ## Records
 
-Score is the population after the last resolved year. Ties rank reigns that used the scribe less above those that used it more. Device records are in `localStorage` (`fable_board_steve_jobs_hammurabi_claude_fable_5_2_v1`). On `whatthe.ai`:
+Score is the population after the last resolved year. Ties rank reigns that used the scribe less above those that used it more. The player's name, the records on this device, the shared board and the rankings panel are the site's own, the same in every game: see `/js/rankings/README.md`. Records this edition kept under `fable_board_steve_jobs_hammurabi_claude_fable_5_2_v1` are carried over. The boards are the ones it always had:
 
 - `leaderboard_steve_jobs_hammurabi_claude_fable_5_2_v1` — new-fate reigns.
 - `leaderboard_steve_jobs_hammurabi_claude_fable_5_2_v1_daily` — daily reigns, filtered by `day`.

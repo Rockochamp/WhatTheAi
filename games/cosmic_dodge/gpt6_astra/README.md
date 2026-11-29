@@ -33,7 +33,7 @@ The track uses native Web Audio with no downloads, samples, third-party music, o
 - `renderer.js`: cached artwork and asteroid sprites, ship, particles and reduced effects.
 - `music.js`: original score, synthesis and audio scheduler.
 - `game.js` / `game.css`: lifecycle, responsive UI, input wiring, preferences and audio integration.
-- `records.js`: local records and production-only Firebase integration.
+- `records.js`: what a run is and how two compare, and this tab's rounds. Everything else about rankings is the site's (`/js/rankings`).
 
 ## Records and deployment
 
@@ -60,6 +60,8 @@ Generated with the built-in ImageGen tool for this project, then converted to We
 Prompt: "Use case: stylized-concept. Asset type: original background artwork for the playable Cosmic Dodge space arcade game. Create a cinematic deep-space environment, wide 1536x1024 composition, premium science-fiction game art with rich painterly volumetric detail. A gigantic dark violet planet with a brilliant thin lavender-blue atmospheric crescent occupies the right third, partially cropped by the right edge. A diagonal glowing belt of icy planetary rings sweeps behind it from lower right to upper center. Delicate teal nebula filaments and sparse distant stars in an almost black navy cosmos. The left half is mostly dark negative space for game title overlay, with restrained purple nebula. Cold electric cyan and ultraviolet highlights, small warm sunlight accents. Sublime scale, deep contrast, refined physical lighting, beautiful and atmospheric. This is a background layer: NO spaceships, NO foreground asteroids, NO text, NO logos, NO letters, NO UI. Avoid overly bright or busy central gameplay area."
 
 ## Nicknames and rankings
+
+**Since the site's shared rankings:** the nickname is the player's name in every game on the site. Device bests and the global board are kept and shown by `/js/rankings` (see its README), and every rankings button opens the site's panel, with the tabs Everyone and This device. The session list is no longer a board of its own; the result screen still gives the round number and its position in this session. The collection and its counter are unchanged. The paragraphs below describe the edition as it was built.
 
 The nickname field is above Play and saved between visits. Blank names still play as Anonymous. Session ranking and Global ranking buttons are on both the start and results screens; Rankings in the header opens the same panel. Device bests remains available as a third tab.
 
