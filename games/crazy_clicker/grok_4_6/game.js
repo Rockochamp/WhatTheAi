@@ -2,14 +2,12 @@ import { createAudio } from "./audio.js";
 import { Pulse, bpmOf, feverOf, RULESET } from "./engine.js";
 import { CoreRenderer } from "./renderer.js";
 import {
-  readRecords,
   readSessionRecords,
   addSessionRecord,
-  addRecord,
-  fetchGlobalRecords,
-  saveGlobalRecord,
-  isLiveSite,
-} from "./records.js";
+  rankings,
+  player,
+  bindNameField,
+} from "./records.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("core");
@@ -38,14 +36,10 @@ const setPref = (key, value) => {
 };
 
 let pulse = new Pulse();
-let records = readRecords(storage);
 let rounds = readSessionRecords(tabStorage);
-let pilot = pref("crazy_clicker_grok_pilot", "");
 let runId = "";
 let generation = 0;
-let board = "session";
 let roundNumber = rounds.reduce((max, record) => Math.max(max, record.round), 0);
-let boardRequest = 0;
 let lastGhost = 0;
 let finishing = false;
 let lastFrame = 0;
@@ -106,92 +100,15 @@ function visual(now) {
   };
 }
 
-function showBoard(items, status) {
-  $("leaderboard").replaceChildren();
-  items.forEach((record, index) => {
-    const item = document.createElement("li");
-    const rank = document.createElement("span");
-    const name = document.createElement("span");
-    const score = document.createElement("span");
-    rank.className = "rank";
-    rank.textContent = String(index + 1).padStart(2, "0");
-    name.className = "pilot";
-    const title = document.createElement("strong");
-    const detail = document.createElement("small");
-    title.textContent =
-      board === "session"
-        ? `Round ${record.round} · ${record.playerName}`
-        : record.playerName;
-    detail.textContent = tempoText(record.taktMs);
-    name.append(title, detail);
-    if (board === "session" && record.id === runId)
-      item.classList.add("latest-round");
-    score.className = "points";
-    score.textContent = String(record.score);
-    item.append(rank, name, score);
-    $("leaderboard").append(item);
-  });
-  $("board-status").textContent = status;
-}
-
-async function renderBoard() {
-  const request = ++boardRequest;
-  $("personal-best").textContent = records.length ? records[0].score : "—";
-  $("personal-best-caption").textContent = records.length
-    ? `${records[0].playerName} · ${tempoText(records[0].taktMs)}`
+// The best streak on this device. The start screen quotes it; the full lists
+// are in the site's rankings panel.
+const bestScore = () => rankings.device()[0]?.score || 0;
+function showBest() {
+  const best = rankings.device()[0];
+  $("personal-best").textContent = best ? best.score : "—";
+  $("personal-best-caption").textContent = best
+    ? `${best.playerName} · ${tempoText(best.taktMs)}`
     : "Your next great run starts here.";
-  for (const scope of ["session", "local", "global"]) {
-    $(`${scope}-tab`).classList.toggle("active", scope === board);
-    $(`${scope}-tab`).setAttribute("aria-pressed", String(scope === board));
-  }
-  $("board-heading").textContent =
-    board === "session"
-      ? "Session ranking"
-      : board === "global"
-        ? "Global ranking"
-        : "Device bests";
-  if (board === "session") {
-    showBoard(
-      rounds,
-      rounds.length
-        ? `${rounds.length} completed ${rounds.length === 1 ? "round" : "rounds"} in this tab. Highest streak first.`
-        : "No rounds yet. Play a round to start your session ranking.",
-    );
-    return;
-  }
-  if (board === "local") {
-    showBoard(
-      records,
-      records.length
-        ? "Ranked by streak, then perfects. Your top ten on this device."
-        : "Cold core. Your first lock is waiting.",
-    );
-    return;
-  }
-  if (!isLiveSite()) {
-    showBoard(
-      [],
-      "Worldwide scores are available on whatthe.ai. Your runs here are saved on this device.",
-    );
-    return;
-  }
-  showBoard([], "Loading global ranking…");
-  try {
-    const items = await fetchGlobalRecords();
-    if (request === boardRequest)
-      showBoard(
-        items,
-        items.length
-          ? "Highest streaks worldwide. Ties use perfects."
-          : "Be the first to leave your mark.",
-      );
-  } catch {
-    if (request === boardRequest)
-      showBoard(
-        [],
-        "Global ranking is unavailable. Your session and device rankings still work. Tap Global to retry.",
-      );
-  }
 }
 
 function view(name) {
@@ -220,7 +137,7 @@ function hintFor() {
 
 function updateHUD() {
   $("score").textContent = String(pulse.score);
-  $("best-line").textContent = `BEST ${Math.max(pulse.best, records[0]?.score || 0)}`;
+  $("best-line").textContent = `BEST ${Math.max(pulse.best, bestScore())}`;
   $("tempo").textContent = pulse.taktMs ? tempoText(pulse.taktMs) : "—";
   $("ember-chip").textContent = pulse.ember ? "EMBER READY" : "EMBER EMPTY";
   $("ember-chip").classList.toggle("off", !pulse.ember);
@@ -232,7 +149,7 @@ function startRun() {
   finishing = false;
   roundNumber++;
   pulse = new Pulse();
-  pulse.best = records[0]?.score || 0;
+  pulse.best = bestScore();
   pulse.start(performance.now());
   runId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${roundNumber}`;
   lastGhost = 0;
@@ -247,10 +164,10 @@ function hangar() {
   generation++;
   finishing = false;
   pulse = new Pulse();
-  pulse.best = records[0]?.score || 0;
+  pulse.best = bestScore();
   audio.stop();
   view("start");
-  renderBoard();
+  showBest();
   $("launch-form").querySelector("button").focus({ preventScroll: true });
 }
 
@@ -270,14 +187,14 @@ function resumeRun() {
   audio.unlock();
 }
 
-async function finishRun(showResults = true) {
+function finishRun(showResults = true) {
   if (finishing) return;
   finishing = true;
   const token = generation;
   const record = {
     id: runId,
     round: roundNumber,
-    playerName: pilot || "Anonymous",
+    playerName: player.recordName,
     score: pulse.score,
     taktMs: Number(pulse.taktMs.toFixed(2)),
     perfects: pulse.perfects,
@@ -285,9 +202,7 @@ async function finishRun(showResults = true) {
     elapsed: Number(pulse.elapsed.toFixed(2)),
     ruleset: RULESET,
   };
-  const previousBest = records[0]?.score ?? -1;
-  const saved = addRecord(records, record, storage);
-  records = saved.records;
+  const previousBest = rankings.device()[0]?.score ?? -1;
   rounds = addSessionRecord(rounds, record, tabStorage);
   const sessionPlace = rounds.findIndex((entry) => entry.id === record.id) + 1;
   $("round-summary").textContent =
@@ -304,30 +219,16 @@ async function finishRun(showResults = true) {
     : "—";
   $("final-perfects").textContent = record.perfects;
   $("final-embers").textContent = record.emberSaves;
-  const local = saved.persisted
-    ? "Saved on this device."
-    : "Saved for this session. Device storage is unavailable.";
-  $("save-status").textContent = isLiveSite()
-    ? `${local} Syncing worldwide…`
-    : local;
   if (showResults) {
     view("result");
     $("restart-button").focus({ preventScroll: true });
   }
-  renderBoard();
-  if (isLiveSite()) {
-    try {
-      await saveGlobalRecord(record);
-      if (token === generation) {
-        $("save-status").textContent = `${local} Worldwide streak recorded.`;
-        if (board === "global") renderBoard();
-      }
-    } catch {
-      if (token === generation)
-        $("save-status").textContent =
-          `${local} Worldwide sync could not be confirmed.`;
-    }
-  }
+  // Kept on this device and, on whatthe.ai, sent to the rankings.
+  rankings.finish(record, {
+    onStatus: (message) =>
+      token === generation && ($("save-status").textContent = message),
+  });
+  showBest();
 }
 
 function applyResult(result, x, y, now) {
@@ -439,21 +340,11 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("resize", () => renderer.resize());
 
-$("pilot-name").value = pilot;
+// The nickname is the player's name on the whole site, not only here.
+const nickname = bindNameField($("pilot-name"), { error: $("name-error") });
 $("launch-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const name = $("pilot-name").value.trim().replace(/\s+/g, " ").slice(0, 16);
-  const blocked =
-    typeof offensiveWords !== "undefined" &&
-    offensiveWords.some((word) => name.toLowerCase().includes(word));
-  if (blocked) {
-    $("name-error").textContent = "Please choose another nickname.";
-    $("pilot-name").focus();
-    return;
-  }
-  pilot = name;
-  setPref("crazy_clicker_grok_pilot", pilot);
-  $("name-error").textContent = "";
+  if (!nickname.commit()) return;
   startRun();
 });
 $("restart-button").addEventListener("click", startRun);
@@ -483,20 +374,15 @@ $("motion-button").addEventListener("click", () => {
   setPref("crazy_clicker_grok_reduce_motion", String(reduced));
   motionUI();
 });
-for (const scope of ["session", "local", "global"]) {
-  $(`${scope}-tab`).addEventListener("click", () => {
-    board = scope;
-    renderBoard();
-  });
-}
 function openDialog(id) {
   pauseRun();
   $(id).showModal();
 }
-function openRankings(scope = "session") {
-  board = scope;
-  openDialog("records-dialog");
-  renderBoard();
+// The rankings panel is the site's own, the same in every game on whatthe.ai.
+// scope: "everyone" or "device"; without one it opens on the shared board.
+function openRankings(scope) {
+  pauseRun();
+  rankings.open({ scope });
 }
 $("records-button").addEventListener("click", () => openRankings());
 document
@@ -520,5 +406,5 @@ $("music-volume").value = String(
   Math.round((Number(pref("crazy_clicker_grok_volume", "0.7")) || 0.7) * 100),
 );
 view("start");
-renderBoard();
+showBest();
 requestAnimationFrame(frame);

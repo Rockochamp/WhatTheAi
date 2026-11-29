@@ -1,7 +1,11 @@
-import { createBoard } from "../../../js/fable/kit.js?v=1";
+// Streak records: what one round looks like and how two compare. Keeping them
+// on this device, the shared board and the rankings panel are the site's
+// (js/rankings).
+import { createRankings, player, bindNameField } from "../../../js/rankings/rankings.js?v=1";
+import { BOARDS } from "../../../js/rankings/boards.js?v=1";
 import { RULESET, actsCleared } from "./engine.js?v=1";
 
-export const SLUG = "crazy_clicker_claude_fable_5_2_v1";
+export const BOARD = BOARDS["crazy_clicker/claude_fable_5_2"];
 const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
 
 export const validRecord = (r) =>
@@ -37,4 +41,11 @@ export function makeRecord(summary, playerName, id) {
   };
 }
 
-export const board = createBoard({ slug: SLUG, game: "crazy_clicker", valid: validRecord, compare: compareRecords, keep: 10 });
+export const rules = {
+  valid: validRecord,
+  compare: compareRecords,
+  row: (r) => ({ detail: `${r.bpm} bpm, ±${r.meanAbsError} ms` }),
+  ceiling: 100000,
+};
+export const rankings = createRankings(BOARD, rules);
+export { player, bindNameField };

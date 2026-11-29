@@ -10,7 +10,7 @@
     <link rel="icon" href="/images/favicon.ico" />
     <link rel="stylesheet" href="game.css" />
     <script src="/js/common/blocklist.js" defer></script>
-    <script type="module" src="game.js"></script>
+    <script type="module" src="game.js?v=2"></script>
 <title>Crazy Clicker — Grok 4.6 | What the Ai</title>
 <meta name="description" content="Play Crazy Clicker by Grok 4.6: lock a rhythm with two taps, follow the beat rings and charge Ember to protect your streak." />
 <link rel="canonical" href="https://whatthe.ai/games/crazy_clicker/grok_4_6/game.html" />
@@ -130,14 +130,14 @@
             </p>
             <p class="launch-hint touch-hint">Tap anywhere to keep the beat</p>
             <div class="ranking-links" aria-label="Rankings">
-              <button type="button" data-ranking="session">
-                Session ranking
+              <button type="button" data-ranking="device">
+                This device
               </button>
-              <button type="button" data-ranking="global">
+              <button type="button" data-ranking="everyone">
                 Global ranking <span aria-hidden="true">↗</span>
               </button>
             </div>
-            <button class="personal-record" type="button" data-ranking="local">
+            <button class="personal-record" type="button" data-ranking="device">
               PERSONAL BEST <strong id="personal-best">—</strong>
               <span id="personal-best-caption"
                 >Your best runs on this device.</span
@@ -174,10 +174,10 @@
               AGAIN <span aria-hidden="true">↗</span>
             </button>
             <div class="ranking-links" aria-label="Round rankings">
-              <button type="button" data-ranking="session">
-                Session ranking
+              <button type="button" data-ranking="device">
+                This device
               </button>
-              <button type="button" data-ranking="global">
+              <button type="button" data-ranking="everyone">
                 Global ranking <span aria-hidden="true">↗</span>
               </button>
             </div>
@@ -204,40 +204,6 @@
           <span class="footer-dot">·</span> FIVE PERFECTS CHARGE EMBER</span
         ><span class="credit">MADE WITH GROK 4.6</span>
       </footer>
-      <dialog id="records-dialog" aria-labelledby="records-title">
-        <div class="dialog-heading">
-          <div>
-            <p class="eyebrow">MAKE YOUR MARK</p>
-            <h2 id="records-title">Rankings</h2>
-          </div>
-          <button
-            class="icon-button close-dialog"
-            type="button"
-            aria-label="Close rankings"
-          >
-            ×
-          </button>
-        </div>
-        <div class="tabs" role="group" aria-label="Leaderboard scope">
-          <button
-            id="session-tab"
-            class="active"
-            type="button"
-            aria-pressed="true"
-          >
-            Session
-          </button>
-          <button id="global-tab" type="button" aria-pressed="false">
-            Global
-          </button>
-          <button id="local-tab" type="button" aria-pressed="false">
-            Device bests
-          </button>
-        </div>
-        <h3 class="board-heading" id="board-heading">Session ranking</h3>
-        <ol id="leaderboard"></ol>
-        <p id="board-status" role="status"></p>
-      </dialog>
       <dialog id="help-dialog" aria-labelledby="help-title">
         <div class="dialog-heading">
           <div>

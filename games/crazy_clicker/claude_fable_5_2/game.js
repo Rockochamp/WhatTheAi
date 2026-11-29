@@ -1,7 +1,7 @@
 // Crazy Clicker (Claude Fable 5.2): stage, sound and the tricks.
-import { clamp, prefs, cleanName, nameAllowed, formatInt, runId, share, isLiveSite, Sound, TAU } from "../../../js/fable/kit.js?v=1";
+import { clamp, prefs, formatInt, runId, share, Sound, TAU } from "../../../js/fable/kit.js?v=1";
 import { Session, TOLERANCE_MS, GRACE_MAX, verdict } from "./engine.js?v=1";
-import { board, makeRecord } from "./records.js?v=1";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("cc_fable_"),
@@ -27,7 +27,6 @@ const EARLY = "#1f4bff",
 let phase = "start", // start | live | result
   muted = store.get("muted", "false") === "true",
   reduced = store.get("reduced", String(motion.matches)) === "true",
-  player = cleanName(store.get("name", "")),
   id = "",
   ink = "#0d0d0d",
   stageKey = "",
@@ -236,7 +235,7 @@ function toStart() {
   showBest();
 }
 function showBest() {
-  const best = board.readLocal()[0];
+  const best = rankings.device()[0];
   $("best").textContent = best ? `${formatInt(best.score)} beats at ${best.bpm} a minute` : "nothing yet";
 }
 function finish(r) {
@@ -246,7 +245,8 @@ function finish(r) {
   sound.noise({ dur: 0.4, gain: 0.2, freq: 1200, to: 150 });
   navigator.vibrate?.(120);
   const s = session.summary(),
-    previous = board.readLocal()[0]?.score ?? 0,
+    previous = rankings.device()[0]?.score ?? 0,
+    mine = id,
     status = $("save-status");
   setPhase("result");
   $("result-kicker").textContent =
@@ -270,18 +270,10 @@ function finish(r) {
     status.textContent = "Set a beat with two taps to get on the board.";
     return;
   }
-  const record = makeRecord(s, player, id),
-    { persisted } = board.addLocal(record),
-    local = persisted ? "Saved on this device." : "This browser blocks storage, so the score lasts until you close the tab.";
-  if (!isLiveSite()) status.textContent = `${local} Shared rankings work on whatthe.ai.`;
-  else {
-    const mine = id;
-    status.textContent = "Sending your streak to the ranking…";
-    board.saveGlobal(record).then(
-      () => mine === id && (status.textContent = "Your streak is in the ranking."),
-      () => mine === id && (status.textContent = `Could not reach the shared ranking. ${local}`),
-    );
-  }
+  // Kept on this device and, on whatthe.ai, sent to the rankings.
+  rankings.finish(makeRecord(s, player.recordName, id), {
+    onStatus: (message) => mine === id && (status.textContent = message),
+  });
   $("btn-again").focus({ preventScroll: true });
 }
 
@@ -455,40 +447,6 @@ function drawTrace() {
   ctx.fillText("late", 6, h - 6);
 }
 
-/* -------------------------------------------------------------- rankings */
-let boardRequest = 0;
-function fillBoard(records, emptyText) {
-  const list = $("board");
-  list.replaceChildren();
-  records.forEach((r, i) => {
-    const li = document.createElement("li");
-    if (r.id === id) li.className = "me";
-    for (const [cls, text] of [["", i + 1], ["name", r.playerName], ["extra", `${r.bpm} bpm, ±${r.meanAbsError} ms`], ["score", formatInt(r.score)]]) {
-      const span = document.createElement("span");
-      if (cls) span.className = cls;
-      span.textContent = text;
-      li.append(span);
-    }
-    list.append(li);
-  });
-  $("board-status").textContent = records.length ? "" : emptyText;
-}
-async function openBoard(which) {
-  const request = ++boardRequest;
-  for (const tab of document.querySelectorAll("#dlg-ranks [data-board]"))
-    tab.setAttribute("aria-pressed", String(tab.dataset.board === which));
-  if (!$("dlg-ranks").open) $("dlg-ranks").showModal();
-  if (which === "local") return fillBoard(board.readLocal(), "No streaks on this device yet.");
-  fillBoard([], isLiveSite() ? "Loading…" : "Shared rankings work on whatthe.ai. This is a preview copy.");
-  if (!isLiveSite()) return;
-  try {
-    const records = await board.fetchGlobal({ limit: 25 });
-    if (request === boardRequest) fillBoard(records, "No streaks yet. Be the first.");
-  } catch {
-    if (request === boardRequest) fillBoard([], "The ranking did not answer. Try again in a moment.");
-  }
-}
-
 /* -------------------------------------------------------------- controls */
 function setMuted(value, byUser = true) {
   muted = value;
@@ -508,18 +466,11 @@ function setReduced(value) {
   $("btn-motion").textContent = `Reduce motion: ${value ? "on" : "off"}`;
   $("btn-motion").setAttribute("aria-pressed", String(value));
 }
-$("player").value = player;
+// The nickname is the player's name on the whole site, not only here.
+const nickname = bindNameField($("player"), { error: $("name-error") });
 $("begin").addEventListener("submit", (e) => {
   e.preventDefault();
-  const name = cleanName($("player").value);
-  if (name && !nameAllowed(name)) {
-    $("name-error").textContent = "Please pick a different nickname.";
-    $("player").focus();
-    return;
-  }
-  $("name-error").textContent = "";
-  player = name;
-  store.set("name", name);
+  if (!nickname.commit()) return;
   sound.unlock();
   document.activeElement?.blur?.();
   begin();
@@ -528,9 +479,10 @@ $("btn-again").addEventListener("click", begin);
 $("btn-sound").addEventListener("click", () => setMuted(!muted));
 $("btn-motion").addEventListener("click", () => setReduced(!reduced));
 $("btn-help").addEventListener("click", () => $("dlg-help").showModal());
-$("btn-ranks").addEventListener("click", () => openBoard("global"));
-$("btn-result-ranks").addEventListener("click", () => openBoard("global"));
-$("btn-best").addEventListener("click", () => openBoard("local"));
+// The rankings panel is the site's own, the same in every game on whatthe.ai.
+$("btn-ranks").addEventListener("click", () => rankings.open({ scope: "everyone" }));
+$("btn-result-ranks").addEventListener("click", () => rankings.open({ scope: "everyone" }));
+$("btn-best").addEventListener("click", () => rankings.open({ scope: "device" }));
 $("btn-share").addEventListener("click", async () => {
   const s = session.summary(),
     result = await share({
@@ -541,8 +493,6 @@ $("btn-share").addEventListener("click", async () => {
   if (result === "copied") $("save-status").textContent = "Copied. Paste it anywhere.";
   if (result === "failed") $("save-status").textContent = "Sharing is not available in this browser.";
 });
-for (const tab of document.querySelectorAll("#dlg-ranks [data-board]"))
-  tab.addEventListener("click", () => openBoard(tab.dataset.board));
 for (const dialog of document.querySelectorAll("dialog")) {
   dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());

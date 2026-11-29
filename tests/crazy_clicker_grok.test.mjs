@@ -11,14 +11,16 @@ import {
   RULESET,
 } from "../games/crazy_clicker/grok_4_6/engine.js";
 import {
-  addRecord,
   rankRecords,
-  RECORD_KEY,
   SESSION_KEY,
-  readRecords,
   validRecord,
   isLiveSite,
+  rules,
+  BOARD,
 } from "../games/crazy_clicker/grok_4_6/records.js";
+import { createRankings } from "../js/rankings/rankings.js";
+import { BOARDS } from "../js/rankings/boards.js";
+import { fakeFirestore, fakeStorage } from "./helpers/firestore.mjs";
 
 function run() {
   const p = new Pulse();
@@ -135,8 +137,9 @@ test("bpm follows the locked takt", () => {
   assert.equal(bpmOf(400), 150);
 });
 
-test("leaderboard keys stay isolated from Gemini", () => {
-  assert.equal(RECORD_KEY, "crazy_clicker_grok_4_6_v1");
+test("the board stays isolated from Gemini", () => {
+  assert.equal(BOARD.collection, "leaderboard_crazy_clicker_grok_4_6_v1");
+  assert.notEqual(BOARD.collection, BOARDS["crazy_clicker/gemini_2_5_pro"].collection);
   assert.equal(SESSION_KEY, "crazy_clicker_grok_4_6_session_v1");
   assert.equal(RULESET, 1);
 });
@@ -162,25 +165,60 @@ test("valid records require the grok ruleset and reject gemini-shaped rows", () 
   assert.equal(ranked[1].id, "a");
 });
 
-test("device records persist under the grok key only", () => {
-  const mem = new Map();
-  const storage = {
-    getItem: (key) => (mem.has(key) ? mem.get(key) : null),
-    setItem: (key, value) => mem.set(key, value),
-  };
-  const record = {
-    id: "run-1",
-    playerName: "Anon",
-    score: 21,
-    taktMs: 280,
-    ruleset: 1,
-    perfects: 3,
-  };
-  addRecord([], record, storage);
-  assert.ok(mem.has(RECORD_KEY));
-  assert.equal(mem.has("leaderboard_crazy_clicker_gemini_2_5_pro"), false);
-  const loaded = readRecords(storage);
-  assert.equal(loaded[0].score, 21);
+const round = (id, score, more = {}) => ({
+  id,
+  round: 1,
+  playerName: "Anon",
+  score,
+  taktMs: 280,
+  perfects: 3,
+  emberSaves: 0,
+  elapsed: 12.5,
+  ruleset: 1,
+  ...more,
+});
+
+test("device records are kept by the site's rankings, best streak first", () => {
+  const storage = fakeStorage();
+  const rankings = createRankings(BOARD, rules, { storage, live: false });
+  rankings.finish(round("run-1", 21));
+  rankings.finish(round("run-2", 34));
+  rankings.finish(round("run-3", 34, { perfects: 9 }));
+  assert.deepEqual(rankings.device().map((r) => r.id), ["run-3", "run-2", "run-1"]);
+  assert.ok(storage.getItem("whattheai.rankings.crazy_clicker/grok_4_6"));
+  assert.equal(storage.getItem("leaderboard_crazy_clicker_gemini_2_5_pro"), null);
+  const again = createRankings(BOARD, rules, { storage, live: false });
+  assert.equal(again.device()[0].score, 34, "and are there on the next visit");
+});
+
+test("runs saved by this edition before are carried over", () => {
+  const storage = fakeStorage();
+  storage.setItem("crazy_clicker_grok_4_6_v1", JSON.stringify([round("old-1", 55), round("old-2", 8)]));
+  const rankings = createRankings(BOARD, rules, { storage, live: false });
+  assert.deepEqual(rankings.device().map((r) => r.score), [55, 8]);
+});
+
+test("a row in the rankings says the beat and the perfects behind a streak", () => {
+  assert.deepEqual(rules.row(round("a", 40, { taktMs: 320, perfects: 8 })), { detail: "188 bpm, 8 perfect" });
+  assert.deepEqual(rules.row(round("b", 1, { taktMs: 0, perfects: 0 })), { detail: "0 perfect" });
+});
+
+test("a finished run goes to the edition's own board, once, with the fields it always had (stand-in database)", async () => {
+  const db = fakeFirestore();
+  const rankings = createRankings(BOARD, rules, { storage: fakeStorage(), fetch: db.fetch, live: true });
+  const first = rankings.finish(round("run-1", 21));
+  await first.done;
+  assert.equal(first.state, "saved");
+  await first.post();
+  const rows = db.rows(BOARD.collection);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(
+    Object.keys(rows[0]).sort(),
+    ["elapsed", "emberSaves", "id", "perfects", "playerName", "round", "ruleset", "score", "taktMs", "timestamp", "version"],
+  );
+  assert.equal(rows[0].version, "grok_4_6");
+  assert.equal(db.rows("globalStats")[0].totalGamesPlayed, 1);
+  assert.equal(db.rows("globalStats")[0].id, "stats_crazy_clicker_grok_4_6_v1");
 });
 
 test("live-site gate keeps preview scores off the worldwide board", () => {
