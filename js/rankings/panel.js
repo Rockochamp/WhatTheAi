@@ -95,7 +95,8 @@ li.focus .place, li.focus .detail { color: inherit; }
 .status { margin: 26px 0 14px; color: var(--soft); text-wrap: pretty; }
 .link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
 .more { display: block; margin: 4px 0 0; }
-.note { margin: 14px 0 4px; font-size: 0.86em; color: var(--soft); text-wrap: pretty; }
+.note, .about { margin: 14px 0 4px; font-size: 0.86em; color: var(--soft); text-wrap: pretty; }
+.note:not([hidden]) + .about { margin-top: 6px; }
 
 footer { display: grid; gap: 6px; padding: 10px 24px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); }
 footer:not(:has(> :not([hidden]))) { display: none; }
@@ -138,6 +139,7 @@ const MARKUP = `
     <button class="link retry" type="button" hidden></button>
     <button class="link more" type="button" hidden></button>
     <p class="note" hidden></p>
+    <p class="about" hidden></p>
   </div>
   <footer>
     <ol class="pinned" hidden></ol>
@@ -210,7 +212,7 @@ function define() {
         this.el = {
           dialog: $("dialog"), title: $("h2"), subtitle: $(".subtitle"), close: $(".close"),
           tabs: $(".tabs"), menus: $(".menus"), board: $(".board"), rows: $(".rows"), status: $(".status"),
-          retry: $(".retry"), more: $(".more"), pinned: $(".pinned"), note: $(".note"),
+          retry: $(".retry"), more: $(".more"), pinned: $(".pinned"), note: $(".note"), about: $(".about"),
           who: $(".who"), as: $(".as"), current: $(".current"), rename: $(".rename"),
           form: $("form"), label: $("form label"), input: $("input"), help: $(".help"), error: $(".error"),
           save: $(".primary"), cancel: $(".cancel"),
@@ -367,7 +369,7 @@ function define() {
           : null;
         el.menus.hidden = !view.menus.length;
         el.rows.replaceChildren();
-        el.pinned.hidden = el.note.hidden = el.retry.hidden = el.more.hidden = true;
+        el.pinned.hidden = el.note.hidden = el.about.hidden = el.retry.hidden = el.more.hidden = true;
         el.status.hidden = false;
         el.status.textContent = this.tab === "device" ? "" : view.text.loading;
         el.board.setAttribute("aria-busy", "true");
@@ -394,6 +396,9 @@ function define() {
         if (result.pinned) el.pinned.replaceChildren(this.row(result.pinned, 99));
         el.note.hidden = !result.note;
         el.note.textContent = result.note ?? "";
+        // How this game counts a score, where the game says.
+        el.about.hidden = !result.about;
+        el.about.textContent = result.about ?? "";
         if (this.limit === 25) el.board.scrollTop = 0;
       }
 

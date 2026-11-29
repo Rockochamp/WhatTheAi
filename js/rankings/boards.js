@@ -167,6 +167,7 @@ const boards = {
     stamp: { version: "grokbot" },
     stats: { doc: "stats_leo_smash_race_grokbot_v1", gameTitle: "leo_smash_race", version: "grokbot" },
     names: "picker",
+    oldSent: ["leo.v1.myRanks"],
   },
   // One board per course and class. The name is from before the game was renamed.
   "leo_smash_race/sol": {

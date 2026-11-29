@@ -483,6 +483,8 @@ const count = (n, lang) => Math.floor(n).toLocaleString(words(lang).locale);
  * @param {(record: object) => boolean} [rules.daily]  Does it belong on the daily board?
  * @param {(records: object[]) => object[]} [rules.reduce]  Folds rows before ranking.
  * @param {number} [rules.ceiling]  The highest value the board's ordering field can really have.
+ * @param {string | ((lang: string) => string)} [rules.about]  How a score is made, in a sentence
+ *        or two. Shown under the lists.
  * @param {(read: (key: string) => any) => object[]} [rules.adopt]  Old device records kept in a
  *        shape of their own, as records. They stay on the device; nothing is sent again.
  * @param {string | (() => string)} [rules.lang]  "en" or "de".
@@ -833,7 +835,8 @@ export function createRankings(board, rules, env = {}) {
       place: count(index + 1, lang()),
       name: board.names === "picker" ? cleanName(record[nameField], 40) : displayName(record[nameField], lang()),
       detail: cells.detail ?? "",
-      score: cells.score ?? count(record[order], lang()),
+      // A board sorted by a number of its own making (points and time in one) says what its score is in `row`.
+      score: cells.score ?? (Number.isFinite(record[order]) ? count(record[order], lang()) : ""),
     };
   }
   /**
@@ -864,15 +867,17 @@ export function createRankings(board, rules, env = {}) {
       async rows({ tab, part: chosen, limit }) {
         const state = load();
         const latest = last?.record.id;
+        const about = (typeof rules.about === "function" ? rules.about(lang()) : rules.about) ?? "";
         if (tab === "device")
           return {
             rows: device(chosen).map((record, index) => ({ ...row(record, index), focus: record.id === latest })),
             empty: text.emptyDevice(noun()),
+            about,
           };
         const ids = mine();
         const records = await top({ scope: tab, part: chosen, limit });
         const rows = records.map((record, index) => ({ ...row(record, index), mine: ids.has(record.id) }));
-        const result = { rows, empty: tab === "today" ? text.emptyToday(noun()) : text.empty(noun()) };
+        const result = { rows, empty: tab === "today" ? text.emptyToday(noun()) : text.empty(noun()), about };
         // One row is the player's: the game just played, or else their best.
         const at = (id) => rows.find((entry) => entry.id === id);
         let own = at(latest);
