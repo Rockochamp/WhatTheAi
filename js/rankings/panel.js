@@ -64,6 +64,8 @@ h2:focus { outline: none; }
   background: none; color: var(--soft); font-weight: 600; white-space: nowrap;
 }
 .tabs button[aria-selected="true"] { background: var(--ink); color: var(--raised); }
+/* Four lists side by side (a game with a daily run): each takes the room its word needs, a little smaller. */
+.tabs.many button { flex: 1 1 auto; padding: 0 4px; font-size: 0.9em; }
 
 .menus { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 24px 0; }
 .menus label { flex: 1 1 140px; display: grid; gap: 4px; font-size: 0.86em; color: var(--soft); }
@@ -97,6 +99,16 @@ li.focus .place, li.focus .detail { color: inherit; }
 .status { margin: 26px 0 14px; color: var(--soft); text-wrap: pretty; }
 .link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
 .more { display: block; margin: 4px 0 0; }
+/* Under a week's list: the best of the weeks before it. */
+.past { margin: 26px 0 0; padding-top: 16px; border-top: 2px solid var(--ink); }
+.past h3 { margin: 0 0 2px; font: 800 1.05em/1.2 ${DISPLAY}; letter-spacing: -0.01em; }
+.past li { grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto; }
+/* The weeks share their columns, so the names stand under one another. */
+@supports (grid-template-columns: subgrid) {
+  .winners { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; column-gap: 10px; }
+  .winners li { grid-column: 1 / -1; grid-template-columns: subgrid; }
+}
+.when { font-size: 0.86em; font-weight: 600; color: var(--soft); white-space: nowrap; }
 .note, .about { margin: 14px 0 4px; font-size: 0.86em; color: var(--soft); text-wrap: pretty; }
 .note:not([hidden]) + .about { margin-top: 6px; }
 
@@ -157,6 +169,10 @@ const MARKUP = `
     <p class="status" role="status"></p>
     <button class="link retry" type="button" hidden></button>
     <button class="link more" type="button" hidden></button>
+    <section class="past" aria-labelledby="past-title" hidden>
+      <h3 id="past-title"></h3>
+      <ol class="winners"></ol>
+    </section>
     <p class="note" hidden></p>
     <p class="about" hidden></p>
   </div>
@@ -236,6 +252,7 @@ function define() {
           dialog: $("dialog"), title: $("h2"), subtitle: $(".subtitle"), close: $(".close"),
           tabs: $(".tabs"), menus: $(".menus"), board: $(".board"), rows: $(".rows"), status: $(".status"),
           retry: $(".retry"), more: $(".more"), pinned: $(".pinned"), note: $(".note"), about: $(".about"),
+          past: $(".past"), pastTitle: $(".past h3"), winners: $(".winners"),
           who: $(".who"), as: $(".as"), current: $(".current"), rename: $(".rename"),
           form: $("form"), label: $("form label"), input: $("input"), help: $(".help"), error: $(".error"),
           ideas: $(".ideas"), ideasLabel: $(".ideas-label"), chips: $(".chips"),
@@ -338,6 +355,7 @@ function define() {
             return tab;
           }),
         );
+        el.tabs.classList.toggle("many", view.tabs.length > 3);
         el.menus.hidden = !view.menus.length;
         el.menus.replaceChildren(
           ...view.menus.map((menu) => {
@@ -430,7 +448,7 @@ function define() {
           : null;
         el.menus.hidden = !view.menus.length;
         el.rows.replaceChildren();
-        el.pinned.hidden = el.note.hidden = el.about.hidden = el.retry.hidden = el.more.hidden = true;
+        el.pinned.hidden = el.note.hidden = el.about.hidden = el.retry.hidden = el.more.hidden = el.past.hidden = true;
         el.status.hidden = false;
         el.status.textContent = this.tab === "device" ? "" : view.text.loading;
         el.board.setAttribute("aria-busy", "true");
@@ -455,12 +473,31 @@ function define() {
         el.more.textContent = view.text.more(100);
         el.pinned.hidden = !result.pinned;
         if (result.pinned) el.pinned.replaceChildren(this.row(result.pinned, 99));
+        el.past.hidden = !result.past;
+        if (result.past) {
+          el.pastTitle.textContent = result.past.title;
+          el.winners.replaceChildren(...result.past.rows.map((entry) => this.winner(entry)));
+        }
         el.note.hidden = !result.note;
         el.note.textContent = result.note ?? "";
         // How this game counts a score, where the game says.
         el.about.hidden = !result.about;
         el.about.textContent = result.about ?? "";
         if (this.limit === 25) el.board.scrollTop = 0;
+      }
+
+      /** A row of an earlier week: when it was, who won it, and with what. */
+      winner(entry) {
+        const item = document.createElement("li");
+        const cell = (className, content) => {
+          const span = document.createElement("span");
+          span.className = className;
+          span.textContent = content;
+          return span;
+        };
+        item.append(cell("when", entry.when), cell("name", entry.name), cell("score", entry.score));
+        if (entry.detail) item.append(cell("detail", entry.detail));
+        return item;
       }
 
       row(entry, index) {

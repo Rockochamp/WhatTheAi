@@ -292,7 +292,7 @@ test("a racer plays under the site's one name, and every finished race is saved 
     runId: () => "id",
   };
   const window = { __site: site, __boards: { BOARDS } };
-  const src = read("rank.js").replace("import('/js/rankings/rankings.js?v=1')", "window.__site").replace("import('/js/rankings/boards.js?v=1')", "window.__boards");
+  const src = read("rank.js").replace(/import\('\/js\/rankings\/rankings\.js\?v=\d+'\)/, "window.__site").replace(/import\('\/js\/rankings\/boards\.js\?v=\d+'\)/, "window.__boards");
   assert.ok(src.includes("window.__site") && src.includes("window.__boards"), "rank.js loads the site's two modules");
   new Function("window", "console", src)(window, console);
   const ready = await window.LEORANK.ready;

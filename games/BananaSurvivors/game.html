@@ -997,7 +997,7 @@
     // it are the site's own, the same in every game on whatthe.ai (js/rankings). This page only
     // says what a run is: its kills, then its wave. Should the site's module fail to load, the
     // game plays on without rankings.
-    const siteReady = Promise.all([import('/js/rankings/rankings.js?v=1'), import('/js/rankings/boards.js?v=1')]).then(([R, B]) => {
+    const siteReady = Promise.all([import('/js/rankings/rankings.js?v=2'), import('/js/rankings/boards.js?v=2')]).then(([R, B]) => {
       const whole = (value, low, high) => Number.isSafeInteger(value) && value >= low && value <= high;
       const minutes = seconds => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
       const rankings = R.createRankings(B.BOARDS['banana_survivors/gemini_3_pro'], {

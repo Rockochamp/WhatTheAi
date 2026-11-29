@@ -37,3 +37,10 @@ export function number(value, what) {
 
 /** UTC calendar day, e.g. "2026-11-29". */
 export const dayKey = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+/** A week is named by its Monday (UTC), e.g. "2026-11-23" for Monday 23 to Sunday 29 November. */
+export function weekKey(ms) {
+  const day = new Date(ms);
+  const sinceMonday = (day.getUTCDay() + 6) % 7;
+  return dayKey(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() - sinceMonday));
+}

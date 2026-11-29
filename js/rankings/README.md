@@ -12,6 +12,8 @@ edition of every game, and every edition has a board:
 - **Records on the device.** The ten best results per board, kept in the browser.
 - **The shared boards.** One board per edition, kept by the site's own service (`/api`). A board
   only grows: a result is added once and never changed.
+- **This week.** Every board also reads as what arrived since Monday (UTC), and the best result of
+  each finished week stays on as that week's champion. No game does anything for this.
 - **The words.** "You are number 4 in the rankings." reads the same after a round of Crazy Clicker as
   after a reign in Hammurabi, in English and in German.
 - **The panel.** One rankings panel, in the site's look, with the game's colour in its header.
@@ -29,8 +31,8 @@ Give each edition one file that talks to this folder (its `records.js`, `board.j
 let the rest of the game import from there.
 
 ```js
-import { createRankings, player, bindNameField, runId } from "../../../js/rankings/rankings.js?v=1";
-import { BOARDS } from "../../../js/rankings/boards.js?v=1";
+import { createRankings, player, bindNameField, runId } from "../../../js/rankings/rankings.js?v=2";
+import { BOARDS } from "../../../js/rankings/boards.js?v=2";
 
 export const rankings = createRankings(BOARDS["my_game/my_edition"], {
   valid: (r) => typeof r.playerName === "string" && Number.isSafeInteger(r.score) && r.score >= 0,
@@ -50,7 +52,7 @@ rankings.finish({ id: runId(), playerName: player.recordName, score, level }, {
 });
 
 // Any "Rankings" button.
-rankingsButton.onclick = () => rankings.open();          // or { scope: "device" }
+rankingsButton.onclick = () => rankings.open();          // or { scope: "week" }, { scope: "device" }
 ```
 
 `finish` keeps the result on the device and, on the live site, sends it. `onStatus` receives the line
@@ -112,6 +114,8 @@ game made, with the moment the service took it as `timestamp`.
 - A result is added once. Sending it again changes nothing, so a result that may not have arrived is
   simply sent again. The answer says where it stands and how many games the board has counted.
 - A daily run counts for that day's list while the day is on, and for the all-time list for good.
+- "This week" is one read of the week's list and one of the champions before it. A week is named by
+  its Monday (UTC); finished weeks never change, so their champions are kept for two minutes.
 - A place is counted up to 1000. Further down the result line says "Your result is in the rankings."
 
 Only `whatthe.ai` and `www.whatthe.ai` talk to the boards. Anywhere else (a preview, a local copy, a
@@ -123,7 +127,7 @@ new one the first time that player comes back.
 
 ## Rules for changing these files
 
-- Every import of these modules carries a version (`rankings.js?v=1`). When a file here changes after
+- Every import of these modules carries a version (`rankings.js?v=2`). When a file here changes after
   it has been live, raise the number in **every** importer, and in everything that imports those, so
   a browser can never run a new file next to a cached old one.
 - The panel keeps key presses, clicks and touches to itself, so a game never reacts to what happens

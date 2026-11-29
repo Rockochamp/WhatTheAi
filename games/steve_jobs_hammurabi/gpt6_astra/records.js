@@ -2,8 +2,8 @@
 // this device, the shared board and the rankings panel are the site's
 // (js/rankings). Only the list of this browser tab's rounds, which numbers
 // the reigns, is kept here.
-import { createRankings, player, bindNameField, displayName, isLiveSite } from "../../../js/rankings/rankings.js?v=1";
-import { BOARDS } from "../../../js/rankings/boards.js?v=1";
+import { createRankings, player, bindNameField, displayName, isLiveSite } from "../../../js/rankings/rankings.js?v=2";
+import { BOARDS } from "../../../js/rankings/boards.js?v=2";
 
 export const BOARD = BOARDS["steve_jobs_hammurabi/gpt6_astra"];
 export const SESSION_KEY = "hammurabi_astra_session_v1";

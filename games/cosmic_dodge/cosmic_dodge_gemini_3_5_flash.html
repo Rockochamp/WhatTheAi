@@ -679,7 +679,7 @@
         // rankings panel are the site's (js/rankings). This page keeps its own small lists
         // and fills them from there. Should the module fail to load, the game still flies.
         let site = null;
-        const siteReady = Promise.all([import('/js/rankings/rankings.js?v=1'), import('/js/rankings/boards.js?v=1')])
+        const siteReady = Promise.all([import('/js/rankings/rankings.js?v=2'), import('/js/rankings/boards.js?v=2')])
             .then(([{ createRankings, bindNameField, player, displayName, autoId }, { BOARDS }]) => {
                 const rankings = createRankings(BOARDS['cosmic_dodge/gemini_3_5_flash'], {
                     // A row is a name and the level reached, as this edition has always stored it.

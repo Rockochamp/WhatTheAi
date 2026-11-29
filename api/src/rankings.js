@@ -6,12 +6,13 @@
 // to show next to it. What a number means and how a row reads is the game's
 // business; it stays in the game.
 import { ANONYMOUS, cleanName } from "../../js/rankings/names.js";
-import { Problem, dayKey, integer, invalid, number } from "./http.js";
+import { Problem, dayKey, integer, invalid, number, weekKey } from "./http.js";
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const PART_VALUE = /^[A-Za-z0-9_]{1,40}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 864e5;
+const WEEK_MS = 7 * DAY_MS;
 const DATA_MAX = 2048;
 /** A place is counted exactly up to here. Further down, a result is simply on the board. */
 export const PLACE_MAX = 1000;
@@ -64,6 +65,22 @@ function dayOf(board, raw, now) {
   return [dayKey(now - DAY_MS), dayKey(now), dayKey(now + DAY_MS)].includes(raw) ? raw : null;
 }
 
+/**
+ * Some games put a result on the board in steps: a journey adds a row for
+ * every place it reaches, and all of them are one game. Such a board says how
+ * a row's id is made (`run` in boards.js: the id of the game, then that
+ * separator, then the step), and only the first row of a game counts as a game
+ * played. This gives the ids every row of the same game falls between, or
+ * null where each row is a game of its own.
+ */
+function runOf(board, id) {
+  if (typeof board.run !== "string" || !board.run) return null;
+  const cut = id.lastIndexOf(board.run);
+  if (cut <= 0) return null;
+  const from = id.slice(0, cut + board.run.length);
+  return [from, from.slice(0, -1) + String.fromCharCode(from.charCodeAt(from.length - 1) + 1)];
+}
+
 const read = (row) => {
   let data = {};
   try {
@@ -74,11 +91,12 @@ const read = (row) => {
   return { id: row.id, name: row.name, score: row.score, at: row.at, data };
 };
 
-/** Best first; between equal scores the earlier result. */
-function listQuery(db, { board, part, day, max, limit }) {
+/** Best first; between equal scores the earlier result. With a `day` or a `week`, only that day's or week's. */
+function listQuery(db, { board, part, day, week, max, limit }) {
   const where = ["board = ?", "part = ?"];
   const values = [board, part];
   if (day) where.push("day = ?"), values.push(day);
+  if (week) where.push("week = ?"), values.push(week);
   if (max !== undefined) where.push("score <= ?"), values.push(max);
   return db
     .prepare(
@@ -106,22 +124,51 @@ const played = (answer) => answer.results[0]?.n ?? 0;
 /**
  * GET /v1/rankings/:game/:edition
  *   part   which board of the edition, for editions with several
- *   scope  "everyone" (default) or "today" (the shared daily run)
+ *   scope  "everyone" (default), "week" (results taken since Monday, UTC) or
+ *          "today" (the shared daily run)
  *   limit  1 to 200, default 40
  *   max    the highest score the game can produce; anything above is left out
- * Answers { rows: [{ id, name, score, at, data }], plays }.
+ * Answers { rows: [{ id, name, score, at, data }], plays }, and for the week
+ * also which week that is: { week: "2026-11-23" }, its Monday.
  */
 export async function listResults(db, board, query, now) {
   const part = partOf(board, query.get("part"));
   const scope = query.get("scope") ?? "everyone";
-  if (scope !== "everyone" && scope !== "today") throw invalid("A board has two lists: everyone and today.");
+  if (!["everyone", "week", "today"].includes(scope)) throw invalid("A board has three lists: everyone, week and today.");
   const limit = integer(query.get("limit"), { min: 1, max: 200, fallback: 40 });
   const max = number(query.get("max"), "The highest score");
+  const week = scope === "week" ? weekKey(now) : null;
   const [rows, plays] = await db.batch([
-    listQuery(db, { board: board.id, part, day: scope === "today" ? dayKey(now) : null, max, limit }),
+    listQuery(db, { board: board.id, part, day: scope === "today" ? dayKey(now) : null, week, max, limit }),
     playsQuery(db, board.id),
   ]);
-  return { rows: rows.results.map(read), plays: played(plays) };
+  return { rows: rows.results.map(read), plays: played(plays), ...(week ? { week } : {}) };
+}
+
+/**
+ * GET /v1/rankings/:game/:edition/champions
+ *   part, max  as for a board
+ *   weeks      how many finished weeks to look back: 1 to 12, default 5
+ * The best of each finished week, newest week first:
+ * { week: "2026-11-23", weeks: [{ week: "2026-11-16", rows: [...] }] }. The
+ * first `week` is the one that is running now; a week nobody played in is
+ * left out. Each week comes with its three best rows, so a page can pass over
+ * a row it does not accept; a board whose rows fold into one result per game
+ * (`fetch` in boards.js) gets that many rows and fewer weeks, since its best
+ * can only be told after folding.
+ */
+export async function listChampions(db, board, query, now) {
+  const part = partOf(board, query.get("part"));
+  const max = number(query.get("max"), "The highest score");
+  const folded = Number.isInteger(board.fetch) && board.fetch > 0;
+  const count = integer(query.get("weeks"), { min: 1, max: folded ? 3 : 12, fallback: folded ? 3 : 5 });
+  const limit = folded ? Math.min(100, Math.max(3, board.fetch)) : 3;
+  const keys = Array.from({ length: count }, (_, back) => weekKey(now - (back + 1) * WEEK_MS));
+  const answers = await db.batch(keys.map((week) => listQuery(db, { board: board.id, part, week, max, limit })));
+  return {
+    week: weekKey(now),
+    weeks: keys.map((week, index) => ({ week, rows: answers[index].results.map(read) })).filter((entry) => entry.rows.length),
+  };
 }
 
 /**
@@ -156,12 +203,15 @@ export async function addResult(db, board, body, now) {
   const name = cleanName(body.name) || ANONYMOUS;
   const data = dataOf(body.data);
   const day = dayOf(board, body.day, now);
+  // A row that continues a game already on the board is added like any other, but is not another game played.
+  const run = runOf(board, body.id);
+  const isFirst = run ? "NOT EXISTS (SELECT 1 FROM results WHERE board = ? AND id >= ? AND id < ?)" : "1";
   const [added, asGood, plays] = await db.batch([
     db
       .prepare(
-        "INSERT INTO results (board, part, id, name, score, day, data, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (board, id) DO NOTHING",
+        `INSERT INTO results (board, part, id, name, score, day, week, data, at, counted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${isFirst}) ON CONFLICT (board, id) DO NOTHING`,
       )
-      .bind(board.id, part, body.id, name, score, day, data, now),
+      .bind(board.id, part, body.id, name, score, day, weekKey(now), data, now, ...(run ? [board.id, ...run] : [])),
     countQuery(db, { board: board.id, part, score, max }),
     playsQuery(db, board.id),
   ]);
