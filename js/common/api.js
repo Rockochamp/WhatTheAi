@@ -5,10 +5,11 @@
 // Nothing else on the site talks to it in any other way.
 
 /**
- * Where the service lives. Cloudflare shows this address when the service is
- * deployed (see api/README.md).
+ * Where the service lives: the address Cloudflare gave it when it was deployed
+ * (see api/README.md). A request is this address and a path, so nothing
+ * follows the host here.
  */
-export const API = "https://whattheai-api.invalid";
+export const API = "https://whattheai-api.rockochamp3000.workers.dev";
 
 const LIVE_HOSTS = ["whatthe.ai", "www.whatthe.ai"];
 

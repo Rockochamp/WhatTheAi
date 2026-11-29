@@ -59,17 +59,21 @@ UPDATE results SET hidden = 1 WHERE board = 'crazy_clicker/grok_4_6' AND id = '�
 UPDATE said SET hidden = 1 WHERE id = '…';
 ```
 
-## Setting it up
+## Where it runs
 
-The database exists already (`whattheai`, its id is in `wrangler.jsonc`). To put the service online,
-connect this repository in the Cloudflare dashboard:
+The service is online, at the address in `/js/common/api.js`. Opening that address with `/v1/health`
+at the end shows whether it is up. Its Worker (`whattheai-api`) is connected to this repository in
+the Cloudflare dashboard, so every push to `main` builds and deploys it. By hand: `npx wrangler
+deploy` in this folder.
 
-1. **Workers & Pages → Create → Import a repository**, and choose this repository.
-2. Project name `whattheai-api`. Under advanced settings, set the **root directory** to `api`.
-3. Deploy. Cloudflare shows the address, `https://whattheai-api.<your-subdomain>.workers.dev`.
-4. Put that address into `/js/common/api.js`.
+Setting it up again from nothing, in the Cloudflare dashboard:
 
-From then on every push to `main` deploys the service. By hand: `npx wrangler deploy` in this folder.
+1. Create a D1 database and put its id into `wrangler.jsonc`. The tables create themselves.
+2. **Workers & Pages → Create → Import a repository**, and choose this repository.
+3. Project name `whattheai-api`, as in `wrangler.jsonc`. Under advanced settings, set **Path** to
+   `/api`. Leave the build command empty, and preview builds and Cloudflare Access off.
+4. Deploy. The address is at the end of the build log:
+   `https://whattheai-api.<your-subdomain>.workers.dev`. Put it into `/js/common/api.js`.
 
 If the site's domain is managed by Cloudflare, the service can live at `api.whatthe.ai` instead: add
 that as a custom domain in the Worker's settings and change the address in `/js/common/api.js`.

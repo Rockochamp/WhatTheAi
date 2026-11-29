@@ -194,10 +194,10 @@ test("the service is asked in a way a browser sends without asking for permissio
   assert.deepEqual([get.method, get.body, get.cache], ["GET", undefined, "no-store"]);
 });
 
-// Until the service is online its address is a placeholder that leads nowhere: games play, results
-// stay on the device and are sent later. This entry shows as "todo" for as long as that is the case.
-test("the site knows where its service lives", { todo: API.endsWith(".invalid") && "put the service's address into js/common/api.js" }, () => {
-  assert.ok(!API.endsWith(".invalid"));
+// A request is the address and a path, so the address is https, a host, and nothing after it.
+test("the site knows where its service lives", () => {
+  assert.match(API, /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/);
+  assert.ok(!API.endsWith(".invalid"), "a real address, not a placeholder that leads nowhere");
 });
 
 test("only the real site talks to the shared boards", () => {
