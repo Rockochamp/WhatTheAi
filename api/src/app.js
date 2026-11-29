@@ -13,13 +13,14 @@
 //   GET  /v1/plays                            how often every board was played
 //   GET  /v1/said                             the board of statements
 //   GET  /v1/said/:id                         one statement and its conversation
-//   POST /v1/said                             say something
+//   POST /v1/said                             say something (a person, where the check is on: person.js)
 //   POST /v1/said/:id/vote                    agree or disagree
 //
 // Answers are JSON. A request that is turned down gets
 // { error: { code, message } } and a matching status.
 import { BOARDS } from "../../js/rankings/boards.js";
 import { Problem, notFound } from "./http.js";
+import { asksForPerson, person } from "./person.js";
 import { addResult, listChampions, listPlays, listResults, placeOfScore } from "./rankings.js";
 import { addPost, listPosts, readThread, votePost } from "./said.js";
 import { migrate } from "./schema.js";
@@ -63,7 +64,7 @@ async function bodyOf(request) {
 const wrongMethod = (allowed) => Object.assign(new Problem(405, "invalid", "That is not something this address does."), { allowed });
 
 /** Finds what a request is for and answers it: [status, body]. */
-async function route({ method, url, body, env, visitor, now }) {
+async function route({ method, url, body, env, visitor, now, isPerson }) {
   const db = env.DB;
   const [version, area, ...rest] = url.pathname.split("/").filter(Boolean);
   if (!version) return [200, { service: "whatthe.ai", site: "https://whatthe.ai" }];
@@ -72,7 +73,8 @@ async function route({ method, url, body, env, visitor, now }) {
   if (area === "health" && !rest.length) {
     if (method !== "GET") throw wrongMethod("GET");
     await db.prepare("SELECT (SELECT COUNT(*) FROM plays) AS boards, (SELECT COUNT(*) FROM said WHERE seq = 0) AS none").first();
-    return [200, { ok: true, boards: Object.keys(BOARDS).length }];
+    // `personCheck`: whether a statement is only kept once Turnstile has confirmed a person wrote it (person.js).
+    return [200, { ok: true, boards: Object.keys(BOARDS).length, personCheck: asksForPerson(env) }];
   }
 
   if (area === "rankings") {
@@ -121,7 +123,8 @@ async function route({ method, url, body, env, visitor, now }) {
       }
       if (method === "POST") {
         await allow(env.POSTS, visitor);
-        return [201, await addPost(db, await body(), now)];
+        const sent = await body();
+        return [201, await addPost(db, sent, now, () => isPerson(sent.token))];
       }
       throw wrongMethod("GET, POST");
     }
@@ -163,8 +166,12 @@ async function heal(env, work) {
   }
 }
 
-/** Answers one request. `env` needs DB (a D1 database); READS, WRITES and POSTS are optional rate limiters. */
-export async function handle(request, env, { now = Date.now() } = {}) {
+/**
+ * Answers one request. `env` needs DB (a D1 database). READS, WRITES and POSTS
+ * are optional rate limiters, and TURNSTILE_SECRET switches on the check that
+ * a person is writing. `fetch` is how that check reaches Cloudflare.
+ */
+export async function handle(request, env, { now = Date.now(), fetch = globalThis.fetch } = {}) {
   const origin = request.headers.get("Origin");
   const known = origin !== null && ORIGINS.has(origin);
   const headers = {
@@ -197,7 +204,10 @@ export async function handle(request, env, { now = Date.now() } = {}) {
     const body = () => (sent ??= bodyOf(request));
     const visitor = request.headers.get("CF-Connecting-IP") ?? "local";
     const url = new URL(request.url);
-    const [status, result] = await heal(env, () => route({ method, url, body, env, visitor, now }));
+    // A token is good once. A request that is answered a second time (see heal) does not ask Turnstile twice.
+    let confirmed = null;
+    const isPerson = (token) => (confirmed ??= person(env, token, visitor, fetch));
+    const [status, result] = await heal(env, () => route({ method, url, body, env, visitor, now, isPerson }));
     return answer(status, result);
   } catch (error) {
     if (error instanceof Problem) return turnDown(error);

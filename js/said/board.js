@@ -12,6 +12,7 @@
 // stands below, and `branches` how many statements below it have replies of
 // their own. `timestamp` is in milliseconds.
 import { ApiError, ask, isLiveSite } from "../common/api.js?v=1";
+import { createHuman } from "./human.js?v=1";
 
 export { isLiveSite };
 
@@ -19,7 +20,11 @@ export { isLiveSite };
 export const TEXT_MAX = 420;
 
 export class BoardError extends Error {
-  /** @param {string} code  "offline", "timeout", "invalid", "not_found", "rate_limited" or "unavailable" */
+  /**
+   * @param {string} code  "offline", "timeout", "invalid", "not_found", "rate_limited" or "unavailable";
+   *        for a statement also "not_checked", "check_blocked", "check_cancelled" or "check_failed", when
+   *        it could not be confirmed that a person is writing (human.js).
+   */
   constructor(code, message) {
     super(message);
     this.name = "BoardError";
@@ -33,12 +38,16 @@ const SENTENCES = {
   timeout: "The board took too long to answer. Try again.",
   unavailable: "The board is resting for a moment. Try again soon.",
   rate_limited: "That was a lot at once. Try again in a minute.",
+  not_checked: "Could not confirm that a person is writing. Reload the page and try again.",
+  check_failed: "Could not confirm that a person is writing. Try again.",
+  check_cancelled: "Nothing was posted: the check that a person is writing was not finished.",
+  check_blocked: "The check that a person is writing could not load. If a content blocker is on, allow it for this page and try again.",
 };
 const explain = (error) =>
   error instanceof BoardError
     ? error
     : new BoardError(
-        error instanceof ApiError ? error.code : "offline",
+        error instanceof ApiError || error?.name === "CheckError" ? error.code : "offline",
         SENTENCES[error?.code] ?? (error instanceof ApiError && error.message !== error.code ? error.message : SENTENCES.offline),
       );
 
@@ -121,7 +130,10 @@ function keepWatch(watchers, read, receive, fail = () => {}, { every = 10000, sl
  *                                   the board. `ancestors` runs from the first statement
  *                                   down to the one it answers; replies come "oldest"
  *                                   (default) or "latest" first, up to `limit` (60).
- *   post(text, parentId)            Says something. Answers with the new statement.
+ *   post(text, parentId)            Says something. Answers with the new statement. On the real
+ *                                   site Turnstile first confirms that a person is writing: out
+ *                                   of sight, or in a sheet of its own if it has to ask
+ *                                   (human.js).
  *   vote(id, from, to)              Moves a vote between "upvote", "downvote" and null.
  *                                   Answers with the statement and its new counts.
  *   watch(read, receive, fail)      Live updates; see keepWatch above.
@@ -130,10 +142,12 @@ function keepWatch(watchers, read, receive, fail = () => {}, { every = 10000, sl
  * On the real site this is the public board. Anywhere else (a preview, a
  * copy) it is an empty board kept in the page, so nothing leaves it.
  *
- * @param {object} [options]  For tests: { fetch, live }.
+ * @param {object} [options]  For tests: { fetch, live, human }.
  */
-export function openBoard({ fetch, live = isLiveSite() } = {}) {
+export function openBoard({ fetch, live = isLiveSite(), human = isLiveSite() ? createHuman() : null } = {}) {
   if (!live) return memoryBoard();
+  // The check starts when somebody begins to write, so it is done by the time they send.
+  human?.watch?.();
   const watchers = new Set();
   const changed = () => {
     for (const watcher of watchers) watcher.look(true);
@@ -159,7 +173,12 @@ export function openBoard({ fetch, live = isLiveSite() } = {}) {
       }
     },
     async post(text, parentId = null) {
-      const { post } = await send("/v1/said", { body: { text, parentId } });
+      const token = human
+        ? await human.token().catch((error) => {
+            throw explain(error);
+          })
+        : null;
+      const { post } = await send("/v1/said", { body: token ? { text, parentId, token } : { text, parentId } });
       changed();
       return post;
     },

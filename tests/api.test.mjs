@@ -15,7 +15,7 @@ const result = (id, score, more = {}) => ({ id, name: "Mira", score, ...more });
 test("a new database gets its tables from the first request that needs them", async () => {
   const service = fakeService({ tables: false });
   const health = await service.call("GET", "/v1/health");
-  assert.deepEqual([health.status, health.body], [200, { ok: true, boards: Object.keys(BOARDS).length }]);
+  assert.deepEqual([health.status, health.body], [200, { ok: true, boards: Object.keys(BOARDS).length, personCheck: false }]);
   const added = await service.call("POST", BOARD, result("first-game", 10));
   assert.equal(added.status, 201);
   assert.equal(service.rows("cosmic_dodge/claude_fable_5_2").length, 1);
@@ -694,4 +694,135 @@ test("the board reads newest, most agreed or least agreed first, a page at a tim
   service.sqlite.exec("UPDATE said SET hidden = 1 WHERE id = 'f'");
   assert.equal(await read("latest", 3), "gedcba");
   assert.equal(await read("top", 3), "dagecb");
+});
+
+/* ------------------------------------------------------------ a person is writing */
+
+/** A service with the check switched on. Turnstile knows a handful of tokens. */
+const checked = (more = {}) =>
+  fakeService({
+    turnstile: {
+      secret: "the-widget-secret",
+      verify: (token) =>
+        ({
+          good: { success: true, hostname: "whatthe.ai", action: "said" },
+          www: { success: true, hostname: "www.whatthe.ai", action: "said" },
+          elsewhere: { success: true, hostname: "copy.example", action: "said" },
+          "for-something-else": { success: true, hostname: "whatthe.ai", action: "login" },
+          "for-nothing": { success: true, hostname: "whatthe.ai" },
+          "on-a-bad-day": { success: false, "error-codes": ["internal-error"] },
+          "with-the-wrong-secret": { success: false, "error-codes": ["invalid-input-secret"] },
+        })[token] ?? { success: false, "error-codes": ["invalid-input-response"] },
+      ...more,
+    },
+  });
+
+test("with the check switched on, a statement is kept only when Turnstile confirms a person wrote it", async () => {
+  const service = checked();
+  for (const [what, body] of [
+    ["no token", { text: "No token." }],
+    ["a token that is not text", { text: "Odd.", token: 12 }],
+    ["a token longer than Turnstile makes them", { text: "Long.", token: "x".repeat(2049) }],
+  ]) {
+    const answer = await service.call("POST", "/v1/said", body);
+    assert.deepEqual([answer.status, answer.body.error.code], [403, "not_checked"], what);
+  }
+  assert.equal(service.verified.length, 0, "there was nothing to ask Turnstile about");
+
+  const forged = await service.call("POST", "/v1/said", { text: "A made-up token.", token: "forged" });
+  assert.deepEqual([forged.status, forged.body.error.code], [403, "not_checked"]);
+  assert.match(forged.body.error.message, /person/);
+  const copied = await service.call("POST", "/v1/said", { text: "A token from another website.", token: "elsewhere" });
+  assert.equal(copied.status, 403, "a check that ran on another website does not count here");
+  for (const token of ["for-something-else", "for-nothing"]) {
+    const other = await service.call("POST", "/v1/said", { text: "A token that was not made for a statement.", token });
+    assert.deepEqual([other.status, other.body.error.code], [403, "not_checked"], token);
+  }
+  assert.equal(service.said.rows().length, 0);
+
+  const good = await service.call("POST", "/v1/said", { text: "A person wrote this." , token: "good" }, { "CF-Connecting-IP": "203.0.113.7" });
+  assert.deepEqual([good.status, good.body.post.text], [201, "A person wrote this."]);
+  assert.deepEqual(service.verified.at(-1), { url: "https://challenges.cloudflare.com/turnstile/v0/siteverify", secret: "the-widget-secret", response: "good", remoteip: "203.0.113.7" });
+  const reply = await service.call("POST", "/v1/said", { text: "So did I.", token: "www", parentId: good.body.post.id });
+  assert.equal(reply.status, 201, "the site answers to www as well");
+  assert.ok(!JSON.stringify(service.said.rows()).includes("good"), "the token is used once and kept nowhere");
+});
+
+test("the check is only made for something that could be kept, and only for statements", async () => {
+  const service = checked();
+  const empty = await service.call("POST", "/v1/said", { text: "   ", token: "good" });
+  assert.equal(empty.status, 400);
+  const nowhere = await service.call("POST", "/v1/said", { text: "Hello?", token: "good", parentId: "not an id" });
+  assert.equal(nowhere.status, 400);
+  assert.equal(service.verified.length, 0, "a token is not spent on what would be turned down anyway");
+
+  const said = await service.call("POST", "/v1/said", { text: "First.", token: "good" });
+  // Reading and voting are as they were.
+  assert.equal((await service.call("GET", "/v1/said")).body.posts.length, 1);
+  assert.equal((await service.call("POST", `/v1/said/${said.body.post.id}/vote`, { from: null, to: "upvote" })).status, 200);
+  assert.equal((await service.call("POST", "/v1/rankings/kenai/grokbot", { id: "a", name: "Mira", score: 1 })).status, 201);
+  assert.equal(service.verified.length, 1);
+});
+
+test("a token is confirmed once, also when the statement is the first thing a new database is asked to keep", async () => {
+  const spent = new Set();
+  const once = (token) => (spent.has(token) ? { success: false, "error-codes": ["timeout-or-duplicate"] } : (spent.add(token), { success: true, hostname: "whatthe.ai", action: "said" }));
+  const service = fakeService({ tables: false, turnstile: { secret: "s", verify: once } });
+  const first = await service.call("POST", "/v1/said", { text: "The very first statement.", token: "one" });
+  assert.deepEqual([first.status, service.verified.length], [201, 1], "the tables were made on the way, and Turnstile was asked once");
+  const again = await service.call("POST", "/v1/said", { text: "With the same token.", token: "one" });
+  assert.deepEqual([again.status, again.body.error.code], [403, "not_checked"], "a token that was used is used up");
+});
+
+test("when Turnstile cannot be reached, the writer is asked to try again and nothing is kept", async () => {
+  const service = checked({ down: true });
+  const answer = await service.call("POST", "/v1/said", { text: "Anyone there?", token: "good" });
+  assert.deepEqual([answer.status, answer.body.error.code], [503, "unavailable"]);
+  assert.match(answer.body.error.message, /Try again in a moment/);
+  assert.equal(service.verifying.at(-1).signal instanceof AbortSignal, true, "the service does not wait for Turnstile for ever");
+
+  // Turnstile answers, but with trouble of its own: that is not the writer's doing either.
+  const trouble = checked();
+  const later = await trouble.call("POST", "/v1/said", { text: "And now?", token: "on-a-bad-day" });
+  assert.deepEqual([later.status, later.body.error.code], [503, "unavailable"]);
+  assert.equal(service.said.rows().length + trouble.said.rows().length, 0);
+});
+
+test("without the widget's secret nothing is checked, so the service runs where there is no widget", async () => {
+  const service = fakeService();
+  assert.equal((await service.call("POST", "/v1/said", { text: "No check here." })).status, 201);
+  assert.equal((await service.call("POST", "/v1/said", { text: "A token nobody asked for.", token: "whatever" })).status, 201);
+  assert.equal(service.verified.length, 0);
+  assert.equal((await service.call("GET", "/v1/health")).body.personCheck, false, "and the service says so");
+  const blank = fakeService({ turnstile: { secret: "  \n", verify: () => ({ success: false }) } });
+  assert.equal((await blank.call("GET", "/v1/health")).body.personCheck, false, "an empty secret is no secret");
+  assert.equal((await blank.call("POST", "/v1/said", { text: "Still no check." })).status, 201);
+});
+
+test("whether the check is on can be seen from outside, and a secret that is not the widget's is said plainly", async (t) => {
+  const service = checked();
+  assert.deepEqual((await service.call("GET", "/v1/health")).body, { ok: true, boards: Object.keys(BOARDS).length, personCheck: true });
+  assert.ok(!JSON.stringify((await service.call("GET", "/v1/health")).body).includes("the-widget-secret"), "the secret itself is nobody's business");
+
+  // Pasted with a line break at its end, it is sent to Turnstile without it.
+  const pasted = checked({ secret: "the-widget-secret\n" });
+  assert.equal((await pasted.call("POST", "/v1/said", { text: "Pasted in a hurry.", token: "good" })).status, 201);
+  assert.equal(pasted.verified.at(-1).secret, "the-widget-secret");
+
+  // The site key where the secret key belongs, say: Turnstile turns the secret down, not the writer.
+  const logged = t.mock.method(console, "error", () => {});
+  const wrong = await service.call("POST", "/v1/said", { text: "Is anybody checking?", token: "with-the-wrong-secret" });
+  assert.deepEqual([wrong.status, wrong.body.error.code], [503, "not_set_up"]);
+  assert.match(wrong.body.error.message, /not set up correctly/);
+  assert.match(logged.mock.calls[0].arguments[0], /TURNSTILE_SECRET/, "it is in the log for whoever looks after the service");
+  assert.ok(!JSON.stringify(logged.mock.calls).includes("the-widget-secret"), "the secret is not");
+  assert.equal(service.said.rows().length, 0);
+});
+
+test("writing a lot is slowed down before anything is checked", async () => {
+  let asked = 0;
+  const service = fakeService({ limits: { POSTS: { limit: async () => ({ success: ++asked <= 1 }) } }, turnstile: { secret: "s", verify: () => ({ success: true, hostname: "whatthe.ai", action: "said" }) } });
+  assert.equal((await service.call("POST", "/v1/said", { text: "One.", token: "t" })).status, 201);
+  assert.equal((await service.call("POST", "/v1/said", { text: "Two.", token: "t" })).status, 429);
+  assert.equal(service.verified.length, 1);
 });

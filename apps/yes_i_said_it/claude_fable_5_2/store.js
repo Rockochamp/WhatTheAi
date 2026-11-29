@@ -2,7 +2,7 @@
 // an in-memory room of sample statements everywhere else, so previews and
 // tests can never write to the real board.
 import { PAGE_SIZE, REPLY_LIMIT, VOTE_KEY, normalizePost, validateText, validId, voteChange, sortPosts } from "./core.js?v=1";
-import { isLiveSite, openBoard } from "../../../js/said/board.js?v=1";
+import { isLiveSite, openBoard } from "../../../js/said/board.js?v=2";
 
 export function readJson(key, fallback, storage = globalThis.localStorage) {
   try {

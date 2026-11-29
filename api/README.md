@@ -23,7 +23,7 @@ Answers are JSON. A request that is turned down gets `{ "error": { "code", "mess
 
 | | |
 | --- | --- |
-| `GET /v1/health` | `{ ok, boards }` |
+| `GET /v1/health` | `{ ok, boards, personCheck }` |
 | `GET /v1/rankings/:game/:edition` | A board, best first: `{ rows, plays }`. `part`, `scope=week` or `scope=today`, `limit`, `max`. |
 | `GET /v1/rankings/:game/:edition/champions` | The best of each finished week, newest first: `{ week, weeks }`. `part`, `weeks`, `max`. |
 | `GET /v1/rankings/:game/:edition/place?score=` | `{ asGood }`: how many results are at least as good. |
@@ -31,7 +31,7 @@ Answers are JSON. A request that is turned down gets `{ "error": { "code", "mess
 | `GET /v1/plays` | How often every board was played, in one answer: `{ boards, total, since, uncounted }`. |
 | `GET /v1/said` | The board: `{ posts, next }`. `order=latest\|top\|bottom`, `limit`, `after`. |
 | `GET /v1/said/:id` | A statement with what it answers and its replies: `{ post, ancestors, replies }`. |
-| `POST /v1/said` | Says something: `{ text, parentId? }`. |
+| `POST /v1/said` | Says something: `{ text, parentId?, token? }`. `token` is the writer's Turnstile token, needed where the check is on. |
 | `POST /v1/said/:id/vote` | `{ from, to }`, each `"upvote"`, `"downvote"` or `null`. |
 
 The comments in `src/rankings.js` and `src/said.js` describe each one fully.
@@ -59,6 +59,13 @@ The comments in `src/rankings.js` and `src/said.js` describe each one fully.
   set up or changed by hand.
 - **Only whatthe.ai may use it from a browser**, and there are limits per visitor and minute
   (`wrangler.jsonc`).
+- **A statement needs a person.** Before a statement or a reply is kept, Cloudflare Turnstile confirms
+  the token the page sent with it: that it comes from a check a browser passed on whatthe.ai, made for
+  a statement, and not used before (`src/person.js`; the page's side is `/js/said/human.js`). The check
+  is on when the Worker has the secret `TURNSTILE_SECRET`, which is set in the Cloudflare dashboard
+  (the Worker's Settings, Variables and Secrets) and never written into this repository. Without
+  the secret nothing is checked. Reading, voting and game results are not checked. `GET /v1/health`
+  says whether the check is on (`personCheck`).
 
 Scores are reported by the page, as on every casual scoreboard: the service checks that a result has
 the right shape and stays within bounds, not that it was really played. `hidden` takes a row off
@@ -84,6 +91,10 @@ Setting it up again from nothing, in the Cloudflare dashboard:
    `/api`. Leave the build command empty, and preview builds and Cloudflare Access off.
 4. Deploy. The address is at the end of the build log:
    `https://whattheai-api.<your-subdomain>.workers.dev`. Put it into `/js/common/api.js`.
+5. For the check that a person is writing: **Turnstile → Add widget**, hostname `whatthe.ai`, mode
+   Managed. The site key goes into `/js/said/human.js`. The secret key goes onto the Worker and
+   nowhere else: its **Settings → Variables and Secrets → Add**, type **Secret**, name
+   `TURNSTILE_SECRET`. `/v1/health` then answers `"personCheck": true`.
 
 If the site's domain is managed by Cloudflare, the service can live at `api.whatthe.ai` instead: add
 that as a custom domain in the Worker's settings and change the address in `/js/common/api.js`.
@@ -97,6 +108,9 @@ device and sends it on a later visit; the board of Yes! I Said It. says it canno
 The service is frugal on purpose. A finished game is one request to add it and one to read the list.
 A page of Yes! I Said It. that is open asks for news every ten seconds while people are writing, less
 and less often while nothing changes, and not at all while it is in the background.
+
+The check that a person is writing costs nothing either: Turnstile's free plan has no limit on the
+number of checks.
 
 ## Tests
 
