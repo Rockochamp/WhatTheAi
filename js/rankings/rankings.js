@@ -427,18 +427,17 @@ export function commitBody({ collection, id, fields, timestamp, stats }) {
   };
   if (timestamp)
     row.updateTransforms = [{ fieldPath: "timestamp", setToServerValue: "REQUEST_TIME" }];
-  const writes = [row];
-  if (stats)
-    writes.push({
-      update: {
-        name: `${DOCUMENTS}/globalStats/${stats.doc}`,
-        fields: toFields({ gameTitle: stats.gameTitle, version: stats.version }),
-      },
-      updateMask: { fieldPaths: ["gameTitle", "version"] },
-      updateTransforms: [{ fieldPath: "totalGamesPlayed", increment: { integerValue: "1" } }],
-    });
-  return { writes };
+  return { writes: stats ? [row, counterWrite(stats)] : [row] };
 }
+/** One more game on an edition's play counter. */
+const counterWrite = (stats) => ({
+  update: {
+    name: `${DOCUMENTS}/globalStats/${stats.doc}`,
+    fields: toFields({ gameTitle: stats.gameTitle, version: stats.version }),
+  },
+  updateMask: { fieldPaths: ["gameTitle", "version"] },
+  updateTransforms: [{ fieldPath: "totalGamesPlayed", increment: { integerValue: "1" } }],
+});
 
 /** Counts the rows that beat a score. Rows above `ceiling` are not ones a game could have made. */
 export function countBody({ collection, order, atLeast, ceiling }) {
@@ -671,27 +670,42 @@ export function createRankings(board, rules, env = {}) {
     const fields = wire(record);
     const id = rules.rowId ? rules.rowId(record) : record.id;
     if (!SAFE_ID.test(id)) throw new RankingsError("invalid");
-    const body = (name) =>
-      commitBody({
-        collection: collection(partOf(record), isDaily(record)),
-        id,
-        fields: name === undefined ? fields : { ...fields, [nameField]: name },
-        timestamp: board.timestamp !== false,
-        stats: board.stats,
-      });
-    const write = (name) =>
-      send(":commit", body(name), { keepalive: true }).catch((error) => {
+    const write = (name, counted) =>
+      send(
+        ":commit",
+        commitBody({
+          collection: collection(partOf(record), isDaily(record)),
+          id,
+          fields: { ...fields, [nameField]: name },
+          timestamp: board.timestamp !== false,
+          stats: counted ? board.stats : null,
+        }),
+        { keepalive: true },
+      ).catch((error) => {
         if (error.code !== "ALREADY_EXISTS") throw error; // an earlier try did arrive
       });
-    try {
-      await write();
-    } catch (error) {
-      // Older boards took ten characters. Should one still insist, send the short form.
-      const name = fields[nameField];
-      const short = board.nameMax && typeof name === "string" ? cleanName(name, board.nameMax) : name;
-      if (error.code !== "PERMISSION_DENIED" || short === name) throw error;
-      await write(short);
+    // A result and its play count travel together. Should a board refuse that, it is offered the
+    // forms it took before the rankings were one system: the name as short as that board used to
+    // take it, and then the result by itself, as the site's first editions sent it.
+    const name = fields[nameField];
+    const short = board.nameMax && typeof name === "string" ? cleanName(name, board.nameMax) : name;
+    const forms = [[name, true]];
+    if (short !== name) forms.push([short, true]);
+    if (board.stats) forms.push([short, false]);
+    let refusal = null;
+    for (const [as, counted] of forms) {
+      try {
+        await write(as, counted && !!board.stats);
+        refusal = null;
+        // The count is then tried once by itself; a board that will not take it is left be.
+        if (!counted) send(":commit", { writes: [counterWrite(board.stats)] }).catch(() => {});
+        break;
+      } catch (error) {
+        if (error.code !== "PERMISSION_DENIED") throw error;
+        refusal = error;
+      }
     }
+    if (refusal) throw refusal;
     markSent(record.id);
     cache.clear();
     totals.clear();

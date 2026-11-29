@@ -521,6 +521,35 @@ test("an older board that still insists on ten characters gets the short form of
   assert.deepEqual(Object.keys(relaxed.db.rows(board.collection)[0]).sort(), ["id", "playerName", "score", "timestamp", "version"]);
 });
 
+test("a board that will not take the play count still takes the result, as the first editions sent it", async () => {
+  const board = BOARDS["cosmic_dodge/chatgpt_o3_mini_high"];
+  const rules = { valid: (r) => Number.isSafeInteger(r.level), wire: (r) => ({ playerName: r.playerName, level: r.level }) };
+  const db = fakeFirestore({ deny: (collection) => collection === "globalStats" });
+  const { rankings } = setup({ board, db, rules });
+  const result = rankings.finish({ id: "AbCdEfGhIjKlMnOpQrSt", playerName: "Mira", level: 7 });
+  await result.done;
+  assert.equal(result.state, "saved");
+  assert.deepEqual(db.rows(board.collection).map((r) => [r.playerName, r.level, r.version]), [["Mira", 7, "chatgpt_o3_mini_high"]]);
+  assert.equal(db.rows("globalStats").length, 0);
+  const commits = db.calls.filter((call) => call.path === ":commit").map((call) => call.body.writes.length);
+  assert.deepEqual(commits, [2, 1, 1], "together first, then the result alone, then one try for the count");
+});
+
+test("a result a board will not have in any form is refused, and nothing of it is stored", async () => {
+  const board = BOARDS["crazy_clicker/gemini_2_5_pro"];
+  const db = fakeFirestore({ deny: (collection, op) => op === "create" && collection === board.collection });
+  const { rankings } = setup({ board, db, rules: { wire: (r) => ({ playerName: r.playerName, score: r.score }) } });
+  const said = [];
+  const result = rankings.finish(run("no", 5, "Bananaman2000"), { onStatus: (message, state) => said.push(state) });
+  await result.done;
+  assert.deepEqual(said, ["sending", "refused"]);
+  assert.equal(result.message, "The rankings did not accept this result. Saved on this device.");
+  assert.equal(db.rows(board.collection).length, 0);
+  assert.equal(db.rows("globalStats").length, 0, "and no game was counted");
+  assert.equal(db.calls.filter((call) => call.path === ":commit").length, 3, "the whole name, the short name, the result alone");
+  assert.equal(rankings.device().length, 1, "the device still has it");
+});
+
 /* ------------------------------------------------------------ the list */
 
 test("every board is listed once and points at its own collection", () => {

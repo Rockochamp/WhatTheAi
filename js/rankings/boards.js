@@ -5,6 +5,8 @@
 // lost when the rankings became one system, and the system writes rows in
 // exactly the shape that collection already holds.
 //
+//   game        The game's name, and `edition` the model that made this one.
+//   color       The game's colour: the header of the rankings panel.
 //   collection  Firestore collection. {placeholders} are filled from a part
 //               (a course, a class, a world) for editions with several boards.
 //   order       The field a board is sorted by. Default "score".
@@ -20,6 +22,9 @@
 //   oldSent     Where it kept the ids of its own rows on the board; read once,
 //               so those rows are still marked as the player's.
 //   noun        What one result is called, singular and plural.
+//   fetch       How many rows to read at least, where several rows fold into
+//               one result. `placement: false` and `total: false` where a
+//               row's standing or the counter would mislead for that reason.
 //
 // To add an edition: add its entry here, then create its rankings with
 // createRankings(BOARDS["game/edition"], rules). See README.md.
