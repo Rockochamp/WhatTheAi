@@ -998,10 +998,22 @@
             container.replaceChildren(records.length ? leaderboardList(records.map((r) => [site.displayName(r.playerName), r.level])) : boardNote('Ready for take-off.'));
         }
 
+        // What became of the last flight, in the site's words, at the foot of the flight log.
+        const flightStatus = boardNote('');
+        flightStatus.setAttribute('role', 'status');
+        flightStatus.hidden = true;
+        document.getElementById('localBoard')?.append(flightStatus);
+        const sayFlightStatus = (message) => { flightStatus.textContent = message; flightStatus.hidden = !message; };
+        let flightsRecorded = 0;
+        function clearFlightStatus() { flightsRecorded++; sayFlightStatus(''); } // a new flight: the line is about the old one
+
         // A finished flight is kept on this device and, on whatthe.ai, sent to the galaxy rank.
         function recordFlight(finalLevel) {
             if (!site) return;
-            const result = site.rankings.finish({ id: site.autoId(), playerName: site.player.recordName, level: Math.max(1, finalLevel) });
+            const mine = ++flightsRecorded; // only the latest flight may speak
+            const result = site.rankings.finish(
+                { id: site.autoId(), playerName: site.player.recordName, level: Math.max(1, finalLevel) },
+                { onStatus: (message) => { if (mine === flightsRecorded) sayFlightStatus(message); } });
             renderLocalLeaderboard();
             result.done.then(() => { queryGlobalLeaderboard(); displayWarpStatsCount(); });
         }
@@ -1552,6 +1564,7 @@
             gameStarted = true;
             gameOver = false;
             isSavingRound = false;
+            clearFlightStatus();
             score = 0;
             level = 1;
 
@@ -1588,6 +1601,7 @@
             
             gameOver = false;
             isSavingRound = false;
+            clearFlightStatus();
             score = 0;
             level = 1;
             

@@ -326,10 +326,22 @@
             const records = site ? site.rankings.device() : [];
             rankingContentEl.replaceChildren(records.length ? listOf(records.map((r) => `Level ${r.level}`)) : note('No rounds completed yet.'));
         }
+        // What became of the last round, in the site's words, at the foot of the local box.
+        const roundStatus = note('');
+        roundStatus.setAttribute('role', 'status');
+        roundStatus.hidden = true;
+        if (rankingBoardBox) rankingBoardBox.append(roundStatus);
+        const sayRoundStatus = (message) => { roundStatus.textContent = message; roundStatus.hidden = !message; };
+        let roundsRecorded = 0;
+        function clearRoundStatus() { roundsRecorded++; sayRoundStatus(''); } // a new round: the line is about the old one
+
         // A finished round is kept on this device and, on whatthe.ai, sent to the global leaderboard.
         function recordRound(finalLevel) {
             if (!site) return;
-            const result = site.rankings.finish({ id: site.autoId(), playerName: site.player.recordName, level: Math.max(1, finalLevel) });
+            const mine = ++roundsRecorded; // only the latest round may speak
+            const result = site.rankings.finish(
+                { id: site.autoId(), playerName: site.player.recordName, level: Math.max(1, finalLevel) },
+                { onStatus: (message) => { if (mine === roundsRecorded) sayRoundStatus(message); } });
             updateRankingBoard();
             result.done.then(() => { updateGlobalLeaderboard(); displayGlobalGamesPlayed(); });
         }
@@ -345,7 +357,7 @@
             document.getElementById("playerInfo").style.display = "none";
             document.getElementById("globalLeaderboardStart").style.display = "none";
             document.getElementById("gameContainer").style.display = "flex";
-            gameStarted = true; gameOver = false; roundRecorded = false;
+            gameStarted = true; gameOver = false; roundRecorded = false; clearRoundStatus();
 
             // --- MODIFIED: Call correct setup based on iOS ---
             // Note: setup functions themselves already read initial state from localStorage
@@ -386,7 +398,7 @@
 
         function restartGame() {
              if (!gameStarted || !canvas) return;
-             gameOver = false; roundRecorded = false; resetGameVisuals();
+             gameOver = false; roundRecorded = false; clearRoundStatus(); resetGameVisuals();
              if (backgroundMusic && backgroundMusic.paused) { backgroundMusic.play().catch(error => console.log("Cosmic Dodge: Restart music play failed:", error)); }
              lastTime = null; requestAnimationFrame(gameLoop);
         }
