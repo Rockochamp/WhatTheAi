@@ -47,6 +47,8 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 .sign::after { content: ""; display: inline-block; width: 3px; height: 0.9em; margin-left: 3px; vertical-align: -0.08em; background: currentColor; }
 .block :focus-visible { outline-color: var(--on-c); }
 h2 { margin: 0; font: 800 2.4em/0.95 ${DISPLAY}; letter-spacing: -0.04em; }
+/* Focus starts on the title, where a stray Space or Enter does nothing. It is not a control. */
+h2:focus { outline: none; }
 .subtitle { margin: 8px 0 0; font-weight: 500; text-wrap: balance; }
 .close {
   position: absolute; top: 14px; right: 14px; width: 44px; height: 44px; display: grid; place-items: center;
@@ -124,7 +126,7 @@ const MARKUP = `
 <dialog aria-labelledby="title">
   <header class="block">
     <p class="sign">What the Ai</p>
-    <h2 id="title"></h2>
+    <h2 id="title" tabindex="-1"></h2>
     <p class="subtitle"></p>
     <button class="close" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg></button>
   </header>
@@ -320,6 +322,8 @@ function define() {
           const home = document.fullscreenElement ?? document.body;
           if (this.parentNode !== home) home.append(this);
           el.dialog.showModal();
+          // Not on the close button: in games played with Space or Enter, the next key press would shut the panel.
+          el.title.focus({ preventScroll: true });
           this.setAttribute("open", ""); // so a game can tell: whattheai-rankings[open]
         }
         this.pick(this.tab);

@@ -65,7 +65,11 @@ export function fakeFirestore({ deny = () => false, offline = false } = {}) {
         const filters = query.where.compositeFilter?.filters.map((entry) => entry.fieldFilter) ?? [query.where.fieldFilter];
         const passes = (row, filter) => {
           const value = plain(row.fields[filter.field.fieldPath]);
-          return filter.op === "GREATER_THAN" ? value > plain(filter.value) : value <= plain(filter.value);
+          const bound = plain(filter.value);
+          if (filter.op === "GREATER_THAN") return value > bound;
+          if (filter.op === "GREATER_THAN_OR_EQUAL") return value >= bound;
+          if (filter.op === "LESS_THAN_OR_EQUAL") return value <= bound;
+          throw new Error(`The stand-in database does not know ${filter.op}`);
         };
         const n = [...table(name).values()].filter((row) => filters.every((filter) => passes(row, filter))).length;
         const alias = body.structuredAggregationQuery.aggregations[0].alias;

@@ -441,14 +441,14 @@ export function commitBody({ collection, id, fields, timestamp, stats }) {
 }
 
 /** Counts the rows that beat a score. Rows above `ceiling` are not ones a game could have made. */
-export function countBody({ collection, order, above, ceiling }) {
-  const beats = { fieldFilter: { field: field(order), op: "GREATER_THAN", value: toValue(above) } };
+export function countBody({ collection, order, atLeast, ceiling }) {
+  const asGood = { fieldFilter: { field: field(order), op: "GREATER_THAN_OR_EQUAL", value: toValue(atLeast) } };
   const real = { fieldFilter: { field: field(order), op: "LESS_THAN_OR_EQUAL", value: toValue(ceiling ?? 0) } };
   return {
     structuredAggregationQuery: {
       structuredQuery: {
         from: [{ collectionId: collection }],
-        where: Number.isFinite(ceiling) ? { compositeFilter: { op: "AND", filters: [beats, real] } } : beats,
+        where: Number.isFinite(ceiling) ? { compositeFilter: { op: "AND", filters: [asGood, real] } } : asGood,
       },
       aggregations: [{ alias: "n", count: { upTo: "100000" } }],
     },
@@ -460,6 +460,8 @@ export function countBody({ collection, order, above, ceiling }) {
 const OUTBOX_KEY = "whattheai.rankings.outbox";
 const OUTBOX_DAYS = 14;
 const SAFE_ID = /^[A-Za-z0-9_-]{1,80}$/;
+/** Rows on the first page of a list. */
+const PAGE = 25;
 const REFUSALS = ["PERMISSION_DENIED", "INVALID_ARGUMENT", "invalid"];
 const count = (n, lang) => Math.floor(n).toLocaleString(words(lang).locale);
 
@@ -497,9 +499,18 @@ export function createRankings(board, rules, env = {}) {
   const deviceKey = `whattheai.rankings.${board.id}`;
   if (board.names !== "picker") wantBlocklist();
 
+  /** The number a board is sorted by, as it is stored. */
+  const orderOf = (record) => (rules.wire ? rules.wire(record) : record)[order];
   const valid = (record) => {
     try {
-      return !!record && typeof record.id === "string" && SAFE_ID.test(record.id) && !!rules.valid(record);
+      return (
+        !!record &&
+        typeof record.id === "string" &&
+        SAFE_ID.test(record.id) &&
+        !!rules.valid(record) &&
+        // Nothing above what the game can produce. Such rows are not counted either (see placeOf).
+        !(Number.isFinite(rules.ceiling) && orderOf(record) > rules.ceiling)
+      );
     } catch {
       return false;
     }
@@ -605,32 +616,41 @@ export function createRankings(board, rules, env = {}) {
   };
 
   const cache = new Map();
-  /** The best shared results. scope: "everyone" or "today". */
+  /**
+   * The best shared results. scope: "everyone" or "today".
+   * A board is read a page at a time: one read serves every list of up to 25
+   * rows (a game's own short list, the panel's first page and the place a new
+   * result is given), a second one the panel's "show more".
+   */
   function top({ scope = "everyone", part = null, limit = 25 } = {}) {
-    const key = `${scope}|${partKey(part)}|${limit}`;
-    const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < 15000) return hit.rows;
-    const rows = (async () => {
-      if (!live()) throw new RankingsError("preview");
-      const sources =
-        scope === "today"
+    const today = scope === "today";
+    // A few rows more than are shown, since rows that do not pass `valid` are left out.
+    const size = Math.min(100, Math.max(limit <= PAGE ? PAGE + 15 : 100, board.fetch ?? 0));
+    const key = today ? `today|${partKey(part)}` : `everyone|${partKey(part)}|${size}`;
+    let hit = cache.get(key);
+    if (!hit || Date.now() - hit.at >= 15000) {
+      const rows = (async () => {
+        if (!live()) throw new RankingsError("preview");
+        const sources = today
           ? [{ collection: collection(part, true), where: [board.daily.field, dayKey()], limit: 200 }]
           : [collection(part), ...(board.daily ? [collection(part, true)] : [])].map((name) => ({
               collection: name,
               order,
-              limit: Math.min(100, Math.max(limit + 15, board.fetch ?? 0)),
+              limit: size,
             }));
-      const answers = await Promise.all(sources.map((source) => send(":runQuery", queryBody(source))));
-      let records = answers
-        .flatMap((rows) => (Array.isArray(rows) ? rows : []))
-        .flatMap((row) => (row.document ? [fromRow(row.document, part)] : []))
-        .filter(valid);
-      if (rules.reduce) records = rules.reduce(records);
-      return records.sort(best).slice(0, limit);
-    })();
-    cache.set(key, { at: Date.now(), rows });
-    rows.catch(() => cache.delete(key));
-    return rows;
+        const answers = await Promise.all(sources.map((source) => send(":runQuery", queryBody(source))));
+        let records = answers
+          .flatMap((rows) => (Array.isArray(rows) ? rows : []))
+          .flatMap((row) => (row.document ? [fromRow(row.document, part)] : []))
+          .filter(valid);
+        if (rules.reduce) records = rules.reduce(records);
+        return records.sort(best);
+      })();
+      hit = { at: Date.now(), rows };
+      cache.set(key, hit);
+      rows.catch(() => cache.get(key) === hit && cache.delete(key));
+    }
+    return hit.rows.then((records) => records.slice(0, limit));
   }
 
   /** Puts one result on its shared board. Safe to repeat. */
@@ -666,24 +686,30 @@ export function createRankings(board, rules, env = {}) {
     totals.clear();
   }
 
-  /** Where a result stands among everyone's: one more than the number of better scores. */
+  /**
+   * Where a result stands among everyone's, as the panel numbers its list:
+   * its row there when it is on the first page, and further down the number
+   * of results at least as good (between equals, the earlier one stands first).
+   */
   async function placeOf(record) {
     if (!live() || board.placement === false) return null;
-    const above = wire(record)[order];
     const part = partOf(record);
+    const page = await top({ scope: "everyone", part, limit: PAGE }).catch(() => []);
+    const row = page.findIndex((entry) => entry.id === record.id);
+    if (row >= 0) return row + 1;
+    const atLeast = orderOf(record);
     const names = [collection(part), ...(board.daily ? [collection(part, true)] : [])];
     const counts = await Promise.all(
       names.map((name) =>
-        send(":runAggregationQuery", countBody({ collection: name, order, above, ceiling: rules.ceiling })),
+        send(":runAggregationQuery", countBody({ collection: name, order, atLeast, ceiling: rules.ceiling })),
       ),
     );
-    return (
-      1 +
-      counts.reduce(
-        (sum, rows) => sum + Number(rows?.[0]?.result?.aggregateFields?.n?.integerValue ?? 0),
-        0,
-      )
+    const asGood = counts.reduce(
+      (sum, rows) => sum + Number(rows?.[0]?.result?.aggregateFields?.n?.integerValue ?? 0),
+      0,
     );
+    // The count includes the result itself once it is on the board.
+    return load().sent.includes(record.id) ? Math.max(1, asGood) : asGood + 1;
   }
 
   const totals = new Map();
@@ -802,8 +828,9 @@ export function createRankings(board, rules, env = {}) {
     };
   }
   /**
-   * Opens the rankings. scope: "everyone", "today" or "device"; by default
-   * the shared board on the live site and this device's records elsewhere.
+   * Opens the rankings. scope: "everyone", "today" or "device"; by default,
+   * and for a scope this board does not have, the shared board on the live
+   * site and this device's records elsewhere.
    */
   function open({ scope, part = null, onClose } = {}) {
     const text = words(lang());
@@ -815,7 +842,7 @@ export function createRankings(board, rules, env = {}) {
       color: board.color,
       subtitle: text.by(board.game, board.edition),
       tabs,
-      tab: scope ?? (live() ? "everyone" : "device"),
+      tab: tabs.some(([key]) => key === scope) ? scope : live() ? "everyone" : "device",
       menus: (rules.parts ?? []).map((menu) => ({
         ...menu,
         label: typeof menu.label === "function" ? menu.label(lang()) : menu.label,

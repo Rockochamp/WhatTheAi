@@ -206,14 +206,14 @@ test("queries ask for one ordered field, so no board needs a special index", () 
   assert.deepEqual(queryBody({ collection: "c", where: ["day", "2026-11-28"], limit: 200 }).structuredQuery.where, {
     fieldFilter: { field: { fieldPath: "day" }, op: "EQUAL", value: { stringValue: "2026-11-28" } },
   });
-  const counting = countBody({ collection: "c", order: "score", above: 10 }).structuredAggregationQuery;
-  assert.equal(counting.structuredQuery.where.fieldFilter.op, "GREATER_THAN");
+  const counting = countBody({ collection: "c", order: "score", atLeast: 10 }).structuredAggregationQuery;
+  assert.equal(counting.structuredQuery.where.fieldFilter.op, "GREATER_THAN_OR_EQUAL");
   assert.deepEqual(counting.aggregations, [{ alias: "n", count: { upTo: "100000" } }]);
-  assert.deepEqual(countBody({ collection: "c", order: "score", above: 10, ceiling: 99 }).structuredAggregationQuery.structuredQuery.where, {
+  assert.deepEqual(countBody({ collection: "c", order: "score", atLeast: 10, ceiling: 99 }).structuredAggregationQuery.structuredQuery.where, {
     compositeFilter: {
       op: "AND",
       filters: [
-        { fieldFilter: { field: { fieldPath: "score" }, op: "GREATER_THAN", value: { integerValue: "10" } } },
+        { fieldFilter: { field: { fieldPath: "score" }, op: "GREATER_THAN_OR_EQUAL", value: { integerValue: "10" } } },
         { fieldFilter: { field: { fieldPath: "score" }, op: "LESS_THAN_OR_EQUAL", value: { integerValue: "99" } } },
       ],
     },
@@ -368,11 +368,60 @@ test("rows that are not real results are left off the board", async () => {
   assert.deepEqual((await rankings.top()).map((r) => r.id), ["good"]);
 });
 
-test("an impossible score on the board does not push anyone's place down", async () => {
+test("an impossible score on the board is neither listed nor counted", async () => {
   const { rankings, db, board } = setup({ rules: { ceiling: 1000 } });
   db.seed(board.collection, "real", toFields({ playerName: "Ada", score: 900 }));
   db.seed(board.collection, "absurd", toFields({ playerName: "Eve", score: 99999999 }));
-  assert.equal(await rankings.placeOf(run("me", 500)), 2);
+  assert.deepEqual((await rankings.top()).map((r) => r.id), ["real"]);
+  assert.equal(await rankings.placeOf(run("me", 500)), 2, "a result not sent yet would stand second");
+  const result = rankings.finish(run("mine", 950));
+  await result.done;
+  assert.equal(result.place, 1);
+  assert.equal(rankings.valid(run("too-much", 1001)), false, "and the game cannot record one itself");
+});
+
+const seeded = (playerName, score, at) => ({ ...toFields({ playerName, score }), timestamp: { timestampValue: at } });
+
+test("a result is given the place the list shows it at", async () => {
+  const { rankings, db, board } = setup();
+  db.seed(board.collection, "a", seeded("Ada", 500, "2026-01-01T10:00:00Z"));
+  db.seed(board.collection, "b", seeded("Bo", 500, "2026-01-02T10:00:00Z"));
+  db.seed(board.collection, "c", seeded("Cy", 100, "2026-01-03T10:00:00Z"));
+  const said = [];
+  const result = rankings.finish(run("mine", 500), { onStatus: (message) => said.push(message) });
+  await result.done;
+  assert.deepEqual((await rankings.top()).map((r) => r.id), ["a", "b", "mine", "c"], "equal results: the earlier one first");
+  assert.equal(result.place, 3, "third on the list, so third in the result line");
+  assert.equal(said.at(-1), "You are number 3 in the rankings.");
+});
+
+test("further down than the first page, the place is the number of results at least as good", async () => {
+  const { rankings, db, board } = setup();
+  for (let i = 0; i < 30; i++) db.seed(board.collection, `high-${i}`, seeded(`H${i}`, 1000 + i, "2026-01-01T10:00:00Z"));
+  for (let i = 0; i < 5; i++) db.seed(board.collection, `same-${i}`, seeded(`S${i}`, 40, "2026-01-02T10:00:00Z"));
+  db.seed(board.collection, "low", seeded("Low", 3, "2026-01-02T10:00:00Z"));
+  const result = rankings.finish(run("mine", 40));
+  await result.done;
+  assert.equal(result.place, 36, "30 better, 5 equal and earlier, then this one");
+  assert.equal(await rankings.placeOf(run("not-sent", 40)), 37, "a result that is not on the board yet would come after it");
+  const everything = await rankings.top({ limit: 100 });
+  assert.equal(everything.findIndex((r) => r.id === "mine") + 1, 36, "which is where the long list has it");
+});
+
+test("one read of a board serves a game's short list, a new result's place and the panel's first page", async () => {
+  const { rankings, db, board } = setup();
+  for (let i = 0; i < 60; i++) db.seed(board.collection, `r-${i}`, seeded(`P${i}`, 1000 - i, "2026-01-01T10:00:00Z"));
+  const reads = () => db.calls.filter((call) => call.path === ":runQuery").length;
+  assert.equal((await rankings.top({ limit: 10 })).length, 10);
+  assert.equal((await rankings.top({ limit: 25 })).length, 25);
+  assert.equal(await rankings.placeOf({ ...run("r-7", 993), id: "r-7" }), 8);
+  assert.equal(reads(), 1);
+  assert.equal(db.calls.at(-1).body.structuredQuery.limit, 40, "a few rows more than a page, in case some do not pass");
+  assert.equal((await rankings.top({ limit: 100 })).length, 60);
+  assert.equal(reads(), 2, "the long list is read when it is asked for");
+  await rankings.submit(run("new", 5));
+  await rankings.top({ limit: 10 });
+  assert.equal(reads(), 3, "and a new result is seen at once");
 });
 
 test("between equal results the earlier one stands first", async () => {
