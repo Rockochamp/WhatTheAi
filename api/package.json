@@ -1,13 +1,4 @@
 {
-  "name": "whattheai-api",
   "private": true,
-  "type": "module",
-  "description": "The service behind whatthe.ai: the rankings of every game, and Yes! I Said It.",
-  "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
-  },
-  "devDependencies": {
-    "wrangler": "^4.169.1"
-  }
+  "type": "module"
 }
