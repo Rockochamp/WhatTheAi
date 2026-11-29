@@ -32,7 +32,7 @@ A life is determined by its seed and its list of picks, so a life in progress is
 
 ## Records
 
-The player's name, the records on this device, the shared board and the rankings panel are the site's own, the same in every game: see `/js/rankings/README.md`. `records.js` says what a life is and how two compare. On `whatthe.ai` the game writes to `leaderboard_kenai_claude_fable_5_2_v1` and `globalStats/stats_kenai_claude_fable_5_2_v1`. Scores are client-reported. If the Firestore rules do not allow the collection, device records still work and the last screen says so.
+The player's name, the records on this device, the shared board and the rankings panel are the site's own, the same in every game: see `/js/rankings/README.md`. `records.js` says what a life is and how two compare. On `whatthe.ai` a finished game goes to the board `kenai/claude_fable_5_2` of the site's own service (`/api`). Scores are client-reported. If the service cannot be reached, device records still work, the last screen says so, and the result is sent on a later visit.
 
 ## Checks
 

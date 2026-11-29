@@ -9,15 +9,24 @@ import { fileURLToPath } from "node:url";
 import { BOARDS } from "../js/rankings/boards.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-/** Every page and script of the games, as { file, text }. Third-party bundles are not ours to read. */
-const files = (function walk(directory) {
+/** The pages and scripts under a folder, as { file, text }. Third-party bundles are not ours to read. */
+function walk(directory) {
   return readdirSync(directory).flatMap((name) => {
     const full = path.join(directory, name);
-    if (statSync(full).isDirectory()) return walk(full);
+    if (statSync(full).isDirectory()) return name === "node_modules" ? [] : walk(full);
     if (!/\.(js|html)$/.test(name) || /bundle/.test(name)) return [];
     return [{ file: path.relative(ROOT, full).split(path.sep).join("/"), text: readFileSync(full, "utf8") }];
   });
-})(path.join(ROOT, "games"));
+}
+/** Every page and script of the games. */
+const files = walk(path.join(ROOT, "games"));
+/** And of everything a visitor's browser can be given: the games, the apps, the shared scripts and the pages at the top. */
+const site = [
+  ...files,
+  ...walk(path.join(ROOT, "apps")),
+  ...walk(path.join(ROOT, "js")),
+  ...readdirSync(ROOT).filter((name) => name.endsWith(".html")).map((name) => ({ file: name, text: readFileSync(path.join(ROOT, name), "utf8") })),
+];
 
 /** The scripts a file refers to: imports, import() and <script src>. */
 const REFERENCE = /(?:from\s*|import\s*\(\s*|import\s+|src\s*=\s*)["']([^"']+\.js)(\?[^"']*)?["']/g;
@@ -101,6 +110,33 @@ test("no game talks to the database on its own or downloads the Firebase SDK", (
   for (const { file, text } of files) {
     assert.ok(!/gstatic\.com\/firebasejs/.test(text), `${file} loads the Firebase SDK`);
     assert.ok(!/firestore\.googleapis\.com|firebase\.initializeApp|firebase\.firestore\b/.test(text), `${file} reaches the database directly`);
+  }
+});
+
+test("everything the site shares is kept by its own service, and reached in one way", () => {
+  for (const { file, text } of site) {
+    assert.ok(!/gstatic\.com\/firebasejs|firebaseapp\.com|firestore\.googleapis\.com|firebase\.(initializeApp|firestore)\b/.test(text), `${file} still reaches for Firebase`);
+    // The address of the service is written down once.
+    if (file !== "js/common/api.js") assert.ok(!/workers\.dev|api\.whatthe\.ai/.test(text), `${file} names the service's address itself`);
+  }
+  const asks = site.filter(({ text }) => /\bask\(/.test(text) && /common\/api\.js/.test(text)).map(({ file }) => file).sort();
+  assert.deepEqual(asks, ["js/rankings/rankings.js", "js/said/board.js"], "two files talk to the service: the rankings and the board of Yes! I Said It.");
+});
+
+test("every edition of Yes! I Said It. reads and writes the one board they share", () => {
+  const catalog = JSON.parse(readFileSync(path.join(ROOT, "seo/catalog.json"), "utf8"));
+  const pages = catalog.flatMap((title) => title.versions.map((version) => version.path.slice(1))).filter((page) => page.startsWith("apps/yes_i_said_it/"));
+  assert.equal(pages.length, 3);
+  const text = new Map(site.map((entry) => [entry.file, entry.text]));
+  for (const page of pages) {
+    const seen = new Set();
+    (function follow(file) {
+      if (seen.has(file) || !text.has(file)) return;
+      seen.add(file);
+      for (const { target } of references({ file, text: text.get(file) })) follow(target);
+    })(page);
+    assert.ok(seen.has("js/said/board.js"), `${page} does not reach the shared board`);
+    assert.ok(!seen.has("js/rankings/rankings.js"), `${page} has no need of the rankings`);
   }
 });
 

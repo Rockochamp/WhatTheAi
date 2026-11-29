@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validateText, voteChange, normalizePost, visiblePosts, divisiveness, validId} from '../apps/yes_i_said_it/gpt_6_1_sol_medium/core.js';
 import {createBoardStore, getVote} from '../apps/yes_i_said_it/gpt_6_1_sol_medium/store.js';
+import {PAGE_SIZE} from '../apps/yes_i_said_it/gpt_6_1_sol_medium/core.js';
+import {openBoard} from '../js/said/board.js';
+import {fakeService} from './helpers/service.mjs';
 
 test('opinions reject blank and over-limit text, preserve literal markup and Unicode',()=>{
   assert.throws(()=>validateText(' \n '));assert.throws(()=>validateText('a'.repeat(421)));
@@ -32,25 +35,112 @@ test('legacy posts normalise safely and invalid IDs cannot become document paths
   assert.equal(normalizePost('a',{upvotes:NaN,downvotes:-4}).score,0);
   assert.ok(validId('Abc_123-x'));assert.ok(!validId('a/b'));assert.ok(!validId(''));
 });
-test('transaction retries do not multiply votes; storage changes only after success',async()=>{
-  const storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
-  let saved={text:'A thought',parentId:null,upvotes:5,downvotes:1,timestamp:{seconds:100}};
-  let fail=false,writes=0;
-  const ref={id:'voice',get:async()=>({exists:true,id:'voice',data:()=>saved})};
-  const db={collection:()=>({doc:()=>ref}),runTransaction:async fn=>{
-    const updates=[];const t={get:ref.get,update:(_,v)=>updates.push(v)};
-    await fn(t);const result=await fn(t);if(fail)throw new Error('denied');
-    saved={...saved,...updates.at(-1)};writes++;return result;
-  }};
-  const store=createBoardStore(db,{});await store.vote('voice','upvote');
-  assert.equal(saved.upvotes,6);assert.equal(getVote('voice'),'upvote');
-  fail=true;await assert.rejects(store.vote('voice','downvote'));assert.equal(getVote('voice'),'upvote');assert.equal(saved.downvotes,1);
-  fail=false;await store.vote('voice','downvote');assert.equal(saved.upvotes,5);assert.equal(saved.downvotes,2);assert.equal(getVote('voice'),'downvote');assert.equal(writes,2);
+/** The store on the site's real service code, with a database in memory. */
+function live(seed = []) {
+  const service = fakeService();
+  for (const statement of seed) service.said.seed(statement);
+  return { service, store: createBoardStore(openBoard({ fetch: service.fetch, live: true })) };
+}
+const gets = service => service.calls.filter(call => call.method === 'GET').length;
+/** Resolves the next time `listen` hears something. */
+function hearing() {
+  let wake = () => {};
+  return { heard: () => wake(), next: () => new Promise(resolve => { wake = resolve; }) };
+}
+
+test('a vote is counted once, and the browser remembers it only after the board has it', async () => {
+  const storage = new Map(); globalThis.localStorage = { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) };
+  const { service, store } = live([{ id: 'voice', text: 'A thought', upvotes: 5, downvotes: 1 }]);
+  const counts = () => { const [row] = service.said.rows(); return [row.up, row.down]; };
+  await store.vote('voice', 'upvote');
+  assert.deepEqual(counts(), [6, 1]); assert.equal(getVote('voice'), 'upvote');
+  service.offline = true;
+  await assert.rejects(store.vote('voice', 'downvote'), /could not be reached/);
+  assert.equal(getVote('voice'), 'upvote'); assert.deepEqual(counts(), [6, 1]);
+  service.offline = false;
+  const switched = await store.vote('voice', 'downvote');
+  assert.deepEqual(counts(), [5, 2]); assert.equal(getVote('voice'), 'downvote');
+  assert.deepEqual([switched.next, switched.post.upvotes, switched.post.downvotes, switched.post.score, switched.remembered], ['downvote', 5, 2, 3, true]);
+  // Two taps at once: the second is ignored while the first is on its way.
+  const [first, second] = await Promise.all([store.vote('voice', 'downvote'), store.vote('voice', 'downvote')]);
+  assert.ok(first && second === null); assert.equal(first.next, null); assert.deepEqual(counts(), [5, 1]);
+  await assert.rejects(store.vote('gone', 'upvote'), /no longer available/);
+  await assert.rejects(store.vote('bad/path', 'upvote'), /unavailable/);
 });
-test('posting uses the existing shared collection and refuses orphan replies',async()=>{
-  let name,posted;
-  const store=createBoardStore({collection:n=>{name=n;return{add:async data=>{posted=data;return{id:'new'}},doc:()=>({get:async()=>({exists:false})})}}},{serverTimestamp:()=> 'SERVER_TIME'});
-  await store.post(' A real opinion ');assert.equal(name,'comments_yesisaidit');assert.equal(posted.text,'A real opinion');assert.equal(posted.parentId,null);assert.equal(posted.timestamp,'SERVER_TIME');
-  await assert.rejects(store.post('reply','missing'),/no longer/);
-  await assert.rejects(store.post('reply','bad/path'),/valid conversation/);
+test('posting goes to the shared board and refuses orphan replies', async () => {
+  const { service, store } = live();
+  const post = await store.post(' A real opinion ');
+  const [row] = service.said.rows();
+  assert.deepEqual([row.id, row.text, row.parent, row.at], [post.id, 'A real opinion', null, post.timestamp]);
+  await assert.rejects(store.post('reply', 'missing'), /no longer/);
+  await assert.rejects(store.post('reply', 'bad/path'), /valid conversation/);
+  await assert.rejects(store.post('   '), /few words/);
+  const reply = await store.post('I see it differently.', post.id);
+  assert.equal(reply.parentId, post.id);
+  assert.equal(service.said.rows().length, 2);
+});
+test('the feed is live: it arrives at once, and again as soon as someone posts or votes', async () => {
+  const { service, store } = live([{ id: 'one', text: 'First.' }]);
+  const seen = [], { heard, next } = hearing();
+  const stop = store.listenFeed('recent', result => { seen.push(result); heard(); }, error => { throw error; });
+  await next();
+  assert.deepEqual(seen[0].posts.map(p => p.text), ['First.']);
+  assert.deepEqual([seen[0].cached, seen[0].hasMore], [false, false]);
+  let arrives = next(); await store.post('Second.'); await arrives;
+  assert.deepEqual(seen.at(-1).posts.map(p => p.text), ['Second.', 'First.']);
+  arrives = next(); await store.vote(seen.at(-1).posts[0].id, 'upvote'); await arrives;
+  assert.equal(seen.at(-1).posts[0].score, 1);
+  assert.equal(seen.length, 3, 'nothing is drawn again when nothing changed');
+  stop();
+  const before = gets(service);
+  await store.post('Third.');
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(gets(service), before, 'a feed that was closed asks for nothing more');
+});
+test('the feed reads by love and by hate, and more voices continue where a page ended', async () => {
+  const seed = Array.from({ length: PAGE_SIZE + 3 }, (_, i) => ({ id: `p${i}`, text: `t${i}`, upvotes: i % 5, downvotes: i === 7 ? 9 : 0 }));
+  const { store } = live(seed);
+  const first = async mode => { const { heard, next } = hearing(); let page; const stop = store.listenFeed(mode, result => { page = result; heard(); }); await next(); stop(); return page; };
+  const recent = await first('recent');
+  assert.deepEqual([recent.posts.length, recent.hasMore, recent.posts[0].id], [PAGE_SIZE, true, `p${PAGE_SIZE + 2}`]);
+  const older = await store.more('recent', recent.cursor);
+  assert.deepEqual([older.posts.map(p => p.id), older.hasMore], [['p2', 'p1', 'p0'], false]);
+  assert.equal((await first('love')).posts[0].score, 4);
+  assert.equal((await first('hate')).posts[0].id, 'p7');
+  assert.equal((await first('debate')).posts[0].id, recent.posts[0].id, 'debate sorts what the recent page holds');
+});
+test('a conversation arrives in one answer: the statement, its replies, and the path above it', async () => {
+  const { service, store } = live([{ id: 'a', text: 'a' }, { id: 'b', text: 'b', parentId: 'a' }, { id: 'c', text: 'c', parentId: 'b' }, { id: 'd', text: 'd', parentId: 'c' }, { id: 'e', text: 'e', parentId: 'c' }]);
+  const got = {}, { heard, next } = hearing();
+  const stops = [
+    store.listenPost('c', post => { got.post = post; if (got.replies) heard(); }),
+    store.listenReplies('c', replies => { got.replies = replies; if (got.post) heard(); }),
+  ];
+  await next();
+  assert.deepEqual([got.post.text, got.post.parentId], ['c', 'b']);
+  assert.deepEqual(got.replies.map(p => p.id), ['d', 'e']);
+  assert.ok(got.post.timestamp > 0 && got.replies[0].timestamp < got.replies[1].timestamp, 'times this edition can read, oldest reply first');
+  assert.equal(gets(service), 1, 'one question to the board for both');
+  // The page then walks up the conversation, one statement at a time. The board has already said who they are.
+  assert.equal((await store.getPost('b')).parentId, 'a');
+  assert.equal((await store.getPost('a')).parentId, null);
+  assert.equal(gets(service), 1);
+  assert.equal(await store.getPost('nobody'), null);
+  await assert.rejects(store.getPost('bad/path'), /invalid/);
+  // A reply shows up for both listeners without waiting for the next look.
+  const arrives = next(); got.post = got.replies = null;
+  await store.post('f', 'c'); await arrives;
+  assert.deepEqual(got.replies.map(p => p.text), ['d', 'e', 'f']);
+  stops[0]();
+  const before = gets(service);
+  const again = next(); got.post = { kept: true }; await store.post('g', 'c'); await again;
+  assert.equal(got.replies.length, 4, 'the replies are still heard after the statement stopped listening');
+  assert.deepEqual(got.post, { kept: true });
+  stops[1]();
+  assert.ok(gets(service) > before);
+  // A statement that is not there is told as such.
+  const gone = hearing(); let missing = 'unset';
+  const stop = store.listenPost('nobody', post => { missing = post; gone.heard(); });
+  await gone.next(); stop();
+  assert.equal(missing, null);
 });

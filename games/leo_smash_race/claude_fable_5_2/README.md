@@ -36,7 +36,7 @@ play alone on a phone or tablet, and for an adult to enjoy for one more race.
 | `cube.js` | The 2×2 colour cube: turns, scramble, shortest solution. |
 | `render.js` | Draws the road, scenery, toys and cars on one canvas. |
 | `game.js` | Garage, cube, buttons, sounds, finish screen, both languages. |
-| `records.js` | What a race is and how two compare. The racing names it offers. The player's name, the records on this device, the shared board and the rankings panel are the site's own (`/js/rankings`). The board is the Firestore collection `leaderboard_leo_smash_race_claude_fable_5_2_v1`, used only on whatthe.ai. |
+| `records.js` | What a race is and how two compare. The racing names it offers. The player's name, the records on this device, the shared board and the rankings panel are the site's own (`/js/rankings`). The board is `leo_smash_race/claude_fable_5_2` on the site's own service (`/api`), used only on whatthe.ai. |
 
 Tests: `node --test tests/leo_racer_claude.test.mjs`.
 

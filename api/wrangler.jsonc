@@ -7,7 +7,8 @@
   "main": "src/index.js",
   "compatibility_date": "2026-07-01",
   "workers_dev": true,
-  "observability": { "enabled": true },
+  // Errors are logged. Requests are not, so no visitor's address is kept anywhere.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
 
   // Where everything is kept. The tables are created by the service itself.
   "d1_databases": [

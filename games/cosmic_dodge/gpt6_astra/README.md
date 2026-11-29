@@ -61,7 +61,7 @@ Prompt: "Use case: stylized-concept. Asset type: original background artwork for
 
 ## Nicknames and rankings
 
-**Since the site's shared rankings:** the nickname is the player's name in every game on the site. Device bests and the global board are kept and shown by `/js/rankings` (see its README), and every rankings button opens the site's panel, with the tabs Everyone and This device. The session list is no longer a board of its own; the result screen still gives the round number and its position in this session. The collection and its counter are unchanged. The paragraphs below describe the edition as it was built.
+**Since the site's shared rankings:** the nickname is the player's name in every game on the site. Device bests and the global board are kept and shown by `/js/rankings` (see its README), and every rankings button opens the site's panel, with the tabs Everyone and This device. The session list is no longer a board of its own; the result screen still gives the round number and its position in this session. Its board is `cosmic_dodge/gpt6_astra` on the site's own service (`/api`); the Firebase collections this file mentions are no longer used. The paragraphs below describe the edition as it was built.
 
 The nickname field is above Play and saved between visits. Blank names still play as Anonymous. Session ranking and Global ranking buttons are on both the start and results screens; Rankings in the header opens the same panel. Device bests remains available as a third tab.
 

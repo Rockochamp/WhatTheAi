@@ -9,19 +9,14 @@
 //
 // Pure functions are safe to import in Node tests; browser APIs are only
 // touched inside functions that need them.
-import { ask } from "../common/api.js?v=1";
+import { ask, isLiveSite } from "../common/api.js?v=1";
 import { ANONYMOUS, NAME_MAX, cleanName } from "./names.js?v=1";
 import { openPanel } from "./panel.js?v=1";
 
-export { ANONYMOUS, NAME_MAX, cleanName };
+// Shared boards are only used on the real site, so previews and copies never write to them.
+export { ANONYMOUS, NAME_MAX, cleanName, isLiveSite };
 
 /* ------------------------------------------------------------------ site */
-
-const LIVE_HOSTS = ["whatthe.ai", "www.whatthe.ai"];
-
-/** Shared boards are only used on the real site, so previews and copies never write to them. */
-export const isLiveSite = (place = globalThis.location) =>
-  !!place && LIVE_HOSTS.includes(place.hostname);
 
 export class RankingsError extends Error {
   /** @param {string} code "preview", "invalid", "offline", "timeout", or the service's own word for a refusal */

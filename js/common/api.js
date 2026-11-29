@@ -10,6 +10,14 @@
  */
 export const API = "https://whattheai-api.invalid";
 
+const LIVE_HOSTS = ["whatthe.ai", "www.whatthe.ai"];
+
+/**
+ * The service is only used on the real site, so a preview or a copy of a page
+ * never writes to what everyone shares. (The service would not let it, either.)
+ */
+export const isLiveSite = (place = globalThis.location) => !!place && LIVE_HOSTS.includes(place.hostname);
+
 export class ApiError extends Error {
   /**
    * @param {string} code  What went wrong, in a word: "offline" or "timeout" when the service

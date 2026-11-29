@@ -52,13 +52,9 @@ Fonts are Unbounded and Hanken Grotesk, self-hosted from `/fonts` under the SIL 
 
 ## Records
 
-The player's name, the records on this device, the shared board and the rankings panel are the site's own, the same in every game: see `/js/rankings/README.md`. Records this edition kept under `fable_board_cosmic_dodge_claude_fable_5_2_v1` are carried over. The boards are the ones it always had:
+The player's name, the records on this device, the shared board and the rankings panel are the site's own, the same in every game: see `/js/rankings/README.md`. Records this edition kept under `fable_board_cosmic_dodge_claude_fable_5_2_v1` are carried over.
 
-- `leaderboard_cosmic_dodge_claude_fable_5_2_v1` — endless runs, ranked by score.
-- `leaderboard_cosmic_dodge_claude_fable_5_2_v1_daily` — daily runs, filtered by `day`.
-- `globalStats/stats_cosmic_dodge_claude_fable_5_2_v1` — run counter.
-
-Field names follow the site's other boards (`playerName`, `score`, `timestamp`, `version`). If the project's security rules do not allow these collection names yet, the game keeps working with device records and says so on the result screen. Scores are client-reported and casual, like every board on the site.
+On `whatthe.ai` a finished run goes to the board `cosmic_dodge/claude_fable_5_2` of the site's own service (`/api`). Every run counts for the all-time list; a daily run also counts for that day's list. If the service cannot be reached, the game keeps working with device records, says so on the result screen, and sends the result on a later visit. Scores are client-reported and casual, like every board on the site.
 
 ## Checks
 

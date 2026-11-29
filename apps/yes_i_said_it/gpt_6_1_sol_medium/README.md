@@ -14,18 +14,18 @@ A new implementation of the anonymous opinion board. Paper-and-ink editorial des
 - Music starts only on request, at 25% volume, and pauses when the tab is hidden. No autoplay.
 - Static introductory text, canonical URL, unique metadata, WebApplication JSON-LD, sitemap entry, and a new SVG catalog thumbnail.
 
-## Existing board compatibility
+## The shared board
 
-The Firebase project, `comments_yesisaidit` collection, document shape (`text`, `parentId`, `upvotes`, `downvotes`, `score`, `timestamp`), and `yesisaidit_votes` storage key match Gemini 2.5 Pro. Both versions can read the same existing conversations and votes without a migration. Gemini's files remain unchanged and its URL is retained in the homepage selector, sitemap, and new version's links.
+The board is kept by the site's own service (`/api`) and reached through `/js/said/board.js`, the same way in every edition; the `yesisaidit_votes` storage key matches Gemini 2.5 Pro. All versions read and write the same conversations and votes. The feed and an open conversation stay live: the page asks the board for news every few seconds while people are writing, less often while nothing changes, and not at all in a background tab. Gemini's files remain unchanged and its URL is retained in the homepage selector, sitemap, and new version's links.
 
-Firebase configuration identifies the existing public client project. No admin credentials are used. No database rules, indexes, or account permissions are changed. User text is inserted with `textContent`, never interpreted as markup. Invalid document paths, overlong text, blank posts, malformed counts and timestamps are handled locally.
+User text is inserted with `textContent`, never interpreted as markup. Invalid ids, overlong text, blank posts, malformed counts and timestamps are handled locally, and the service checks them again.
 
-This is still an anonymous board with browser-local vote memory, not authenticated one-person-one-vote. Clearing storage or using another browser can bypass that memory. The UI's posting cooldown and length limits are convenience checks, not server-enforced abuse prevention. Durable rate limits, trusted vote identity, moderation and content validation need backend rules or a trusted service. This release preserves the existing backend contract rather than claiming protections it cannot enforce.
+This is still an anonymous board with browser-local vote memory, not authenticated one-person-one-vote. Clearing storage or using another browser can bypass that memory. The UI's posting cooldown is a convenience. The service enforces the length limit, limits how fast one visitor can post and vote, and can take a statement off the board. It does not know who anyone is, so it cannot hold a person to one vote.
 
 ## Validation
 
-`node --test tests/yes_sol.test.mjs` from repository root covers validation, Unicode boundaries, new/cancel/switched votes, divisive sorting, search/hide filtering, legacy normalization, transaction retries and rollback, shared collection posting, and rejected orphan replies.
+`node --test tests/yes_sol.test.mjs` from repository root covers validation, Unicode boundaries, new/cancel/switched votes, divisive sorting, search/hide filtering, legacy normalization, and, against the service's real code on a database in memory, votes that fail and are retried, posting, rejected orphan replies, the live feed, paging, and a conversation with the statements above it.
 
-Browser smoke checks with a local Firebase test double cover live feed, voting, pagination, text rendered literally, reply and ancestor navigation, deep links, Escape, saved draft reload, failed send/retry, theme, 390px mobile overflow, and SDK-load failure. No test posts or votes are written to the production board.
+Browser checks against the service's real code cover live feed, voting, pagination, text rendered literally, reply and ancestor navigation, deep links, Escape, saved draft reload, failed send/retry, theme, and 390px mobile overflow. No test posts or votes are written to the production board.
 
 After changing catalog routes, run `python scripts/update-seo.py` and commit the generated catalog JSON-LD and sitemap with the release.

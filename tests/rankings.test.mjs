@@ -152,7 +152,7 @@ test("a name being typed is not overwritten when the rankings load late", () => 
   assert.equal(typing.value, "Vinc");
 });
 
-/* ------------------------------------------------------------ Firestore */
+/* ---------------------------------------------------------- the service */
 
 test("a result travels as its name, the number its board is sorted by, and the rest as the game wrote it", async () => {
   const board = BOARDS["steve_jobs_hammurabi/gpt6_astra"]; // sorted by the pawns a reign ends with

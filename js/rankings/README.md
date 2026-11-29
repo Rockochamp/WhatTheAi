@@ -10,8 +10,8 @@ edition of every game, and every edition has a board:
 - **Saving.** A finished game is kept on the device and sent to its board by itself. No game asks
   first.
 - **Records on the device.** The ten best results per board, kept in the browser.
-- **The shared boards.** Each edition keeps the Firestore collection it always had, with the same
-  fields in every row, so no score was lost and none had to be moved.
+- **The shared boards.** One board per edition, kept by the site's own service (`/api`). A board
+  only grows: a result is added once and never changed.
 - **The words.** "You are number 4 in the rankings." reads the same after a round of Crazy Clicker as
   after a reign in Hammurabi, in English and in German.
 - **The panel.** One rankings panel, in the site's look, with the game's colour in its header.
@@ -20,7 +20,8 @@ edition of every game, and every edition has a board:
 | --- | --- |
 | `rankings.js` | Names, device records, reading and writing boards, the words. |
 | `panel.js` | The panel, a custom element. Opened by `rankings.open()`. |
-| `boards.js` | Every board on the site: collection, row stamp, play counter, colour. |
+| `boards.js` | Every board on the site. The pages and the service both read it. |
+| `names.js` | What a player's name is. The pages and the service both use it. |
 
 ## Using it in an edition
 
@@ -54,8 +55,8 @@ rankingsButton.onclick = () => rankings.open();          // or { scope: "device"
 
 `finish` keeps the result on the device and, on the live site, sends it. `onStatus` receives the line
 for the result screen and a state: `sending`, `saved`, `failed` (kept, and sent again on a later
-visit), `refused` or `preview` (not on whatthe.ai). The returned `post()` sends the result once more,
-for a "try again" button.
+visit, also when the service is busy or has used up its daily allowance), `refused` or `preview`
+(not on whatthe.ai). The returned `post()` sends the result once more, for a "try again" button.
 
 A game without a name field does not get one built for it. It gives one of its own buttons to the
 rankings instead:
@@ -79,13 +80,13 @@ Pages that are one classic script load the module with `import()` and keep playi
 | `valid(record)` | Could the game have produced this? Used for device records and for rows read from a board. |
 | `compare(a, b)` | Best first. Default: the higher score. Between equals the earlier result stands first. |
 | `row(record, lang)` | `{ score?, detail? }` as text for a row. |
-| `wire(record)` | The fields a row stores, when a record holds more than that. |
-| `read(fields, part)` | A stored row as a record; return `null` to leave it out. |
+| `wire(record)` | The fields a row keeps, when a record holds more than that. |
+| `read(fields, part)` | A row as a record; return `null` to leave it out. |
 | `rowId(record)` | The row's id, when it is not the record's. |
 | `partOf(record)`, `parts` | For editions with a board per course, class or world: which one, and the menus to choose with. |
 | `daily(record)` | Does it belong on the daily board? |
 | `reduce(records)` | Folds rows before ranking (one journey, many rows). |
-| `ceiling` | The most the board's ordering field can really be. Rows above it are neither listed nor counted. |
+| `ceiling` | The most the board's ordering number can really be. Rows above it are neither listed nor counted. |
 | `about` | How a score is made, in a sentence or two. Shown under the lists. |
 | `adopt(read)` | Device records an edition kept in a shape of its own, as records. |
 | `names` | Names the game offers on the name sheet, to take with a tap. |
@@ -93,28 +94,32 @@ Pages that are one classic script load the module with `import()` and keep playi
 
 ### Adding a board (`boards.js`)
 
-Add an entry keyed `game/edition`. The comment at the top of the file explains every field. Two rules
-matter more than the rest:
+Add an entry keyed `game/edition`. The comment at the top of the file explains every field. That
+entry is all a new edition needs: the service reads the same list, so the board exists as soon as
+the site is deployed. Nothing has to be created or allowed anywhere else.
 
-1. **A row is never written in a shape its collection has not seen.** The database's rules were
-   written for the rows each edition used to send. `stamp`, `timestamp`, `stats`, `nameField` and
-   `nameMax` exist so a board can say exactly what its rows look like.
-2. **A collection is never renamed.** The name is where the scores are.
+A result must fit what the service keeps: a name, one number to sort by between -1e15 and 1e15
+(higher is better), and up to about 2000 characters of other details.
 
 ## How a board is read and written
 
-Over Firestore's REST interface, so no page downloads the Firebase SDK:
+By asking the site's service (`/api`, through `/js/common/api.js`). A result travels as its name, the
+number its board is sorted by, and the rest as the game wrote it; a row comes back as the record the
+game made, with the moment the service took it as `timestamp`.
 
-- `runQuery`, ordered by one field, for the lists. One read of forty rows serves a game's own short
-  list, the place a new result is given and the panel's first page.
-- `commit` for a result: the row is created (never overwritten, so sending twice is harmless) and the
-  edition's play counter in `globalStats` goes up in the same write.
-  Should a board refuse that, it is offered the forms it took before the rankings were one system:
-  the name cut to the ten characters the oldest boards allowed, and then the row without the counter.
-- `runAggregationQuery` for a place further down than the first page.
+- One read of forty rows serves a game's own short list, the place a new result is given, the play
+  count and the panel's first page. "Show the top 100" is a second read.
+- A result is added once. Sending it again changes nothing, so a result that may not have arrived is
+  simply sent again. The answer says where it stands and how many games the board has counted.
+- A daily run counts for that day's list while the day is on, and for the all-time list for good.
+- A place is counted up to 1000. Further down the result line says "Your result is in the rankings."
 
 Only `whatthe.ai` and `www.whatthe.ai` talk to the boards. Anywhere else (a preview, a local copy, a
 test) results stay on the device and the panel says so.
+
+When the boards moved from the database they used to live in, the results on them were not moved.
+Results that are still on a player's device, and stood on an edition's old board, are sent to the
+new one the first time that player comes back.
 
 ## Rules for changing these files
 
@@ -128,13 +133,8 @@ test) results stay on the device and the panel says so.
 ## Tests
 
 `node --test tests/rankings.test.mjs` covers this folder, and each edition's test file covers its
-rules. `tests/helpers/firestore.mjs` is a stand-in database kept in memory; nothing in the tests
-reaches the real one. `tests/rankings_wiring.test.mjs` checks that every edition is connected the
+rules. The tests run the service's real code on a database in memory (`tests/helpers/service.mjs`);
+nothing in them reaches the real one. `tests/rankings_wiring.test.mjs` checks that every edition is connected the
 same way: that every edition of every game in `seo/catalog.json` has a board, that none shares one,
 that none holds a result back until a button is used, and that none has a name list of its own.
 
-## Not part of this
-
-- `js/fable/kit.js` still contains the board code the Claude editions used before (`createBoard`).
-  Nothing imports it any more. It was left in place because that file is imported under one address by
-  some twenty-five scripts; remove it the next time the kit gets a new version.

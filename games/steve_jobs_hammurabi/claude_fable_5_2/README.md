@@ -30,13 +30,9 @@ What this edition changes is everything around those numbers.
 
 ## Records
 
-Score is the population after the last resolved year. Ties rank reigns that used the scribe less above those that used it more. The player's name, the records on this device, the shared board and the rankings panel are the site's own, the same in every game: see `/js/rankings/README.md`. Records this edition kept under `fable_board_steve_jobs_hammurabi_claude_fable_5_2_v1` are carried over. The boards are the ones it always had:
+Score is the population after the last resolved year. Ties rank reigns that used the scribe less above those that used it more. The player's name, the records on this device, the shared board and the rankings panel are the site's own, the same in every game: see `/js/rankings/README.md`. Records this edition kept under `fable_board_steve_jobs_hammurabi_claude_fable_5_2_v1` are carried over.
 
-- `leaderboard_steve_jobs_hammurabi_claude_fable_5_2_v1` — new-fate reigns.
-- `leaderboard_steve_jobs_hammurabi_claude_fable_5_2_v1_daily` — daily reigns, filtered by `day`.
-- `globalStats/stats_steve_jobs_hammurabi_claude_fable_5_2_v1` — reign counter.
-
-Records carry both `score` and `finalPawns` (the field the site's other Hammurabi boards use). Scores are client-reported. If the Firestore rules do not allow these collections, the result screen says so and device records still work.
+On `whatthe.ai` a finished reign goes to the board `steve_jobs_hammurabi/claude_fable_5_2` of the site's own service (`/api`). Every reign counts for the all-time list; a daily reign also counts for that day's list. Records carry both `score` and `finalPawns` (the field the site's other Hammurabi boards go by). Scores are client-reported. If the service cannot be reached, the result screen says so, device records still work, and the result is sent on a later visit.
 
 ## Checks
 

@@ -35,7 +35,7 @@ After the seventh act they return in pairs, and the wrong tempos move further fr
 
 ## Records
 
-Ranked by streak, then by smaller average miss. The player's name, the records on this device, the shared board and the rankings panel are the site's own, the same in every game: see `/js/rankings/README.md`. `records.js` says what a round is and how two compare. On `whatthe.ai` the game writes to `leaderboard_crazy_clicker_claude_fable_5_2_v1` and `globalStats/stats_crazy_clicker_claude_fable_5_2_v1`. Scores are client-reported. If the Firestore rules do not allow the collection, device records still work and the result screen says so.
+Ranked by streak, then by smaller average miss. The player's name, the records on this device, the shared board and the rankings panel are the site's own, the same in every game: see `/js/rankings/README.md`. `records.js` says what a round is and how two compare. On `whatthe.ai` a finished game goes to the board `crazy_clicker/claude_fable_5_2` of the site's own service (`/api`). Scores are client-reported. If the service cannot be reached, device records still work, the result screen says so, and the result is sent on a later visit.
 
 ## Checks
 

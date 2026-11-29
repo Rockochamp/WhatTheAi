@@ -13,16 +13,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const audioElement = document.getElementById('background-music'); // Added for music
     const muteToggle = document.getElementById('muteToggle'); // Added for music
 
-    // --- Firestore Reference (Initialized in HTML) ---
-    // const db = firebase.firestore(); // Already available from HTML script tag
-    const commentsCollection = db.collection('comments_yesisaidit'); // Use a specific collection name
+    // --- The board (shared with every edition of this app) ---
+    // game.html makes it available; it is kept by the site's own service (see /js/said/board.js)
+    const board = window.yesBoard || {
+        // The board could not be loaded: everything that needs it says so, the rest of the page still works
+        watch: (read, receive, fail) => { fail(new Error('The board could not be loaded.')); return () => {}; },
+        post: () => Promise.reject(new Error('The board could not be loaded.')),
+        vote: () => Promise.reject(new Error('The board could not be loaded.'))
+    };
 
     // --- State ---
     let currentRankMode = 'recent'; // Default to 'recent'
     let currentFocusedCommentId = null;
-    let unsubscribeFocused = null; // Listener for focused comment
-    let unsubscribeChildren = null; // Listener for children (re-added for real-time)
-    let unsubscribeRankedList = null; // Firestore listener for ranked list
+    let unsubscribeFocused = null; // Listener for the focused comment and its thread
+    let unsubscribeRankedList = null; // Listener for ranked list
 
     // --- Local Storage Vote Management ---
     const VOTE_STORAGE_KEY = 'yesisaidit_votes';
@@ -56,20 +60,30 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
 
-    // --- Firestore Functions ---
+    // --- Board Functions ---
+
+    // A comment from the board, as the rest of this file knows it (with its metadata)
+    function toComment(post) {
+        return {
+            id: post.id,
+            text: post.text,
+            parentId: post.parentId,
+            upvotes: post.upvotes,
+            downvotes: post.downvotes,
+            score: post.score,
+            timestamp: { toDate: () => new Date(post.timestamp) },
+            chainLength: post.depth + 1, // 1. Chain Length (Depth starting from 1)
+            replies: post.replies, // 2. Replies (Direct Children Count)
+            dimensions: post.branches // 3. Dimensions (Count of branching points in the descendant tree)
+        };
+    }
 
     // Add a new comment
     async function addComment(text, parentId = null) {
         if (!text.trim()) return; // Don't add empty comments
+
         try {
-            await commentsCollection.add({
-                text: text.trim(),
-                parentId: parentId,
-                upvotes: 0,
-                downvotes: 0,
-                score: 0,
-                timestamp: firebase.firestore.FieldValue.serverTimestamp()
-            });
+            await board.post(text.trim(), parentId);
             console.log('Comment added successfully');
             // Clear text area if it was the global one
             if (!parentId) {
@@ -83,71 +97,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Update vote counts and score atomically, considering local storage state
     async function updateVote(commentId, newVoteType) { // newVoteType is 'upvote' or 'downvote'
-        const commentRef = commentsCollection.doc(commentId);
-        const currentVote = getVoteForComment(commentId);
-        let finalVoteState = newVoteType; // Assume the new vote will stick initially
+        const storedVote = getVoteForComment(commentId);
+        const currentVote = storedVote === 'upvote' || storedVote === 'downvote' ? storedVote : null;
+        // Case 1: the same vote again cancels it. Case 2: the other vote switches it. Case 3: a new vote.
+        const finalVoteState = currentVote === newVoteType ? null : newVoteType;
 
         try {
-            const updatedData = await db.runTransaction(async (transaction) => {
-                const doc = await transaction.get(commentRef);
-                if (!doc.exists) {
-                    throw "Document does not exist!";
-                }
+            // The board moves both counts in one step and returns the updated data for the UI
+            const updatedData = toComment(await board.vote(commentId, currentVote, finalVoteState));
 
-                let currentUpvotes = doc.data().upvotes;
-                let currentDownvotes = doc.data().downvotes;
-                let upvoteChange = 0;
-                let downvoteChange = 0;
-
-                if (currentVote === newVoteType) {
-                    // --- Case 1: Cancelling the vote ---
-                    if (newVoteType === 'upvote') {
-                        upvoteChange = -1;
-                    } else { // newVoteType === 'downvote'
-                        downvoteChange = -1;
-                    }
-                    finalVoteState = null; // Clear the vote
-                } else if (currentVote) {
-                    // --- Case 2: Switching the vote ---
-                    if (newVoteType === 'upvote') { // Switching from downvote to upvote
-                        upvoteChange = 1;
-                        downvoteChange = -1;
-                    } else { // Switching from upvote to downvote
-                        upvoteChange = -1;
-                        downvoteChange = 1;
-                    }
-                    // finalVoteState remains newVoteType
-                } else {
-                    // --- Case 3: Casting a new vote ---
-                    if (newVoteType === 'upvote') {
-                        upvoteChange = 1;
-                    } else { // newVoteType === 'downvote'
-                        downvoteChange = 1;
-                    }
-                    // finalVoteState remains newVoteType
-                }
-
-                // Ensure votes don't go below zero (shouldn't happen with proper logic, but safe)
-                const newUpvotes = Math.max(0, currentUpvotes + upvoteChange);
-                const newDownvotes = Math.max(0, currentDownvotes + downvoteChange);
-                const newScore = newUpvotes - newDownvotes;
-
-                transaction.update(commentRef, {
-                    upvotes: newUpvotes,
-                    downvotes: newDownvotes,
-                    score: newScore
-                });
-
-                // Return the updated data for UI update
-                return { id: doc.id, ...doc.data(), upvotes: newUpvotes, downvotes: newDownvotes, score: newScore };
-            });
-
-            if (!updatedData) {
-                 console.error("Transaction completed but returned no data.");
-                 return;
-            }
-
-            // Update local storage AFTER the transaction succeeds
+            // Update local storage AFTER the vote is on the board
             setVoteForComment(commentId, finalVoteState);
             console.log(`Vote updated successfully. New state for ${commentId}: ${finalVoteState}`);
 
@@ -155,48 +114,16 @@ document.addEventListener('DOMContentLoaded', () => {
             updateCommentUIAfterVote(commentId, updatedData, finalVoteState);
             // --- END: Instant UI Update ---
 
-            // --- START: Force refresh of the chain view to ensure consistency ---
-            // Check if we are currently in the chain view before refreshing
-            // This ensures the UI accurately reflects the vote, even for ancestors,
-            // by re-rendering the entire thread with the latest data.
-            if (currentFocusedCommentId) {
-                console.log(`[Vote Success] Triggering fetchCommentChain for ${currentFocusedCommentId} after vote on ${commentId}`);
-                fetchCommentChain(currentFocusedCommentId); // Re-fetch the whole chain
-            }
-            // --- END: Force refresh ---
-
+            // The thread that is open hears about the vote from the board right away and
+            // re-renders with the latest data, so the UI stays accurate even for ancestors.
         } catch (error) {
-            console.error("Vote transaction failed: ", error);
+            console.error("Vote failed: ", error);
             alert("Failed to update vote.");
         }
     }
 
-    // NEW: Helper to count branching points (1:n relations) recursively
-    async function countBranchingPoints(commentId) {
-        let branchingPointsCount = 0;
-        const childrenSnapshot = await commentsCollection.where('parentId', '==', commentId).get();
-
-        if (childrenSnapshot.size > 0) {
-            const branchingChecksPromises = childrenSnapshot.docs.map(async (childDoc) => {
-                let pointsFromThisChild = 0;
-                // Check if this child is itself a branching point (has children)
-                const grandchildSnapshot = await commentsCollection.where('parentId', '==', childDoc.id).limit(1).get();
-                if (!grandchildSnapshot.empty) {
-                    pointsFromThisChild += 1; // Count this child as a branching point
-                }
-                // Recursively count branching points further down this child's tree
-                pointsFromThisChild += await countBranchingPoints(childDoc.id);
-                return pointsFromThisChild;
-            });
-            const results = await Promise.all(branchingChecksPromises);
-            branchingPointsCount = results.reduce((sum, points) => sum + points, 0); // Sum points from all children sub-trees
-        }
-        return branchingPointsCount;
-    }
-
-
-    // Fetch comments for the ranked list (Modified for real-time & 'recent' filter)
-    function fetchRankedComments(mode) { // No longer needs async here, listener handles it
+    // Fetch comments for the ranked list (real-time, with the 'recent' filter)
+    function fetchRankedComments(mode) {
         // Unsubscribe from previous listener if exists
         if (unsubscribeRankedList) {
             unsubscribeRankedList();
@@ -206,183 +133,63 @@ document.addEventListener('DOMContentLoaded', () => {
 
         rankedListContainer.innerHTML = '<p>Loading comments...</p>'; // Show loading state
 
-        let query;
-        if (mode === 'recent') {
-            query = commentsCollection.orderBy('timestamp', 'desc').limit(20); // Order by timestamp for recent
-        } else {
-            const sortDirection = mode === 'love' ? 'desc' : 'asc';
-            query = commentsCollection.orderBy('score', sortDirection).limit(20); // Order by score for love/hate
-        }
+        // Order by time for recent, by score for love/hate
+        const order = mode === 'recent' ? 'latest' : mode === 'love' ? 'top' : 'bottom';
 
         console.log(`Setting up ranked list listener for mode: ${mode}`);
-        unsubscribeRankedList = query.onSnapshot(async (snapshot) => { // Use onSnapshot
-            console.log(`Ranked list snapshot received (${snapshot.docs.length} docs)`);
-            if (snapshot.empty) {
+        unsubscribeRankedList = board.watch(() => board.list({ order: order, limit: 20 }), (page) => {
+            console.log(`Ranked list received (${page.posts.length} comments)`);
+            if (page.posts.length === 0) {
                 rankedListContainer.innerHTML = '<p>No comments yet. Be the first!</p>';
                 return;
             }
-
-            // Process comments asynchronously within the snapshot handler
-            const commentsPromises = snapshot.docs.map(async (doc) => {
-                const commentData = { id: doc.id, ...doc.data() };
-
-                // --- Calculate Metadata (asynchronously) ---
-                // 1. Chain Length (Depth starting from 1)
-                const ancestors = await fetchAncestors(commentData.parentId);
-                commentData.chainLength = ancestors.length + 1; // +1 to count self
-
-                // 2. Replies (Direct Children Count)
-                const childrenSnapshot = await commentsCollection.where('parentId', '==', doc.id).get();
-                commentData.replies = childrenSnapshot.size;
-
-                // 3. Dimensions (Count of branching points in the descendant tree)
-                commentData.dimensions = await countBranchingPoints(doc.id); // Use new recursive branching function
-
-                return commentData;
-            });
-
-            try {
-                const commentsWithData = await Promise.all(commentsPromises);
-                renderRankedList(commentsWithData); // Render the updated list
-            } catch (error) {
-                 console.error("Error processing ranked comments snapshot data: ", error);
-                 // Avoid overwriting the list if processing fails, maybe show subtle error?
-            }
-
-        }, (error) => { // Handle listener errors
-            console.error("Error fetching ranked comments snapshot: ", error);
+            renderRankedList(page.posts.map(toComment)); // Render the updated list
+        }, (error) => { // Handle listener errors; the list comes back by itself when the board answers again
+            console.error("Error fetching ranked comments: ", error);
             rankedListContainer.innerHTML = '<p>Error loading comments.</p>';
-            if (unsubscribeRankedList) { // Attempt to clean up on error
-                 unsubscribeRankedList();
-                 unsubscribeRankedList = null;
-            }
         });
     }
 
-    // Helper to fetch all ancestors recursively
-    async function fetchAncestors(commentId, ancestors = []) {
-        if (!commentId) return ancestors; // Base case: no parentId
-
-        try {
-            const doc = await commentsCollection.doc(commentId).get();
-            if (doc.exists) {
-                const data = { id: doc.id, ...doc.data() };
-                ancestors.unshift(data); // Add parent to the beginning of the array
-                return await fetchAncestors(data.parentId, ancestors); // Recurse
-            } else {
-                console.warn("Ancestor not found:", commentId);
-                return ancestors; // Stop if an ancestor is missing
-            }
-        } catch (error) {
-            console.error("Error fetching ancestor:", commentId, error);
-            return ancestors; // Stop on error
-        }
-    }
-
-
-    // Fetch data for the chain view (Modified for real-time updates)
+    // Fetch data for the chain view (real-time updates)
     function fetchCommentChain(commentId) {
-        // Clear previous listeners FIRST
+        // Clear previous listener FIRST
         if (unsubscribeFocused) unsubscribeFocused();
-        if (unsubscribeChildren) unsubscribeChildren();
         unsubscribeFocused = null;
-        unsubscribeChildren = null;
 
         clearChainView(); // Clear UI
         commentThreadContainer.innerHTML = '<p>Loading thread...</p>'; // Loading state
 
-        let focusedCommentData = null;
-        let ancestorsData = [];
-        let childrenData = [];
-
-        // Function to re-render the entire thread when data changes
-        const updateAndRenderThread = async () => {
-            if (!focusedCommentData) return; // Need focused comment at least
-
-            // Combine current data
-            let threadComments = [...ancestorsData, focusedCommentData, ...childrenData];
-
-             // Calculate full metadata for EACH comment in the thread
-            const threadCommentsWithMetadataPromises = threadComments.map(async (comment) => {
-                // Avoid modifying original data from listeners directly, create copy
-                const commentWithMeta = { ...comment };
-
-                // Calculate Chain Length
-                // Optimization: Use known ancestors length for focused/children if possible
-                if (comment.id === focusedCommentData.id) {
-                    commentWithMeta.chainLength = ancestorsData.length + 1;
-                } else {
-                    // Check if it's a known child
-                    const childIndex = childrenData.findIndex(c => c.id === comment.id);
-                    if (childIndex > -1) {
-                         commentWithMeta.chainLength = ancestorsData.length + 2; // Parent (focused) + ancestors
-                    } else {
-                         // Must be an ancestor, recalculate (or pass depth if fetched that way)
-                         const commentAncestors = await fetchAncestors(comment.parentId);
-                         commentWithMeta.chainLength = commentAncestors.length + 1;
-                    }
-                }
-
-
-                // Calculate Replies (Requires async query)
-                const commentChildrenSnapshot = await commentsCollection.where('parentId', '==', comment.id).get();
-                commentWithMeta.replies = commentChildrenSnapshot.size;
-
-                // Calculate Dimensions (Requires async query)
-                commentWithMeta.dimensions = await countBranchingPoints(comment.id); // Use new recursive branching function
-
-                return commentWithMeta; // Return comment with added metadata
-            });
-
-             try {
-                const threadCommentsWithMetadata = await Promise.all(threadCommentsWithMetadataPromises);
-                renderCommentThread(threadCommentsWithMetadata, commentId); // Render using data with metadata
-             } catch(error) {
-                 console.error("Error calculating metadata during thread update:", error);
-                 // Potentially render with partial data or show error
-                 commentThreadContainer.innerHTML = '<p>Error updating thread metadata.</p>';
-             }
-        };
-
-        // 1. Listen to the focused comment
-        unsubscribeFocused = commentsCollection.doc(commentId).onSnapshot(async (doc) => {
-            if (!doc.exists) {
+        // One answer from the board holds the whole thread: all ancestors, the focused comment,
+        // and its children (newest first), each with its metadata
+        unsubscribeFocused = board.watch(() => board.thread(commentId, { replies: 'latest', limit: 200 }), (thread) => {
+            if (!thread) {
                 console.error("Focused comment not found or deleted:", commentId);
                 commentThreadContainer.innerHTML = '<p>Comment not found.</p>';
-                // Clean up other listeners if the focused comment disappears
-                if (unsubscribeChildren) unsubscribeChildren();
-                unsubscribeChildren = null;
                 return;
             }
-            focusedCommentData = { id: doc.id, ...doc.data() };
-            console.log("Focused comment updated:", focusedCommentData.id);
+            console.log(`Thread updated: ${thread.ancestors.length} ancestors, ${thread.replies.length} children`);
 
-            // Fetch ancestors whenever focused comment loads/updates (parentId might change - unlikely but possible)
-            ancestorsData = await fetchAncestors(focusedCommentData.parentId);
-            console.log(`Fetched ${ancestorsData.length} ancestors`);
+            // A reply that is being typed survives the re-render
+            const typing = commentThreadContainer.querySelector('.reply-textarea');
+            const draft = typing ? typing.value : '';
+            const wasTyping = !!typing && document.activeElement === typing;
 
-            // Trigger re-render
-            await updateAndRenderThread();
+            const threadComments = [...thread.ancestors, thread.post, ...thread.replies].map(toComment);
+            renderCommentThread(threadComments, commentId); // Render using data with metadata
 
+            const replyTextarea = commentThreadContainer.querySelector('.reply-textarea');
+            if (replyTextarea && (draft || wasTyping)) {
+                replyTextarea.value = draft;
+                if (wasTyping) {
+                    replyTextarea.focus();
+                    replyTextarea.click(); // Lets the chain view attach its Enter-to-reply listener again
+                }
+            }
         }, (error) => {
             console.error("Error listening to focused comment:", error);
             commentThreadContainer.innerHTML = '<p>Error loading comment.</p>';
         });
-
-        // 2. Listen to children comments
-        const childrenQuery = commentsCollection.where('parentId', '==', commentId).orderBy('timestamp', 'desc');
-        unsubscribeChildren = childrenQuery.onSnapshot(async (snapshot) => {
-            childrenData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            console.log(`Children snapshot received: ${childrenData.length} children`);
-            // Trigger re-render
-            await updateAndRenderThread();
-        }, (error) => {
-            console.error("Error listening to children comments:", error);
-            // Don't necessarily clear the whole view, maybe just show error for children section?
-            // For simplicity now, we'll let updateAndRenderThread handle partial data.
-        });
     }
-
 
     // --- UI Rendering Functions ---
 
@@ -441,7 +248,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     ${metaHTML}
                 </div>
                 <div class="reply-section">
-                    <textarea class="reply-textarea" placeholder="Reply to this..."></textarea>
+                    <textarea class="reply-textarea" placeholder="Reply to this..." maxlength="420"></textarea>
                     <button class="submit-reply-btn">Reply</button>
                 </div>
                 <button id="next-universe-btn" class="control-btn next-universe-btn" style="display: none; margin-top: 10px;">Next Universe</button>
@@ -588,12 +395,10 @@ document.addEventListener('DOMContentLoaded', () => {
         chainView.style.display = 'none';
         currentFocusedCommentId = null;
 
-        // Unsubscribe from chain view listeners when going back
+        // Unsubscribe from the chain view listener when going back
         if (unsubscribeFocused) unsubscribeFocused();
-        if (unsubscribeChildren) unsubscribeChildren();
         unsubscribeFocused = null;
-        unsubscribeChildren = null;
-        console.log("Unsubscribed from focused/children listeners.");
+        console.log("Unsubscribed from the thread listener.");
 
         // Re-fetch/listen to ranked list
         fetchRankedComments(currentRankMode); // This will set up the ranked list listener
@@ -624,7 +429,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
      function formatTimestamp(timestamp) {
         if (!timestamp) return 'Just now';
-        // Convert Firestore Timestamp to JavaScript Date object
+        // Convert the comment's timestamp to a JavaScript Date object
         const date = timestamp.toDate();
         // Simple relative time or absolute date formatting
         const now = new Date();
