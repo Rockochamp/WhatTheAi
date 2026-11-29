@@ -267,7 +267,8 @@ test("a hidden result is on no list and in no count, but stays counted as played
 
 test("how often every board was played, in one answer", async () => {
   const service = fakeService();
-  assert.deepEqual((await service.call("GET", "/v1/plays")).body, { boards: {}, total: 0, since: null });
+  const UNCOUNTED = Object.keys(BOARDS).filter((id) => BOARDS[id].total === false);
+  assert.deepEqual((await service.call("GET", "/v1/plays")).body, { boards: {}, total: 0, since: null, uncounted: UNCOUNTED });
 
   await service.call("POST", BOARD, result("a", 10));
   await service.call("POST", BOARD, result("b", 20));
@@ -278,6 +279,18 @@ test("how often every board was played, in one answer", async () => {
   assert.deepEqual(plays.body.boards, { "cosmic_dodge/claude_fable_5_2": 2, "kenai/grokbot": 1 });
   assert.equal(plays.body.total, 3);
   assert.equal(plays.body.since, service.rows("cosmic_dodge/claude_fable_5_2")[0].at, "the moment the first result was taken");
+});
+
+test("a board whose rows are not one per game is named as uncounted instead of counted wrongly", async () => {
+  const service = fakeService();
+  const journeys = "leo_fire_evolution/claude_fable_5_2";
+  assert.equal(BOARDS[journeys].total, false, "a journey there adds a row for every place it lights");
+  for (const place of [1, 2, 3]) await service.call("POST", `/v1/rankings/${journeys}`, result(`one-p${place}`, place * 100));
+  await service.call("POST", BOARD, result("a", 1));
+  const plays = await service.call("GET", "/v1/plays");
+  assert.deepEqual(plays.body.boards, { "cosmic_dodge/claude_fable_5_2": 1 });
+  assert.equal(plays.body.total, 1);
+  assert.deepEqual(plays.body.uncounted, [journeys]);
 });
 
 test("a board that is no longer on the site is left out of the play counts", async () => {

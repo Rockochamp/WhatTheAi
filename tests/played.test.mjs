@@ -29,9 +29,9 @@ test("one is ahead only when it leads alone and enough games were played", () =>
 
 test("what is not a count is left out of an answer", () => {
   const answer = counted({ boards: { a: 3, b: 0, c: -2, d: "7", e: 1.5, f: null, g: 12 }, since: 1795000000000, extra: true });
-  assert.deepEqual(answer, { boards: { a: 3, g: 12 }, since: 1795000000000 });
-  assert.deepEqual(counted(null), { boards: {}, since: null });
-  assert.deepEqual(counted({ boards: [], since: "yesterday" }), { boards: {}, since: null });
+  assert.deepEqual(answer, { boards: { a: 3, g: 12 }, since: 1795000000000, uncounted: [] });
+  assert.deepEqual(counted(null), { boards: {}, since: null, uncounted: [] });
+  assert.deepEqual(counted({ boards: [], since: "yesterday", uncounted: ["x/y", 7, null] }), { boards: {}, since: null, uncounted: ["x/y"] });
 });
 
 test("the counts are read from the service, and a tab asks again only after five minutes", async () => {
@@ -88,7 +88,7 @@ test("the model comparison marks the same editions, and has a total for every mo
   assert.deepEqual([...models.matchAll(/<td data-family-plays="([a-z]+)">/g)].map(([, family]) => family), FAMILIES);
   assert.equal((models.match(/<div class="ed counted">/g) ?? []).length, Object.keys(BOARDS).length);
   assert.match(models, /<tfoot data-played hidden>/);
-  assert.match(models, /<p class="note" data-played hidden>[^<]*<time data-since><\/time>/);
+  assert.match(models, /<p class="note" data-played hidden>[^<]*<time data-since><\/time>[^<]*<span data-uncounted hidden><\/span><\/p>/);
 });
 
 test("only the pages that show the counts load the script for them", () => {

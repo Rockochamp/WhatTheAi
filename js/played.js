@@ -29,11 +29,16 @@ export function ahead(entries, enough = ENOUGH) {
   return leaders.length === 1 ? leaders[0][0] : null;
 }
 
-/** What the service answered, with anything that is not a count left out. */
+/**
+ * What the service answered, with anything that is not a count left out.
+ * `uncounted` names the boards whose rows are not one per game: for those
+ * there is no number, which is not the same as nobody having played.
+ */
 export function counted(answer) {
   const boards = {};
   for (const [board, n] of Object.entries(answer?.boards ?? {})) if (Number.isSafeInteger(n) && n > 0) boards[board] = n;
-  return { boards, since: Number.isFinite(answer?.since) ? answer.since : null };
+  const uncounted = Array.isArray(answer?.uncounted) ? answer.uncounted.filter((board) => typeof board === "string") : [];
+  return { boards, since: Number.isFinite(answer?.since) ? answer.since : null, uncounted };
 }
 
 /** Where a tab keeps the counts, and for how long: going back and forth between the games and these pages asks once. */
@@ -84,22 +89,30 @@ export function byFamily(root, boards) {
   return families;
 }
 
-/** The homepage: a line under each game, and a mark on the game and on the version that are played most. */
-export function showOnCards(root, boards) {
+/**
+ * The homepage: a line under each game, and a mark on the game and on the
+ * version that are played most. A game with an edition that cannot be counted
+ * gets no line, since its sum would be too small, and while there is such a
+ * game no game is called the most played.
+ */
+export function showOnCards(root, boards, uncounted = new Set()) {
   const games = [];
+  let unknown = false;
   for (const card of root.querySelectorAll(".game-item")) {
     const line = card.querySelector("[data-played]");
     const chips = [...card.querySelectorAll(".chip[data-board]")];
     if (!line || !chips.length) continue;
+    const known = !chips.some((chip) => uncounted.has(chip.dataset.board));
     const entries = chips.map((chip) => [chip, of(boards, chip)]);
-    const total = sum(entries);
-    const most = ahead(entries);
+    const total = known ? sum(entries) : 0;
+    const most = known ? ahead(entries) : null;
     for (const chip of chips) chip.classList.toggle("most", chip === most);
     line.textContent = !total ? "" : most ? `${plays(total)}. Most played: ${most.textContent.trim()}.` : `${plays(total)}.`;
     card.querySelector(".kind .top")?.remove();
-    if (total) games.push([card, total]);
+    if (!known) unknown = true;
+    else if (total) games.push([card, total]);
   }
-  const top = ahead(games)?.querySelector(".kind");
+  const top = unknown ? null : ahead(games)?.querySelector(".kind");
   if (top) {
     const tag = top.ownerDocument.createElement("span");
     tag.className = "top";
@@ -122,27 +135,37 @@ export function showOnFamilies(root, boards) {
  * that game's plays, the family totals in the last row, and the note that
  * says what is being counted.
  */
-export function showInMatrix(root, boards, since) {
+export function showInMatrix(root, boards, since, uncounted = new Set()) {
   const table = root.querySelector("table.matrix");
   if (!table) return;
   const make = (tag, className, text) => Object.assign(root.createElement(tag), { className, textContent: text });
   let any = false;
+  const left = [];
   for (const row of table.tBodies[0].rows) {
-    const entries = [...row.querySelectorAll("a[data-board]")].map((link) => [link, of(boards, link)]);
+    const links = [...row.querySelectorAll("a[data-board]")];
+    const entries = links.map((link) => [link, of(boards, link)]);
+    // Where one edition of a game cannot be counted, the others still show their numbers, but nobody leads and there are no shares.
+    const known = !links.some((link) => uncounted.has(link.dataset.board));
+    for (const link of links) if (uncounted.has(link.dataset.board)) left.push(`${row.querySelector("th a").textContent} by ${link.textContent}`);
     const total = sum(entries);
-    const most = ahead(entries);
+    const shares = known && total >= ENOUGH;
+    const most = known ? ahead(entries) : null;
     for (const [link, n] of entries) {
       const edition = link.parentElement;
       edition.querySelector(".plays")?.remove();
-      edition.classList.toggle("bar", n > 0 && total >= ENOUGH);
+      edition.classList.toggle("bar", n > 0 && shares);
       edition.style.removeProperty("--share");
       if (!n) continue;
       any = true;
       const count = make("span", link === most ? "plays most" : "plays", figure.format(n));
       count.append(make("span", "visually-hidden", n === 1 ? " play" : " plays"));
       edition.append(count);
-      if (total >= ENOUGH) edition.style.setProperty("--share", (n / total).toFixed(3));
+      if (shares) edition.style.setProperty("--share", (n / total).toFixed(3));
     }
+  }
+  for (const line of root.querySelectorAll("[data-uncounted]")) {
+    line.textContent = left.length ? ` Not counted yet: ${left.join(", ")}.` : "";
+    line.hidden = !left.length;
   }
   const families = byFamily(table, boards);
   for (const cell of table.querySelectorAll("tfoot [data-family-plays]")) {
@@ -159,10 +182,11 @@ export function showInMatrix(root, boards, since) {
 }
 
 /** Writes the counts into whichever of these pages this is. */
-export function show(root, { boards, since }) {
-  showOnCards(root, boards);
+export function show(root, { boards, since, uncounted = [] }) {
+  const left = new Set(uncounted);
+  showOnCards(root, boards, left);
   showOnFamilies(root, boards);
-  showInMatrix(root, boards, since);
+  showInMatrix(root, boards, since, left);
 }
 
 async function start() {

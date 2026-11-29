@@ -27,7 +27,7 @@ Answers are JSON. A request that is turned down gets `{ "error": { "code", "mess
 | `GET /v1/rankings/:game/:edition` | A board, best first: `{ rows, plays }`. `part`, `scope=today`, `limit`, `max`. |
 | `GET /v1/rankings/:game/:edition/place?score=` | `{ asGood }`: how many results are at least as good. |
 | `POST /v1/rankings/:game/:edition` | Adds a result: `{ id, name, score, part?, day?, max?, data? }`. |
-| `GET /v1/plays` | How often every board was played, in one answer: `{ boards, total, since }`. |
+| `GET /v1/plays` | How often every board was played, in one answer: `{ boards, total, since, uncounted }`. |
 | `GET /v1/said` | The board: `{ posts, next }`. `order=latest\|top\|bottom`, `limit`, `after`. |
 | `GET /v1/said/:id` | A statement with what it answers and its replies: `{ post, ancestors, replies }`. |
 | `POST /v1/said` | Says something: `{ text, parentId? }`. |
