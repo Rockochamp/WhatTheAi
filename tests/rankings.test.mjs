@@ -3,8 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  cleanName, nameAllowed, displayName, createPlayer, createRankings, toValue, fromValue, toFields,
-  commitBody, queryBody, countBody, isLiveSite, words, dayKey, NAME_MAX, ANONYMOUS,
+  cleanName, nameAllowed, displayName, createPlayer, bindNameField, createRankings, toValue, fromValue,
+  toFields, commitBody, queryBody, countBody, isLiveSite, words, dayKey, NAME_MAX, ANONYMOUS,
 } from "../js/rankings/rankings.js"; // prettier-ignore
 import { BOARDS } from "../js/rankings/boards.js";
 import { inkOn } from "../js/rankings/panel.js";
@@ -90,6 +90,64 @@ test("the name survives a browser that will not store anything", () => {
   const who = createPlayer({ storage: fakeStorage({ blocked: true }), blocklist: BLOCK });
   assert.deepEqual(who.set("Mira"), { ok: true, name: "Mira" });
   assert.equal(who.name, "Mira");
+});
+
+/** As much of a text field as the name binding touches. */
+function fakeField(value = "", focused = false) {
+  const field = {
+    value,
+    maxLength: 10,
+    focused: false,
+    listeners: {},
+    addEventListener(type, fn) { this.listeners[type] = fn; },
+    focus() { this.focused = true; doc.activeElement = this; },
+  }; // prettier-ignore
+  const doc = { activeElement: focused ? field : null };
+  field.ownerDocument = doc;
+  return field;
+}
+
+test("a game's name field shows the site name and saves what is typed into it", () => {
+  const who = createPlayer({ storage: fakeStorage(), blocklist: BLOCK });
+  who.set("Mira");
+  const field = fakeField();
+  const error = { textContent: "" };
+  const bound = bindNameField(field, { error, who });
+  assert.equal(field.value, "Mira");
+  assert.equal(field.maxLength, NAME_MAX, "every game takes a name of the same length");
+
+  field.value = "  Mira   the 2nd ";
+  assert.equal(bound.commit(), true);
+  assert.equal(field.value, "Mira the 2nd", "the field shows the name as it was kept");
+  assert.equal(who.name, "Mira the 2nd");
+
+  field.value = "nazi";
+  assert.equal(bound.commit(), false, "a refused name stops the start of a game");
+  assert.equal(error.textContent, words("en").nameBlocked);
+  assert.equal(field.focused, true);
+  assert.equal(who.name, "Mira the 2nd", "and the name stays what it was");
+  field.listeners.input();
+  assert.equal(error.textContent, "", "typing again clears the message");
+
+  field.value = "";
+  assert.equal(bound.commit(), true, "a name is optional");
+  assert.equal(who.recordName, ANONYMOUS);
+});
+
+test("a name being typed is not overwritten when the rankings load late", () => {
+  const who = createPlayer({ storage: fakeStorage(), blocklist: BLOCK });
+  who.set("Mira");
+  const typing = fakeField("Vinc", true);
+  bindNameField(typing, { who });
+  assert.equal(typing.value, "Vinc", "the player is in the middle of a word");
+
+  const restored = fakeField("Old name");
+  bindNameField(restored, { who });
+  assert.equal(restored.value, "Mira", "a value the browser restored gives way to the site name");
+
+  who.set("Nebu");
+  assert.equal(restored.value, "Nebu", "a name changed in the panel shows in the field");
+  assert.equal(typing.value, "Vinc");
 });
 
 /* ------------------------------------------------------------ Firestore */

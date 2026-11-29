@@ -313,9 +313,11 @@ export const player = createPlayer();
 export function bindNameField(input, { error = null, lang = "en", who = player } = {}) {
   wantBlocklist();
   input.maxLength = NAME_MAX;
-  input.value = who.name;
+  // Pages that load the rankings after their first paint may already have someone typing.
+  const typing = () => input === input.ownerDocument?.activeElement;
+  if (!(typing() && input.value)) input.value = who.name;
   const stop = who.subscribe((name) => {
-    if (input !== input.ownerDocument?.activeElement) input.value = name;
+    if (!typing()) input.value = name;
   });
   const say = (message) => error && (error.textContent = message);
   input.addEventListener("input", () => say(""));
