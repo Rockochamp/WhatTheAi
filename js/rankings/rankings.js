@@ -483,7 +483,8 @@ const count = (n, lang) => Math.floor(n).toLocaleString(words(lang).locale);
  * @param {(record: object) => boolean} [rules.daily]  Does it belong on the daily board?
  * @param {(records: object[]) => object[]} [rules.reduce]  Folds rows before ranking.
  * @param {number} [rules.ceiling]  The highest value the board's ordering field can really have.
- * @param {(read: (key: string) => any) => object[]} [rules.adopt]  Old device records to keep.
+ * @param {(read: (key: string) => any) => object[]} [rules.adopt]  Old device records kept in a
+ *        shape of their own, as records. They stay on the device; nothing is sent again.
  * @param {string | (() => string)} [rules.lang]  "en" or "de".
  * @param {object} [env]  For tests: { storage, fetch, live, player }.
  */
@@ -560,14 +561,22 @@ export function createRankings(board, rules, env = {}) {
       const list = saved.json(key);
       if (Array.isArray(list)) old.push(...list);
     }
+    const rows = old.map((record) => record?.id); // these were rows of the board already
     try {
       old.push(...(rules.adopt?.((key) => saved.json(key)) ?? []));
     } catch {
       /* Old data in an unexpected shape is simply not carried over. */
     }
     const records = rank(old);
-    const state0 = { records, sent: records.map((record) => record.id) };
-    if (records.length) store(state0);
+    const kept = new Set(records.map((record) => record.id));
+    const sent = new Set(rows.filter((id) => kept.has(id)));
+    // And so were the rows an edition kept a list of, to mark them as the player's.
+    for (const key of board.oldSent ?? []) {
+      const ids = saved.json(key);
+      if (Array.isArray(ids)) for (const id of ids.slice(0, 200)) if (typeof id === "string" && SAFE_ID.test(id)) sent.add(id);
+    }
+    const state0 = { records, sent: [...sent] };
+    if (records.length || sent.size) store(state0);
     return state0;
   }
   function store(state) {

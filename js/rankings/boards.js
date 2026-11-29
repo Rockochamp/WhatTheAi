@@ -17,6 +17,8 @@
 //   names       "picker" where the game offers names to choose from and
 //               nobody types one (the games made for small children).
 //   oldKeys     Where the edition kept device records before; read once.
+//   oldSent     Where it kept the ids of its own rows on the board; read once,
+//               so those rows are still marked as the player's.
 //   noun        What one result is called, singular and plural.
 //
 // To add an edition: add its entry here, then create its rankings with
@@ -149,6 +151,7 @@ const boards = {
     collection: "leaderboard_kenai_grokbot_v1",
     stamp: { version: "grokbot" },
     stats: { doc: "stats_kenai_grokbot_v1", gameTitle: "kenai", version: "grokbot" },
+    oldSent: ["kenai.v2.myRanks"],
   },
 
   /* Leos Smash Racer */

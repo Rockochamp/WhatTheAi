@@ -159,9 +159,11 @@ const MARKUP = `
 </dialog>`;
 
 // Whatever a game listens for on the page (a tap to restart, Space to pause,
-// arrow keys to steer) must not hear what happens inside the panel.
+// arrow keys to steer) must not hear what happens inside the panel. The one
+// thing it does hear is a key being let go: a key held down when the panel
+// opened would otherwise stay "down" in the game for good.
 const KEPT_INSIDE = [
-  "keydown", "keyup", "keypress", "click", "dblclick", "contextmenu", "wheel",
+  "keydown", "keypress", "click", "dblclick", "contextmenu", "wheel",
   "pointerdown", "pointerup", "pointermove", "pointercancel",
   "mousedown", "mouseup", "mousemove", "touchstart", "touchmove", "touchend", "touchcancel",
 ]; // prettier-ignore

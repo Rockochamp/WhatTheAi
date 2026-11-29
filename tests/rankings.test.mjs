@@ -341,6 +341,28 @@ test("the device keeps the ten best, and a better game is noticed", () => {
   assert.equal(JSON.parse(storage.getItem("whattheai.rankings.banana_survivors/claude_fable_5_2")).records.length, 10);
 });
 
+test("bests kept in an edition's own shape, and its list of its own rows, are carried over", async () => {
+  const board = BOARDS["kenai/grokbot"];
+  const storage = fakeStorage();
+  storage.setItem("kenai.v2.best", JSON.stringify([{ name: "Ken", age: 81, score: 900, cause: "Old age" }]));
+  storage.setItem("kenai.v2.myRanks", JSON.stringify(["row-of-mine", 7, "not/safe"]));
+  const db = fakeFirestore();
+  db.seed(board.collection, "row-of-mine", toFields({ playerName: "Ken", score: 900, ruleset: 1 }));
+  db.seed(board.collection, "someone", toFields({ playerName: "Ada", score: 950, ruleset: 1 }));
+  const rankings = createRankings(
+    board,
+    {
+      valid: (r) => typeof r.playerName === "string" && Number.isSafeInteger(r.score),
+      adopt: (read) => (read("kenai.v2.best") ?? []).map((life, i) => ({ id: `before-${i}`, playerName: life.name, score: life.score, age: life.age })),
+    },
+    { storage, fetch: db.fetch, live: true, player: createPlayer({ storage, blocklist: BLOCK }) },
+  );
+  assert.deepEqual(rankings.device().map((r) => [r.id, r.score, r.age]), [["before-0", 900, 81]]);
+  const state = JSON.parse(storage.getItem("whattheai.rankings.kenai/grokbot"));
+  assert.deepEqual(state.sent, ["row-of-mine"], "the old row is the player's; the adopted best is not sent again");
+  assert.equal(db.calls.filter((call) => call.path === ":commit").length, 0);
+});
+
 test("records an edition saved before the shared rankings are still there", () => {
   const storage = fakeStorage();
   const board = BOARDS["banana_survivors/claude_fable_5_2"];
