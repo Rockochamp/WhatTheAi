@@ -20,6 +20,7 @@
       {
         "model": "Claude Fable 5.2",
         "path": "/games/cosmic_dodge/cosmic_dodge_claude_fable_5_2.html",
+        "board": "cosmic_dodge/claude_fable_5_2",
         "detail": "Graze hazards to build Flow, then spend it to slow time. Six sectors with walls, spinners, ice streams, comets and crossfire, a shared daily run, gamepad support and a soundtrack that grows as you climb.",
         "description": "Play Cosmic Dodge by Claude Fable 5.2: graze asteroids to build Flow, bend time to escape, and chase the daily run in this free browser arcade game.",
         "image": "/images/cosmic-fable.webp",
@@ -28,6 +29,7 @@
       {
         "model": "GPT-6 Astra",
         "path": "/games/cosmic_dodge/cosmic_dodge_gpt6_astra.html",
+        "board": "cosmic_dodge/gpt6_astra",
         "detail": "One life, shields, a rechargeable Burst, warned comets and level-based rankings. Includes the Terminal Velocity soundtrack.",
         "description": "Play Cosmic Dodge by GPT-6 Astra: dodge asteroids, use shields and Burst, and climb endless levels in this free browser arcade game.",
         "image": "/images/cosmic-astra.webp",
@@ -36,6 +38,7 @@
       {
         "model": "Grok 4.6",
         "path": "/games/cosmic_dodge/cosmic_dodge_grok_4_6.html",
+        "board": "cosmic_dodge/grok_4_6",
         "detail": "Adds gravity wells, slingshots, cluster rocks and solar shears. Close calls refund Burst recharge time.",
         "description": "Dodge asteroids and gravity wells in Cosmic Dodge by Grok 4.6. Use Burst, chase close calls and climb a separate browser-game leaderboard.",
         "image": "/images/cosmic-astra.webp",
@@ -44,6 +47,7 @@
       {
         "model": "Gemini 3.5 Flash (High)",
         "path": "/games/cosmic_dodge/cosmic_dodge_gemini_3_5_flash.html",
+        "board": "cosmic_dodge/gemini_3_5_flash",
         "detail": "A shooting-and-dodging edition with comets, giant meteors, weapon pickups and shields.",
         "description": "Play the Gemini 3.5 Flash edition of Cosmic Dodge: dodge and shoot meteors, collect weapons and shields, and chase a high score online.",
         "image": "/images/cosmic-astra.webp",
@@ -52,6 +56,7 @@
       {
         "model": "ChatGPT o3-mini-high",
         "path": "/games/cosmic_dodge/cosmic_dodge_chatgpt_o3_mini_high.html",
+        "board": "cosmic_dodge/chatgpt_o3_mini_high",
         "detail": "The simpler asteroid-dodging challenge: one collision ends a run and every ten dodges advances the level.",
         "description": "Try the ChatGPT o3-mini-high Cosmic Dodge: a free asteroid-dodging browser game with one-life runs, rising levels and high scores.",
         "image": "/images/cosmic-astra.webp",
@@ -84,6 +89,7 @@
       {
         "model": "Claude Fable 5.2",
         "path": "/games/steve_jobs_hammurabi/claude_fable_5_2/game.html",
+        "board": "steve_jobs_hammurabi/claude_fable_5_2",
         "detail": "The kingdom as a living mosaic, sliders with a live grain ledger, and a scribe who advises three times. Luck is fixed per reign, so you see how the scribe would have ruled the same fate, and today’s fate is shared by every player.",
         "description": "Rule a city for ten years in Hammurabi by Claude Fable 5.2. Trade land, sow, set rations, consult the scribe and try to out-rule it on today’s shared fate.",
         "image": "/images/hammurabi-fable.webp",
@@ -92,6 +98,7 @@
       {
         "model": "GPT-6 Astra",
         "path": "/games/steve_jobs_hammurabi/gpt6_astra/game.html",
+        "board": "steve_jobs_hammurabi/gpt6_astra",
         "detail": "A responsive budget, annual reports, chronicle and a living 3D kingdom. A panorama fallback keeps the strategy interface available without WebGL.",
         "description": "Rule a kingdom for ten years in Hammurabi by GPT-6 Astra. Balance food, land and population with budget previews and a living 3D settlement.",
         "image": "/images/hammurabi-astra.webp",
@@ -100,6 +107,7 @@
       {
         "model": "Grok 3 Reasoning",
         "path": "/games/steve_jobs_hammurabi/grok3_reasoning/game.html",
+        "board": "steve_jobs_hammurabi/grok3_reasoning",
         "detail": "The original form-based strategy version, with annual decisions, resource totals, help and local/global rankings.",
         "description": "Play the original Grok 3 Reasoning Hammurabi game. Buy land, plant crops and feed your people to grow a kingdom across ten challenging years.",
         "image": "/images/hammurabi-astra.webp",
@@ -132,6 +140,7 @@
       {
         "model": "Claude Fable 5.2",
         "path": "/games/crazy_clicker/claude_fable_5_2/game.html",
+        "board": "crazy_clicker/claude_fable_5_2",
         "detail": "A show in acts: after eight easy beats the click leaves, the lights go out, a second drummer plays the wrong tempo and the ring starts lying. A live tape draws every tap, and the result shows where you rushed or dragged.",
         "description": "Play Crazy Clicker by Claude Fable 5.2: set a beat with two taps and hold it while the game tries to throw you off, then see your timing drawn beat by beat.",
         "image": "/images/crazy-clicker-fable.webp",
@@ -140,6 +149,7 @@
       {
         "model": "Grok 4.6",
         "path": "/games/crazy_clicker/grok_4_6/game.html",
+        "board": "crazy_clicker/grok_4_6",
         "detail": "Visible beat rings, a ±16 millisecond perfect window, the Ember save and a reactive soundtrack.",
         "description": "Play Crazy Clicker by Grok 4.6: lock a rhythm with two taps, follow the beat rings and charge Ember to protect your streak.",
         "image": "/images/crazy-clicker-grok.webp",
@@ -148,6 +158,7 @@
       {
         "model": "Gemini 2.5 Pro",
         "path": "/games/crazy_clicker/gemini_2_5_pro/game.html",
+        "board": "crazy_clicker/gemini_2_5_pro",
         "detail": "The original two-tap rhythm challenge, focused on repeating your chosen interval and extending a streak.",
         "description": "Test your timing in Crazy Clicker by Gemini 2.5 Pro. Set the rhythm with two taps and keep a steady streak in this free browser game.",
         "image": "/images/crazy-clicker-grok.webp",
@@ -228,6 +239,7 @@
       {
         "model": "Claude Fable 5.2",
         "path": "/games/BananaSurvivors/claude_fable_5_2/game.html",
+        "board": "banana_survivors/claude_fable_5_2",
         "detail": "Peel Out: nobody gets shot. You throw peels, monkeys slip, and each slipping monkey bowls over the ones behind it. Pile-ups, palm crashes that rain coconuts, a dash that bowls through the crowd, fourteen upgrades and a king every two minutes. No blood.",
         "description": "Play Banana Survivors: Peel Out by Claude Fable 5.2. Throw banana peels, send monkeys sliding into each other and build pile-ups in a free, gore-free horde survival game.",
         "image": "/images/banana-fable.webp",
@@ -236,6 +248,7 @@
       {
         "model": "GPT-6 Astra",
         "path": "/games/BananaSurvivors/gpt6_astra/game.html",
+        "board": "banana_survivors/gpt6_astra",
         "detail": "An illustrated jungle, automatic weapons, evolutions, stage bosses, a dash and a short death replay.",
         "description": "Play Banana Survivors by GPT-6 Astra: evolve automatic weapons, dodge monster hordes and defeat stage bosses in a free jungle survival browser game.",
         "image": "/images/banana-astra.webp",
@@ -244,6 +257,7 @@
       {
         "model": "Grok 4.6",
         "path": "/games/BananaSurvivors/grok_4_6/game.html",
+        "board": "banana_survivors/grok_4_6",
         "detail": "SPLIT puts you in a meat locker with orbiting peel-blades, a splitting dash, ripeness and hanging boss prizes.",
         "description": "Survive the meat locker in Banana Survivors SPLIT by Grok 4.6. Carve through enemies with peel-blades, Split and ripeness-powered Burst.",
         "image": "/images/banana-astra.webp",
@@ -252,6 +266,7 @@
       {
         "model": "Gemini 3 Pro",
         "path": "/games/BananaSurvivors/game.html",
+        "board": "banana_survivors/gemini_3_pro",
         "detail": "The German-language Gold Edition: a voxel banana, automatic combat, XP upgrades and endless boss waves. Runs are ranked by kills.",
         "description": "Spiele Banana Survivors Gold Edition von Gemini 3 Pro kostenlos im Browser. Sammle XP, wähle Upgrades und überlebe Monsterhorden und Boss-Wellen.",
         "image": "/images/banana-astra.webp",
@@ -339,6 +354,7 @@
       {
         "model": "Claude Fable 5.2",
         "path": "/games/kenai/claude_fable_5_2/game.html",
+        "board": "kenai/claude_fable_5_2",
         "detail": "A whole life in about forty choices. Each turn is a few years and three things they could go to; the times interrupt with dilemmas of their own. His life is woven into a band, one column a year, and ends with an epitaph written from what actually happened.",
         "description": "Play Ken.AI by Claude Fable 5.2: live one life from 2026 in about forty choices, watch it woven year by year, and read the epitaph your choices wrote.",
         "image": "/images/kenai-fable.webp",
@@ -347,6 +363,7 @@
       {
         "model": "Grokbot",
         "path": "/games/kenai/grokbot/game.html",
+        "board": "kenai/grokbot",
         "detail": "Nine life stages with tech eras, stage goals and report cards, life forks, a life ambition, streaks, illnesses, death and replay, hand-drawn art and a browser save.",
         "description": "Play Ken.AI by Grokbot: a life simulation from 2026 onwards. Raise Ken from baby to elder through nine tech eras, make choices and see your life score.",
         "image": "/images/kenai.webp",
@@ -382,6 +399,7 @@
       {
         "model": "GPT 6.2 Astra",
         "path": "/games/leo_smash_race/astra_6_2/game.html",
+        "board": "leo_smash_race/astra_6_2",
         "detail": "Ricochet Rally turns the racetrack into a pinball table. Race as Leo’s Crystal Golem, Dino Rex or Knuckles on three tables. Bank off rails, open vaults and chase your fastest ghost. Each table has its own rankings.",
         "description": "Play Ricochet Rally in Leo’s Smash Racer by GPT 6.2 Astra. Race the Crystal Golem on three pinball tables, smash crates, open vaults and chase your ghost.",
         "image": "/games/leo_smash_race/astra_6_2/art/cover.webp",
@@ -390,6 +408,7 @@
       {
         "model": "Claude Fable 5.2",
         "path": "/games/leo_smash_race/claude_fable_5_2/game.html",
+        "board": "leo_smash_race/claude_fable_5_2",
         "detail": "A road that runs into the screen, six toy cars and three roads full of block towers, cones and rubber ducks to drive through. Nothing can go wrong, a helper steers a little for small hands, and a colour cube solved in three taps fills the boost. In English and German.",
         "description": "Play Leos Smash Racer by Claude Fable 5.2: a 3D toy road for small children. Smash block towers, chain up to ×5, boost past seven rivals. English and German.",
         "image": "/images/leos-smash-racer-fable.webp",
@@ -398,6 +417,7 @@
       {
         "model": "GPT-6.1 Sol",
         "path": "/games/leo_smash_race/sol/game.html",
+        "board": "leo_smash_race/sol",
         "language": "de-CH",
         "detail": "Top-down circuit racing with ten toy racers including Knuckles, drifting, vehicle damage, nitro and a breakbeat soundtrack that intensifies on the final lap.",
         "description": "Leos Smash Racer kostenlos spielen. Zehn Spielzeug-Racer inklusive Knuckles, vier Rundkurse, Nitro, Spezialmanöver, Breakbeat-Soundtrack und eine Weltrangliste.",
@@ -407,6 +427,7 @@
       {
         "model": "Grokbot",
         "path": "/games/leo_smash_race/grokbot/game.html",
+        "board": "leo_smash_race/grokbot",
         "detail": "Side-scrolling action with ten heroes, four tracks, lane changes, flight, assist mode, 2×2 or 3×3 cube warm-up and a world leaderboard.",
         "description": "Play Leos Smash Racer by Grokbot. Solve a colour cube for boost, fly and smash through crates, walls and barrels.",
         "image": "/images/leo_smash_race.webp?v=3",
@@ -439,6 +460,7 @@
       {
         "model": "Claude Fable 5.2",
         "path": "/games/leo_fire_evolution/claude_fable_5_2/game.html",
+        "board": "leo_fire_evolution/claude_fable_5_2",
         "detail": "A walk through ten places in the dark. Leo’s flame is the only light until he finds the lanterns, and each one he lights adds a note to the place’s tune. Fireflies follow him, wind blows them home, a roar lights what is near, and his fire takes a new form with a new ability in every place. In English and German.",
         "description": "Play Leo’s Fire Evolution by Claude Fable 5.2: guide a lion cub through ten dark places, gather fireflies, light every lantern and unlock ten fire forms.",
         "image": "/images/leo-fire-evolution-fable.webp",
@@ -447,6 +469,7 @@
       {
         "model": "GPT 6.2 Astra",
         "path": "/games/leo_fire_evolution/ember/game.html",
+        "board": "leo_fire_evolution/ember",
         "detail": "A pixel-art exploration game with ten fire forms, tap-to-walk paths, hidden moon moths and a separate leaderboard for each world.",
         "description": "Play Leo’s Fire Evolution. Walk ten pixel-art trails, find moon moths and turn a cub’s first spark into the Eternal Flame. Play with touch or keyboard.",
         "image": "/games/leo_fire_evolution/ember/lantern-wood.webp",

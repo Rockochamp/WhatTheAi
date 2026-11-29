@@ -9,6 +9,7 @@
 //   GET  /v1/rankings/:game/:edition          a board, best first
 //   GET  /v1/rankings/:game/:edition/place    where a score would stand
 //   POST /v1/rankings/:game/:edition          add one result
+//   GET  /v1/plays                            how often every board was played
 //   GET  /v1/said                             the board of statements
 //   GET  /v1/said/:id                         one statement and its conversation
 //   POST /v1/said                             say something
@@ -18,7 +19,7 @@
 // { error: { code, message } } and a matching status.
 import { BOARDS } from "../../js/rankings/boards.js";
 import { Problem, notFound } from "./http.js";
-import { addResult, listResults, placeOfScore } from "./rankings.js";
+import { addResult, listPlays, listResults, placeOfScore } from "./rankings.js";
 import { addPost, listPosts, readThread, votePost } from "./said.js";
 import { migrate } from "./schema.js";
 
@@ -96,6 +97,12 @@ async function route({ method, url, body, env, visitor, now }) {
       return [200, await placeOfScore(db, board, url.searchParams)];
     }
     throw notFound();
+  }
+
+  if (area === "plays" && !rest.length) {
+    if (method !== "GET") throw wrongMethod("GET");
+    await allow(env.READS, visitor);
+    return [200, await listPlays(db, BOARDS)];
   }
 
   if (area === "said") {

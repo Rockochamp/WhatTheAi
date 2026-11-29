@@ -73,6 +73,16 @@ test("every edition of every game in the site's catalog has a board, and no two 
     assert.ok(!reached.has(board), `${page} and ${reached.get(board)} share ${board}`);
     reached.set(board, page);
   }
+  // The catalog names each edition's board, for the pages that show how often it was played.
+  for (const title of catalog)
+    for (const version of title.versions) {
+      const page = version.path.slice(1);
+      if (!page.startsWith("games/")) assert.equal(version.board, undefined, `${page} is an app: it has no board`);
+      else {
+        assert.equal(version.board, reach(page), `the catalog names another board for ${page} than the page uses`);
+        assert.deepEqual([BOARDS[version.board].game, BOARDS[version.board].edition], [title.name, version.model], `${version.board} is known under another name`);
+      }
+    }
 });
 
 test("no edition asks before it saves a result, and none keeps a list of names of its own to choose from", () => {
@@ -120,7 +130,7 @@ test("everything the site shares is kept by its own service, and reached in one 
     if (file !== "js/common/api.js") assert.ok(!/workers\.dev|api\.whatthe\.ai/.test(text), `${file} names the service's address itself`);
   }
   const asks = site.filter(({ text }) => /\bask\(/.test(text) && /common\/api\.js/.test(text)).map(({ file }) => file).sort();
-  assert.deepEqual(asks, ["js/rankings/rankings.js", "js/said/board.js"], "two files talk to the service: the rankings and the board of Yes! I Said It.");
+  assert.deepEqual(asks, ["js/played.js", "js/rankings/rankings.js", "js/said/board.js"], "three files talk to the service: the rankings, the board of Yes! I Said It., and the play counts of the homepage");
 });
 
 test("every edition of Yes! I Said It. reads and writes the one board they share", () => {

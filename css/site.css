@@ -423,6 +423,28 @@ main > .columns {
   margin-top: 16px;
   font-size: 0.97rem;
 }
+/* what gets played: js/played.js writes the numbers. Each line is there before
+   its words, so nothing on the page moves when they arrive. */
+.played {
+  margin: 12px 0 0;
+  line-height: 1.55;
+  min-height: 1.55em;
+  color: var(--soft);
+  font-size: 0.95rem;
+}
+.chip.most {
+  box-shadow: 0 0 0 3px var(--c);
+}
+.kind .top {
+  margin-left: 6px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--c) 24%, transparent);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
 
 /* ---------- compare by model ---------- */
 .families > p {
@@ -458,6 +480,13 @@ main > .columns {
 }
 .families a:hover strong {
   color: var(--link);
+}
+.families .plays {
+  line-height: 1.55;
+  min-height: 1.55em;
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .answers > div {
   margin-top: 8px;
@@ -592,6 +621,64 @@ thead th {
 }
 .none {
   color: var(--soft);
+}
+/* an edition; under it, how often it was played and its share of that game's plays as a bar in the game's colour.
+   The second line is there before its number, so the table does not move when the numbers arrive. */
+.matrix .ed {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 8px;
+}
+.matrix .ed > a {
+  grid-column: 1 / -1;
+}
+.matrix .ed.counted {
+  grid-template-rows: auto 1.25rem;
+  margin-bottom: 4px;
+}
+.matrix .plays {
+  grid-area: 2 / 1;
+  min-width: 5ch;
+  color: var(--soft);
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.matrix .plays.most {
+  color: var(--ink);
+  font-weight: 800;
+}
+.matrix .ed.bar::after {
+  content: "";
+  grid-area: 2 / 2;
+  width: calc(var(--share, 0) * 100%);
+  min-width: 3px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--c);
+}
+.matrix tfoot th,
+.matrix tfoot td {
+  padding-top: 14px;
+  border-top: 2px solid var(--ink);
+  border-bottom: 0;
+}
+.matrix tfoot th {
+  padding-left: 22px;
+  font-family: var(--display);
+  font-size: 1.1rem;
+}
+.matrix tfoot span {
+  display: block;
+  font: 500 0.88rem var(--body);
+  color: var(--soft);
+}
+.matrix tfoot strong {
+  font: 800 1.5rem / 1.1 var(--display);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 .note,
 .byline {

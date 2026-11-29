@@ -12,7 +12,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ORIGIN = 'https://whatthe.ai'
 CATALOG = json.loads((ROOT / 'seo/catalog.json').read_text())
-ASSETS = '4'  # bump when css/site.css or js/site.js change
+ASSETS = '5'  # bump when css/site.css or js/site.js change
+# What gets played: fills in the play counts on the pages that leave room for them (js/played.js).
+PLAYED = '<script type="module" src="/js/played.js?v=1"></script>'
 SHARE = '/images/whattheai-share.jpg'
 REPO = 'https://github.com/Rockochamp/WhatTheAi'
 NUMBERS = 'zero one two three four five six seven eight nine ten eleven twelve'.split()
@@ -92,7 +94,7 @@ ANALYTICS = """<!-- Cloudflare Web Analytics -->
 PLAY_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.6 6z" /></svg>'
 TOGGLE = '<button class="theme-toggle" id="darkModeToggle" type="button" aria-label="Switch to dark mode" aria-pressed="false" hidden><svg class="moon-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z" /></svg><svg class="sun-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></svg></button>'
 
-def shell(head, body, current='', analytics=False, footer_more=True, path=''):
+def shell(head, body, current='', analytics=False, footer_more=True, path='', scripts=''):
     links = [('/#games', 'Games and apps'), ('/models.html', 'Compare models'), ('/about.html', 'About')]
     nav = ''.join('<a href="%s"%s>%s</a>' % (href, ' aria-current="page"' if href == current else '', label) for href, label in links)
     more = ''.join('<li><a href="%s">%s</a></li>' % (g['hub'], e(g['name'])) for g in CATALOG if g['hub'] != path)
@@ -110,7 +112,7 @@ def shell(head, body, current='', analytics=False, footer_more=True, path=''):
 <link rel="preload" href="/fonts/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
 {THEME_SCRIPT}
 <link rel="stylesheet" href="/css/site.css?v={ASSETS}" />
-<script defer src="/js/site.js?v={ASSETS}"></script>
+<script defer src="/js/site.js?v={ASSETS}"></script>{scripts}
 </head>
 <body>
 <a class="skip-link" href="#content">Skip to content</a>
@@ -130,18 +132,22 @@ def shell(head, body, current='', analytics=False, footer_more=True, path=''):
 </html>
 """
 
-def page(title, description, path, body, image=None, extra=None, kind='CollectionPage', current='', crumb=None):
+def page(title, description, path, body, image=None, extra=None, kind='CollectionPage', current='', crumb=None, scripts=''):
     name = crumb or title.split(' | ')[0]
     schema = {'@context':'https://schema.org','@graph':[
         {'@type':kind,'@id':ORIGIN+path+'#page','url':ORIGIN+path,'name':title,'description':description,'inLanguage':'en','isPartOf':{'@id':ORIGIN+'/#website'}, **(extra or {})},
         breadcrumbs(name,path)]}
     crumbs = f'<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><span>{e(name)}</span></nav>\n'
-    return shell(meta(title, description, path, image, schema), crumbs + body, current=current, path=path)
+    return shell(meta(title, description, path, image, schema), crumbs + body, current=current, path=path, scripts=scripts)
+
+def board(v):
+    """What js/played.js needs to know about an edition with rankings: its board and its model family."""
+    return ' data-board="%s" data-family="%s"' % (v['board'], family(v['model'])) if v.get('board') else ''
 
 def chips(g, labelled_by):
     out = []
     for i, v in enumerate(g['versions']):
-        out.append('<li><a class="%s" href="%s" data-thumb="%s">%s%s</a></li>' % ('chip first' if i == 0 else 'chip', v['path'], e(v['thumb'], quote=True), PLAY_ICON if i == 0 else '', e(v['model'])))
+        out.append('<li><a class="%s" href="%s" data-thumb="%s"%s>%s%s</a></li>' % ('chip first' if i == 0 else 'chip', v['path'], e(v['thumb'], quote=True), board(v), PLAY_ICON if i == 0 else '', e(v['model'])))
     return f'<ul class="versions" aria-labelledby="{labelled_by}">' + ''.join(out) + '</ul>'
 
 def shot(v):
@@ -174,10 +180,10 @@ def home():
 <h2 class="game-title">{e(g['name'])}</h2>
 <p class="game-description">{e(g['card'])}</p>
 <p class="built" id="built-{g['id']}">Built {'once' if n == 1 else 'twice' if n == 2 else number(n) + ' times'}. Pick a version:</p>
-{chips(g, 'built-%d' % g['id'])}
+{chips(g, 'built-%d' % g['id'])}{'<p class="played" data-played></p>' if any(v.get('board') for v in g['versions']) else ''}
 <a class="guide-link" href="{g['hub']}">How to {'use it' if is_app(g) else 'play'} and how the versions differ</a>
 </article>""")
-    fam = ''.join('<li><a href="/models.html#%s"><strong>%s</strong><span>%s across %s</span></a></li>' % (key, label, plural(len(items), 'edition', True), plural(len({g['id'] for g, _ in items}), 'title')) for key, label, _, items in groups)
+    fam = ''.join('<li><a href="/models.html#%s"><strong>%s</strong><span>%s across %s</span><span class="plays" data-family-plays="%s"></span></a></li>' % (key, label, plural(len(items), 'edition', True), plural(len({g['id'] for g, _ in items}), 'title'), key) for key, label, _, items in groups)
     body = f"""<section class="hero" aria-labelledby="catalog-title">
 <div class="hero-text">
 <h1 id="catalog-title">The same games, built by different AIs</h1>
@@ -217,7 +223,7 @@ def home():
     head = head.replace('<meta property="og:image"', '<meta property="og:image:width" content="1200" />\n<meta property="og:image:height" content="630" />\n<meta property="og:image"', 1)
     # scripts/update-seo.py fills this in from the cards above
     head += '\n<script type="application/ld+json" id="site-structured-data">{}</script>'
-    (ROOT/'index.html').write_text(shell(head, body, analytics=True, footer_more=False))
+    (ROOT/'index.html').write_text(shell(head, body, analytics=True, footer_more=False, scripts=PLAYED))
 
 def guide(g):
     versions = g['versions']
@@ -263,19 +269,23 @@ def models():
         cells = ''
         for key, _, _, _ in groups:
             mine = [v for v in g['versions'] if family(v['model']) == key]
-            cells += '<td>' + (''.join('<a href="%s">%s</a>' % (v['path'], e(v['model'])) for v in mine) or '<span class="none">none</span>') + '</td>'
+            cells += '<td>' + (''.join('<div class="ed%s"><a href="%s"%s>%s</a></div>' % (' counted' if v.get('board') else '', v['path'], board(v), e(v['model'])) for v in mine) or '<span class="none">none</span>') + '</td>'
         rows += '<tr style="--c: %s"><th scope="row"><a href="%s">%s</a><span>%s</span></th>%s</tr>' % (g['color'], g['hub'], e(g['name']), e(g['category']), cells)
+    totals = ''.join(f'<td data-family-plays="{key}"></td>' for key, _, _, _ in groups)
+    uncounted = [g['name'] for g in CATALOG if not any(v.get('board') for v in g['versions'])]
+    apps = f' {e(" and ".join(uncounted))} {"has" if len(uncounted) == 1 else "have"} no rankings, so nothing is counted there.' if uncounted else ''
     sections = ''
     for key, label, maker, items in groups:
         labels = sorted({v['model'] for _, v in items})
         lis = ''.join('<li style="--c: %s">%s<div><h3><a href="%s">%s</a></h3><p class="kind">%s</p><p>%s</p></div></li>' % (g['color'], shot(v), v['path'], e(g['name']), e(v['model']), e(v['detail'])) for g, v in items)
         sections += f'<section id="{key}" class="family"><h2>{label} editions</h2><p>{plural(len(items), "edition", True)} in this collection {"carries" if len(items) == 1 else "carry"} a {label} label ({maker}): {e(", ".join(labels))}.</p><ol class="version-list">{lis}</ol></section>\n'
     body = f"""<section class="hero plain"><div class="hero-text"><h1>Compare AI models by the games they built</h1><p class="lead">{number(len(CATALOG), True)} ideas, {len(VERSIONS)} playable editions, grouped by the model family that wrote them: {listed}. Open two versions of the same game and see what each model made of it.</p></div></section>
-<section aria-labelledby="matrix-title"><h2 id="matrix-title">Every title by model family</h2><div class="table-wrap"><table class="matrix"><thead><tr><th scope="col">Title</th>{head_cells}</tr></thead><tbody>{rows}</tbody></table></div>
+<section aria-labelledby="matrix-title"><h2 id="matrix-title">Every title by model family</h2><div class="table-wrap"><table class="matrix"><thead><tr><th scope="col">Title</th>{head_cells}</tr></thead><tbody>{rows}</tbody><tfoot data-played hidden><tr><th scope="row">Games played<span>finished, on every board</span></th>{totals}</tr></tfoot></table></div>
+<p class="note" data-played hidden>The numbers are finished games, counted on each edition’s rankings since <time data-since></time>. They say what visitors played, not which model is better.{apps}</p>
 <p class="note">The model names are the labels each edition carries in this collection. Editions can include later edits and follow different rules, so this is not a controlled same-prompt test, a benchmark or an endorsement by any model provider. <a href="/about.html">How to compare fairly</a>.</p></section>
 {sections}"""
     extra = {'mainEntity': {'@type':'ItemList','numberOfItems':len(VERSIONS),'itemListElement':[{'@type':'ListItem','position':i+1,'name':g['name']+' — '+v['model'],'url':ORIGIN+v['path']} for i,(g,v) in enumerate(VERSIONS)]}}
-    (ROOT/'models.html').write_text(page('Compare AI Models by the Games They Built | What the Ai', f'See what {listed} each made of the same game ideas: {len(VERSIONS)} free, playable browser editions listed by model family.', '/models.html', body, SHARE, extra, current='/models.html', crumb='Compare models'))
+    (ROOT/'models.html').write_text(page('Compare AI Models by the Games They Built | What the Ai', f'See what {listed} each made of the same game ideas: {len(VERSIONS)} free, playable browser editions listed by model family.', '/models.html', body, SHARE, extra, current='/models.html', crumb='Compare models', scripts=PLAYED))
 
 def about():
     by_id = {g['id']: g for g in CATALOG}
