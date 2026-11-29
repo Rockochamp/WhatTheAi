@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-globalThis.offensiveWords ??= [];
+import { SITE_BLOCKLIST } from "./helpers/blocklist.mjs";
+
+globalThis.offensiveWords = SITE_BLOCKLIST; // names are checked against the site's real list
 const dir = "../games/leo_fire_evolution/claude_fable_5_2/";
 const { Visit, guide, buildWorld, maxScore, starsFor, PLACES, FORMS, POINTS, STEP, LEO_R, RULESET, SLEEPERS } = await import(dir + "world.js?v=1");
-const { validRecord, makeRecord, sharedRecord, latestPerJourney, compareRecords, validName, NAME_A, NAME_B, BOARD, MAX_TOTAL, rules } = await import(dir + "records.js?v=1");
-const { createRankings } = await import("../js/rankings/rankings.js");
+const { validRecord, makeRecord, sharedRecord, latestPerJourney, compareRecords, pickedName, CUB_NAMES, NAME_A, NAME_B, BOARD, MAX_TOTAL, rules } = await import(dir + "records.js?v=1");
+const { createRankings, displayName } = await import("../js/rankings/rankings.js");
 
 const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 function walk(index, options, limit = 60 * 600) {
@@ -194,18 +196,27 @@ test("nothing happens after the gate, and his flame always has somewhere to lean
   assert.equal(open.target(), open.world.gate);
 });
 
-test("records: names from two lists, and no score higher than the places allow", () => {
+test("records: the site's one name, the game's own names as ideas, and no score higher than the places allow", () => {
   assert.equal(BOARD.collection, "leaderboard_leo_fire_evolution_claude_fable_5_2_v1");
-  assert.equal(BOARD.names, "picker", "the rankings never offer a child a field to type a name into");
   assert.equal(MAX_TOTAL.length, 11);
   assert.equal(MAX_TOTAL[1], maxScore(buildWorld(0)));
-  for (const a of NAME_A) for (const b of NAME_B) assert.ok(validName(`${a} ${b}`) && `${a} ${b}`.length <= 16);
-  for (const bad of ["", "Spark", "little spark", "Little  Spark", "Little Spark Cub", "<i>Little</i> Cub", null, 7]) assert.ok(!validName(bad), String(bad));
+  // The names this game used to build are offered with the name field, for a child who would rather tap.
+  assert.deepEqual(rules.names, CUB_NAMES);
+  assert.deepEqual(CUB_NAMES.slice(0, 2), ["Little Spark", "Brave Ember"]);
+  assert.equal(new Set(CUB_NAMES).size, 8);
+  // And every name it could ever have put on the board still reads there as itself.
+  for (const a of NAME_A) for (const b of NAME_B) assert.equal(displayName(`${a} ${b}`, "en"), `${a} ${b}`);
+  // A name picked before the site had one for all games is carried over; a default nobody chose is not.
+  assert.equal(pickedName("Kind", "Comet"), "Kind Comet");
+  assert.equal(pickedName(null, "Lion"), "Little Lion");
+  assert.equal(pickedName("Nobody", "Lion"), "Little Lion");
+  assert.equal(pickedName(null, null), "");
   const journey = { id: "j-1", next: 2, total: 4000, stars: [3, 2] },
     record = makeRecord(journey, "Brave Ember");
   assert.deepEqual(record, { id: "j-1", playerName: "Brave Ember", score: 4000, places: 2, stars: 5, ruleset: RULESET });
   assert.ok(validRecord(record));
-  for (const change of [{ playerName: "Someone" }, { score: -1 }, { score: MAX_TOTAL[2] + 1 }, { score: 1.5 }, { places: 0 }, { places: 11 }, { stars: 1 }, { stars: 7 }, { ruleset: 2 }, { id: "" }])
+  assert.ok(validRecord({ ...record, playerName: "Someone" }) && validRecord({ ...record, playerName: "Anonymous" }), "any name the site allows");
+  for (const change of [{ playerName: "" }, { playerName: "x".repeat(17) }, { playerName: 7 }, { score: -1 }, { score: MAX_TOTAL[2] + 1 }, { score: 1.5 }, { places: 0 }, { places: 11 }, { stars: 1 }, { stars: 7 }, { ruleset: 2 }, { id: "" }])
     assert.ok(!validRecord({ ...record, ...change }), JSON.stringify(change));
   assert.ok(validRecord({ ...record, places: 10, stars: 30, score: MAX_TOTAL[10] }));
   assert.ok(compareRecords({ ...record, score: 5000 }, record) < 0);

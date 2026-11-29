@@ -9,8 +9,9 @@ import {
   points,
 } from '../games/leo_fire_evolution/ember/worlds.js';
 import { aliases, valid, rules, BOARD } from '../games/leo_fire_evolution/ember/board.js';
-import { createRankings } from '../js/rankings/rankings.js';
+import { createRankings, nameAllowed, cleanName } from '../js/rankings/rankings.js';
 import { fakeFirestore, fakeStorage } from './helpers/firestore.mjs';
+import { SITE_BLOCKLIST } from './helpers/blocklist.mjs';
 
 test('every world has a complete reachable trail, including all optional moths', () => {
   assert.equal(worlds.length, 10);
@@ -56,26 +57,33 @@ test('the score rewards exploration and never penalises a long trail', () => {
   for (const change of [
     { score: 1000000 },
     { world: 10 },
-    { alias: 'Unlisted' },
+    { alias: '' },
+    { alias: 'x'.repeat(17) },
+    { alias: 7 },
     { moths: 4 },
     { steps: -1 },
   ]) {
-    assert.ok(!valid({ ...record, ...change }));
+    assert.ok(!valid({ ...record, ...change }), JSON.stringify(change));
   }
 });
 
-test('a trail is kept on the device, and posting it is idempotent; rankings stay separate by world (stand-in database)', async () => {
+test('a trail is walked under the site\'s one name; the trail aliases are ideas for it', () => {
+  assert.ok(valid({ ...record, alias: 'Vincenz' }) && valid({ ...record, alias: 'Anonymous' }), 'any name the site allows');
+  assert.deepEqual(rules.names, aliases);
+  for (const name of aliases) assert.ok(nameAllowed(name, SITE_BLOCKLIST) && cleanName(name) === name, name);
+});
+
+test('a trail is kept on the device and goes to its board by itself, once; rankings stay separate by world (stand-in database)', async () => {
   const db = fakeFirestore();
   const rankings = createRankings(BOARD, rules, { storage: fakeStorage(), fetch: db.fetch, live: true });
-  // at the gate: kept, not sent
-  const kept = rankings.finish(record, { post: false });
-  await kept.done;
-  assert.equal(kept.message, 'Saved on this device.');
-  assert.equal(db.calls.length, 0);
-  // "Post score", twice (the first reply may have been lost)
+  // at the gate: kept and sent
   const posted = rankings.finish(record);
+  assert.deepEqual(rankings.device({ world: 1 }), [record], 'on the device at once');
   await posted.done;
   assert.equal(posted.state, 'saved');
+  assert.equal(posted.message, 'You are number 1 in the rankings.');
+  // sent again (the result of a trail is opened once more, or the first reply was lost): still one row
+  await rankings.finish(record).done;
   await rankings.submit(record);
   assert.deepEqual(db.rows('leaderboard_leo_fire_evolution_v1_world_1'), [{ id: record.id, alias: record.alias, steps: 47, moths: 3, score: 1003 }],
     'the row has the fields it always had, on the board of its world');
@@ -98,7 +106,7 @@ test('a failed submission can be retried and malformed records never reach the b
   await first.post();
   assert.equal(first.state, 'saved');
   assert.equal(db.rows('leaderboard_leo_fire_evolution_v1_world_1').length, 1);
-  const bad = rankings.finish({ ...record, id: 'd47ef1bb-e00f-4ce2-aac9-071d37486143', alias: 'invalid' });
+  const bad = rankings.finish({ ...record, id: 'd47ef1bb-e00f-4ce2-aac9-071d37486143', alias: '' });
   await bad.done;
   assert.equal(bad.state, 'invalid');
   assert.equal(db.rows('leaderboard_leo_fire_evolution_v1_world_1').length, 1);

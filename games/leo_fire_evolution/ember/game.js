@@ -18,7 +18,7 @@ import {
   portrait,
   castTrail,
 } from './art.js';
-import { aliases, rankings, postedLine } from './board.js?v=2';
+import { aliases, rankings, postedLine, player } from './board.js?v=2';
 
 const el = (id) => document.getElementById(id);
 const ctx = el('field').getContext('2d');
@@ -54,7 +54,6 @@ const fresh = (world) => ({
   steps: 0,
   finished: false,
   shared: false,
-  alias: aliases[0],
 });
 function usable(s) {
   if (!s || !worlds[s.world] || !Number.isInteger(s.world) || !/^[a-f0-9-]{36}$/.test(s.id)) return false;
@@ -66,7 +65,6 @@ function usable(s) {
     !tiles['#'].includes(s.cell) &&
     Number.isSafeInteger(s.steps) &&
     s.steps >= 0 &&
-    aliases.includes(s.alias) &&
     ['s', 'a', 'm'].every(
       (k) =>
         Array.isArray(s[k]) &&
@@ -257,14 +255,26 @@ function record() {
     steps: trail.steps,
     moths: trail.m.length,
     score: points(trail.m.length, trail.steps),
-    alias: trail.alias,
+    alias: player.recordName,
   };
 }
-// A finished trail is kept on this device by the site's rankings (see board.js).
-// It goes to its world board only when "Post score" is pressed.
-let kept = null;
+// A finished trail is kept on this device by the site's rankings (see board.js)
+// and, on whatthe.ai, goes to its world board by itself. What became of it is
+// said in the site's words, the same in every game.
+let kept = null,
+  sayKept = null; // the status line of the result that is open, if one is
 function remember() {
-  kept = rankings.finish(record(), { post: false });
+  const id = trail.id;
+  kept = rankings.finish(record(), {
+    onStatus(message, state) {
+      if (trail.id !== id) return;
+      if (state === 'saved' && !trail.shared) {
+        trail.shared = true;
+        keep();
+      }
+      sayKept?.(message);
+    },
+  });
 }
 function land() {
   for (const type of ['s', 'm']) {
@@ -535,14 +545,6 @@ el('restart').onclick = () => {
     true,
   );
 };
-function selectField(label, options, selected) {
-  const wrapper = element('label', label),
-    select = document.createElement('select');
-  for (const [value, name] of options) select.add(new Option(name, value));
-  select.value = selected;
-  wrapper.append(select);
-  return [wrapper, select];
-}
 function report() {
   const final = trail.world === 9,
     w = worlds[trail.world],
@@ -577,24 +579,15 @@ function report() {
         (final ? 'Leo carries the Eternal Flame.' : 'Beyond the gate lies ' + worlds[next].name + '.'),
     ),
   );
-  const [label, sel] = selectField(
-    'Trail alias',
-    aliases.map((a) => [a, a]),
-    trail.alias,
-  );
-  body.append(label);
-  sel.disabled = trail.shared;
-  sel.onchange = () => {
-    trail.alias = sel.value;
-    remember();
-    keep();
-  };
-  if (kept?.record.id !== trail.id) remember();
-  // What became of the score, in the same words as every game on whatthe.ai.
-  const status = element('p', trail.shared ? postedLine() : kept.message);
+  // What became of the score, in the same words as every game on whatthe.ai. A
+  // trail that reached its board on an earlier visit only says that it is there.
+  if (kept?.record.id !== trail.id && !trail.shared) remember();
+  const status = element('p', kept?.record.id === trail.id ? kept.message : postedLine());
   status.setAttribute('role', 'status');
   body.append(status);
-  const onward = action(
+  const token = dialogToken;
+  sayKept = (message) => dialogToken === token && (status.textContent = message);
+  action(
     final ? 'Play again' : 'Enter next world',
     () => {
       closeDialog();
@@ -605,30 +598,7 @@ function report() {
     },
     true,
   );
-  const share = action('Post score', () => {
-    const snapshot = record(),
-      token = dialogToken;
-    share.disabled = true;
-    sel.disabled = true; // the alias a trail was sent under is the one it keeps
-    onward.disabled = true;
-    ranks.disabled = true;
-    rankings.finish(snapshot, {
-      onStatus(message, state) {
-        if (dialogToken === token) status.textContent = message;
-        if (state === 'sending') return;
-        onward.disabled = false;
-        ranks.disabled = false;
-        if (state === 'saved' && trail.id === snapshot.id) {
-          trail.shared = true;
-          keep();
-        }
-        // Should it not get through, the button works again.
-        if (state === 'failed' && dialogToken === token) share.disabled = false;
-      },
-    });
-  });
-  share.disabled = trail.shared;
-  const ranks = action('Rankings', () => openBoard(trail.world));
+  action('Rankings', () => openBoard(trail.world));
 }
 // The rankings panel is the site's own, the same in every game on whatthe.ai. It opens on the board of one world.
 function openBoard(index) {
@@ -636,5 +606,9 @@ function openBoard(index) {
   rankings.open({ part: { world: index + 1 } });
 }
 el('ranks').onclick = () => openBoard(active ? trail.world : boardWorld);
+// The player's name is the one they have on the whole site. A trail alias picked here before
+// (the first on the list was only ever a default) becomes that name, unless they already have one.
+if (aliases.includes(saved?.alias) && saved.alias !== aliases[0]) player.offer(saved.alias);
+rankings.nameButton(el('player'));
 soundLabel();
 journal();

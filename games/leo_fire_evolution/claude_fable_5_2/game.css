@@ -318,12 +318,15 @@ h3 {
   margin-top: 16px;
   font-size: 15.5px;
 }
-.alias select {
+.alias button {
   min-height: 46px;
-  padding: 0 10px;
+  padding: 0 14px;
   border: 1px solid var(--f-line);
   border-radius: 12px;
   background: var(--plum-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
 }
 .credit {
   position: absolute;
@@ -372,10 +375,7 @@ dialog {
   width: min(720px, calc(100vw - 20px));
 }
 @media (max-width: 620px) {
-  .alias > span {
-    flex-basis: 100%;
-  }
-  .alias select {
+  .alias button {
     flex: 1;
   }
   .card.title {
@@ -484,7 +484,7 @@ dialog {
   .alias {
     margin-top: 8px;
   }
-  .alias select {
+  .alias button {
     min-height: 40px;
   }
   #share-status {

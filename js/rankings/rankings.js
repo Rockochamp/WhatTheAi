@@ -76,8 +76,10 @@ const TEXT = {
     scope: "Scores count for this edition only.",
     playingAs: "Playing as",
     change: "Change name",
+    nameTitle: "Your name",
     nameLabel: "Your name in the rankings",
     nameHelp: "Up to 16 characters. New scores use it in every game on whatthe.ai.",
+    nameIdeas: "Or pick one",
     nameBlocked: "Please pick a different name.",
     save: "Save name",
     cancel: "Cancel",
@@ -113,8 +115,10 @@ const TEXT = {
     scope: "Die Punkte zählen nur für diese Ausgabe.",
     playingAs: "Du spielst als",
     change: "Namen ändern",
+    nameTitle: "Dein Name",
     nameLabel: "Dein Name in der Rangliste",
     nameHelp: "Bis zu 16 Zeichen. Neue Ergebnisse tragen ihn in jedem Spiel auf whatthe.ai.",
+    nameIdeas: "Oder such dir einen aus",
     nameBlocked: "Bitte wähle einen anderen Namen.",
     save: "Namen speichern",
     cancel: "Abbrechen",
@@ -294,6 +298,16 @@ export function createPlayer({ storage, blocklist } = {}) {
       unsaved = saved.set(PLAYER_KEY, name) ? null : name;
       for (const fn of listeners) fn(name);
       return { ok: true, name };
+    },
+    /**
+     * A name the player chose in one game before the site had one name for all
+     * of them. It becomes their name unless they already have one, or have
+     * said they want none.
+     */
+    offer(raw) {
+      if (unsaved !== null || saved.get(PLAYER_KEY) !== null || read()) return false;
+      const name = cleanName(raw);
+      return !!name && name !== ANONYMOUS && this.set(name).ok;
     },
     subscribe(fn) {
       listeners.add(fn);
@@ -486,6 +500,8 @@ const count = (n, lang) => Math.floor(n).toLocaleString(words(lang).locale);
  *        or two. Shown under the lists.
  * @param {(read: (key: string) => any) => object[]} [rules.adopt]  Old device records kept in a
  *        shape of their own, as records. They stay on the device; nothing is sent again.
+ * @param {string[]} [rules.names]  Names the game likes to offer. Whoever would rather not type
+ *        one can take one of these with a tap; it is the same site-wide name either way.
  * @param {string | (() => string)} [rules.lang]  "en" or "de".
  * @param {object} [env]  For tests: { storage, fetch, live, player }.
  */
@@ -499,7 +515,7 @@ export function createRankings(board, rules, env = {}) {
   const order = board.order ?? "score";
   const keep = board.keep ?? 10;
   const deviceKey = `whattheai.rankings.${board.id}`;
-  if (board.names !== "picker") wantBlocklist();
+  wantBlocklist();
 
   /** The number a board is sorted by, as it is stored. */
   const orderOf = (record) => (rules.wire ? rules.wire(record) : record)[order];
@@ -793,9 +809,9 @@ export function createRankings(board, rules, env = {}) {
    * Call once when a game ends. Keeps the result on this device and, on the
    * live site, sends it to its board. `onStatus(message, state)` receives the
    * line for the result screen, in the same words in every game.
-   * With `post: false` nothing is sent until the returned `post()` is called.
+   * The returned `post()` sends it once more, for a "try again" button.
    */
-  function finish(record, { post = true, onStatus = () => {} } = {}) {
+  function finish(record, { onStatus = () => {} } = {}) {
     const text = words(lang());
     const result = { record, state: "invalid", message: "", place: null, first: false, improved: false, persisted: false };
     const say = (state, message) => {
@@ -839,7 +855,6 @@ export function createRankings(board, rules, env = {}) {
       );
       return result.done;
     };
-    if (!post) return idle("device", local);
     result.post();
     return result;
   }
@@ -852,7 +867,7 @@ export function createRankings(board, rules, env = {}) {
     return {
       id: record.id,
       place: count(index + 1, lang()),
-      name: board.names === "picker" ? cleanName(record[nameField], 40) : displayName(record[nameField], lang()),
+      name: displayName(record[nameField], lang()),
       detail: cells.detail ?? "",
       // A board sorted by a number of its own making (points and time in one) says what its score is in `row`.
       score: cells.score ?? (Number.isFinite(record[order]) ? count(record[order], lang()) : ""),
@@ -861,9 +876,10 @@ export function createRankings(board, rules, env = {}) {
   /**
    * Opens the rankings. scope: "everyone", "today" or "device"; by default,
    * and for a scope this board does not have, the shared board on the live
-   * site and this device's records elsewhere.
+   * site and this device's records elsewhere. With `name: true` it opens as
+   * the small sheet that asks for the player's name, and closes when that is done.
    */
-  function open({ scope, part = null, onClose } = {}) {
+  function open({ scope, part = null, onClose, name = false } = {}) {
     const text = words(lang());
     const tabs = [["everyone", text.everyone]];
     if (board.daily) tabs.unshift(["today", text.today]);
@@ -880,7 +896,9 @@ export function createRankings(board, rules, env = {}) {
         options: menu.options.map(([value, label]) => [String(value), typeof label === "function" ? label(lang()) : label]),
         value: String((part ?? (last ? partOf(last.record) : null) ?? {})[menu.key] ?? menu.options[0][0]),
       })),
-      player: board.names === "picker" ? null : who,
+      player: who,
+      names: rules.names ?? [],
+      naming: name,
       onClose,
       /** The rows of one tab, and the lines under them. */
       async rows({ tab, part: chosen, limit }) {
@@ -921,6 +939,35 @@ export function createRankings(board, rules, env = {}) {
     });
   }
 
+  /**
+   * For a game without a name field: makes one of the game's own buttons the
+   * place where the player's name shows and changes ("Playing as Mira"). The
+   * button keeps the game's look; pressing it opens the site's name sheet.
+   * Returns { refresh, stop }; call refresh() when the page changes language.
+   */
+  function nameButton(button, { onOpen, onClose } = {}) {
+    const refresh = () => {
+      const text = words(lang());
+      const name = who.name || text.anonymous;
+      button.textContent = `${text.playingAs} ${name}`;
+      button.setAttribute("aria-label", `${text.playingAs} ${name}. ${text.change}`);
+    };
+    const press = () => {
+      onOpen?.();
+      open({ name: true, onClose });
+    };
+    refresh();
+    const unsubscribe = who.subscribe(refresh);
+    button.addEventListener("click", press);
+    return {
+      refresh,
+      stop() {
+        unsubscribe();
+        button.removeEventListener("click", press);
+      },
+    };
+  }
+
   if (live() && typeof setTimeout === "function" && !env.fetch) setTimeout(() => flush().catch(() => {}), 2500);
 
   return {
@@ -936,6 +983,7 @@ export function createRankings(board, rules, env = {}) {
     total,
     flush,
     open,
+    nameButton,
     /** The result of the last finished game, if any. */
     get last() {
       return last;

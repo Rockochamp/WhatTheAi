@@ -1,7 +1,7 @@
 import { CIRCUITS, RACERS, INPUT, STEP, createRace, position, result, step } from './sim.js?v=2';
 import { RaceView, drawMap, spriteURL } from './render.js?v=2';
 import { RaceSound } from './audio.js?v=2';
-import { ALIASES, rankings } from './board.js?v=3';
+import { ALIASES, rankings, player } from './board.js?v=3';
 import { FACES, MOVES, createCube, faceColors, solved, turn } from './cube.js';
 
 const $ = id => document.getElementById(id);
@@ -24,7 +24,6 @@ const preferences = {
   sound: storage.sound !== false,
   music: storage.music !== false,
   reduced: storage.reduced ?? matchMedia('(prefers-reduced-motion: reduce)').matches,
-  alias: ALIASES.includes(storage.alias) ? storage.alias : ALIASES[0],
   best: typeof storage.best === 'object' && storage.best ? storage.best : {},
 };
 function save() {
@@ -36,11 +35,6 @@ function el(tag, text, style) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
   if (style) node.className = style;
-  return node;
-}
-function option(label, value = label) {
-  const node = el('option', label);
-  node.value = value;
   return node;
 }
 function pressed(button, value) { button.setAttribute('aria-pressed', String(value)); }
@@ -82,8 +76,6 @@ function createGarage() {
     button.addEventListener('click',() => { menuTap(); preferences.course = course; refreshGarage(); save(); });
     $('courses').append(button);
   }
-  for (const name of ALIASES) $('alias').append(option(name));
-  $('alias').value = preferences.alias;
   for (const button of all('[data-mode]')) button.addEventListener('click',() => {
     menuTap();
     preferences.mode = button.dataset.mode;
@@ -339,13 +331,13 @@ function finish() {
     ['Gesamtpunktzahl',count(score.score)],
   ];
   $('finish-stats').replaceChildren(...finishRows.flatMap(([label,value]) => [el('dt',label),el('dd',value)]));
-  $('submit-score').hidden = score.timeout;
-  $('submit-score').querySelector('button').disabled = false;
-  $('alias').disabled = false;
   $('finish-status').textContent = score.timeout ? 'Für die Weltrangliste zählt ein vollständiges Rennen.' : '';
-  finalRecord = { ...score, course:race.circuit.id, mode:race.mode, racer:race.racer.id, id:crypto.randomUUID() };
-  // A finished race is kept on this device. It goes to the world board when the button is pressed.
-  if (!score.timeout) rankings.finish({ ...finalRecord, playerName:preferences.alias }, { post:false });
+  const record = finalRecord = { ...score, course:race.circuit.id, mode:race.mode, racer:race.racer.id, id:crypto.randomUUID() };
+  // A finished race is kept on this device and, on whatthe.ai, goes to its board by itself.
+  // What became of it is said in the site's words, the same in every game.
+  if (!score.timeout) rankings.finish({ ...record, playerName:player.recordName }, {
+    onStatus(message) { if (record === finalRecord) $('finish-status').textContent = message; },
+  });
   show('finish');
 }
 
@@ -356,26 +348,10 @@ function openBoard(fromFinish = false) {
   rankings.open({ part:{ course:shown.course, mode:shown.mode } });
 }
 
-$('submit-score').addEventListener('submit',event => {
-  event.preventDefault();
-  const record = finalRecord;
-  if (!record || record.timeout) return;
-  const button = event.currentTarget.querySelector('button');
-  button.disabled = true;
-  $('alias').disabled = true;
-  // What became of the race is said in the site's words. Should it not get through, the button works again.
-  rankings.finish({ ...record, playerName:$('alias').value }, {
-    onStatus(message,state) {
-      if (record !== finalRecord) return;
-      $('finish-status').textContent = message;
-      if (state === 'failed') {
-        button.disabled = false;
-        $('alias').disabled = false;
-      }
-    },
-  });
-});
-$('alias').addEventListener('change', () => { preferences.alias = $('alias').value; save(); });
+// The racer's name is the one they have on the whole site. A race name picked here before
+// (the first on the list was only ever a default) becomes that name, unless they already have one.
+if (ALIASES.includes(storage.alias) && storage.alias !== ALIASES[0]) player.offer(storage.alias);
+rankings.nameButton($('player-name'), { onOpen: menuTap });
 
 let puzzle, history;
 function scramble(size) {

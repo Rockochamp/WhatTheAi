@@ -1,11 +1,14 @@
 # What the Ai rankings
 
 One ranking system for every game on whatthe.ai. Each game still decides what a result is and how two
-results compare, because that is part of the game. Everything around it is the same everywhere:
+results compare, because that is part of the game. Everything around it works the same way in every
+edition of every game, and every edition has a board:
 
 - **The player's name.** One name for the whole site, kept on the device (`whattheai.player`). It is
-  optional and up to 16 characters; without one a result is listed as Anonymous. A name typed into any
-  game is the name in all of them.
+  optional and up to 16 characters; without one a result is listed as Anonymous. A name given in any
+  game is the name in all of them. No game has a name mechanic of its own.
+- **Saving.** A finished game is kept on the device and sent to its board by itself. No game asks
+  first.
 - **Records on the device.** The ten best results per board, kept in the browser.
 - **The shared boards.** Each edition keeps the Firestore collection it always had, with the same
   fields in every row, so no score was lost and none had to be moved.
@@ -51,8 +54,20 @@ rankingsButton.onclick = () => rankings.open();          // or { scope: "device"
 
 `finish` keeps the result on the device and, on the live site, sends it. `onStatus` receives the line
 for the result screen and a state: `sending`, `saved`, `failed` (kept, and sent again on a later
-visit), `refused`, `preview` (not on whatthe.ai) or `device` (when called with `post: false`; the
-returned `post()` sends it later, as the children's games do when their button is pressed).
+visit), `refused` or `preview` (not on whatthe.ai). The returned `post()` sends the result once more,
+for a "try again" button.
+
+A game without a name field does not get one built for it. It gives one of its own buttons to the
+rankings instead:
+
+```js
+rankings.nameButton(button);   // reads "Playing as Mira"; pressing it opens the site's name sheet
+```
+
+The sheet is the panel, opened only for the name. A game made for small children can pass
+`names: [...]` in its rules: those names are offered on the sheet, and one tap takes one, so nobody
+has to type. Leo's games do this with the names they used to offer as the only choice. Whether typed
+or tapped, it is the same site-wide name.
 
 Pages that are one classic script load the module with `import()` and keep playing if it fails; see
 `games/cosmic_dodge/cosmic_dodge_chatgpt_o3_mini_high.html` or `games/kenai/grokbot/rank.js`.
@@ -73,6 +88,7 @@ Pages that are one classic script load the module with `import()` and keep playi
 | `ceiling` | The most the board's ordering field can really be. Rows above it are neither listed nor counted. |
 | `about` | How a score is made, in a sentence or two. Shown under the lists. |
 | `adopt(read)` | Device records an edition kept in a shape of its own, as records. |
+| `names` | Names the game offers on the name sheet, to take with a tap. |
 | `lang` | `"en"`, `"de"`, or a function returning one. |
 
 ### Adding a board (`boards.js`)
@@ -114,11 +130,11 @@ test) results stay on the device and the panel says so.
 `node --test tests/rankings.test.mjs` covers this folder, and each edition's test file covers its
 rules. `tests/helpers/firestore.mjs` is a stand-in database kept in memory; nothing in the tests
 reaches the real one. `tests/rankings_wiring.test.mjs` checks that every edition is connected the
-same way.
+same way: that every edition of every game in `seo/catalog.json` has a board, that none shares one,
+that none holds a result back until a button is used, and that none has a name list of its own.
 
 ## Not part of this
 
-- Banana Survivors by Gemini 3 Pro and Leos Smash Racer by Astra 6.2 have no online board.
 - `js/fable/kit.js` still contains the board code the Claude editions used before (`createBoard`).
   Nothing imports it any more. It was left in place because that file is imported under one address by
   some twenty-five scripts; remove it the next time the kit gets a new version.

@@ -16,8 +16,6 @@
 //   daily       A second collection for the game's shared daily run.
 //   nameField   Default "playerName".
 //   nameMax     Set on boards that used to take ten characters.
-//   names       "picker" where the game offers names to choose from and
-//               nobody types one (the games made for small children).
 //   oldKeys     Where the edition kept device records before; read once.
 //   oldSent     Where it kept the ids of its own rows on the board; read once,
 //               so those rows are still marked as the player's.
@@ -147,6 +145,16 @@ const boards = {
     nameMax: 10,
     oldKeys: ["banana_survivors_grok_4_6_device_v3"],
   },
+  // The first Banana Survivors. It has no points, so a run is ranked by its kills.
+  "banana_survivors/gemini_3_pro": {
+    ...BANANA,
+    edition: "Gemini 3 Pro",
+    collection: "leaderboard_banana_survivors_gemini_3_pro_v1",
+    order: "kills",
+    stamp: { version: "gemini_3_pro" },
+    stats: { doc: "stats_banana_survivors_gemini_3_pro_v1", gameTitle: "banana_survivors", version: "gemini_3_pro" },
+    noun: { en: ["run", "runs"], de: ["Runde", "Runden"] },
+  },
 
   /* Ken.AI */
   "kenai/claude_fable_5_2": { ...KEN, ...claude("kenai", "kenai") },
@@ -163,7 +171,6 @@ const boards = {
   "leo_smash_race/claude_fable_5_2": {
     ...RACER,
     ...claude("leo_smash_race", "leo_smash_race"),
-    names: "picker",
   },
   "leo_smash_race/grokbot": {
     ...RACER,
@@ -171,7 +178,6 @@ const boards = {
     collection: "leaderboard_leo_smash_race_grokbot_v1",
     stamp: { version: "grokbot" },
     stats: { doc: "stats_leo_smash_race_grokbot_v1", gameTitle: "leo_smash_race", version: "grokbot" },
-    names: "picker",
     oldSent: ["leo.v1.myRanks"],
   },
   // One board per course and class. The name is from before the game was renamed.
@@ -181,7 +187,14 @@ const boards = {
     collection: "leaderboard_smarleos_smash_racer_sol_v1_{course}_{mode}",
     order: "order",
     timestamp: false,
-    names: "picker",
+  },
+  // Ricochet Rally. One board per table.
+  "leo_smash_race/astra_6_2": {
+    ...RACER,
+    edition: "GPT 6.2 Astra",
+    collection: "leaderboard_leo_smash_race_astra_6_2_v1_{table}",
+    stamp: { version: "astra_6_2" },
+    stats: { doc: "stats_leo_smash_race_astra_6_2_v1", gameTitle: "leo_smash_race", version: "astra_6_2" },
   },
 
   /* Leo’s Fire Evolution */
@@ -191,7 +204,6 @@ const boards = {
     ...FIRE,
     ...claude("leo_fire_evolution", "leo_fire_evolution"),
     noun: { en: ["journey", "journeys"], de: ["Reise", "Reisen"] },
-    names: "picker",
     fetch: 100,
     placement: false,
     total: false,
@@ -203,7 +215,6 @@ const boards = {
     collection: "leaderboard_leo_fire_evolution_v1_world_{world}",
     nameField: "alias",
     timestamp: false,
-    names: "picker",
     noun: { en: ["trail", "trails"] },
   },
 };

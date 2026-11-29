@@ -10,7 +10,6 @@ const mq = matchMedia('(prefers-reduced-motion: reduce)');
 const settings = Object.assign({ assist: true, reduced: mq.matches, pro: false, name: '', vehicle: 'dragster', track: 'toyroom', unlockAll: false }, store.get('settings', {}));
 const prog = Object.assign({ stars: 0, cubeSolves: 0, best: {}, races: 0 }, store.get('progress', {}));
 const saveSettings = () => store.set('settings', settings), saveProg = () => store.set('progress', prog);
-const NAMES = ['', 'Leo', 'Turbo Leo', 'Rocket Kid', 'Smash Star', 'Speedy', 'Super Pilot', 'Bibi Rider', 'Night Racer', 'Sky Hero'];
 const QS = new URLSearchParams(location.search);
 const LANE_GAP = 52;
 
@@ -679,16 +678,12 @@ function applyReduced() { document.documentElement.classList.toggle('reduced', !
 
 // title
 function buildTitle() {
-  const box = $('#names'); box.innerHTML = '';
-  NAMES.forEach(n => { const b = document.createElement('button'); b.className = 'chip'; b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(settings.name === n)); b.textContent = n || 'No name';
-    b.onclick = () => { settings.name = n; saveSettings(); AU.unlock(); AU.play('tap'); buildTitle(); toggleNames(false); }; box.appendChild(b); });
-  $('#bName').textContent = settings.name ? 'Name: ' + settings.name + ' ✎' : 'Pick a name';
   $('#oAssist').checked = settings.assist; $('#oMotion').checked = settings.reduced; $('#oPro').checked = settings.pro; $('#oUnlock').checked = settings.unlockAll;
   const b = prog.best, rows = SIM.TRACKS.filter(t => b[t.id]).map(t => `<span>🏆 ${t.name}: <b>${b[t.id]}</b></span>`);
   $('#bests').innerHTML = (prog.stars ? `<span>⭐ ${prog.stars} stars</span>` : '') + rows.join('');
 }
-function toggleNames(open) { const box = $('#names'), b = $('#bName'); open = open == null ? box.classList.contains('hidden') : open; box.classList.toggle('hidden', !open); b.setAttribute('aria-expanded', String(open)); }
-$('#bName').onclick = () => { AU.unlock(); AU.play('tap'); toggleNames(); };
+// The racer's name is the one they have on the whole site (see rank.js); '' until they have one.
+const racerName = () => (RK ? RK.player.name : '');
 $('#oAssist').onchange = e => { settings.assist = e.target.checked; saveSettings(); };
 $('#oMotion').onchange = e => { settings.reduced = e.target.checked; saveSettings(); applyReduced(); };
 $('#oPro').onchange = e => { settings.pro = e.target.checked; saveSettings(); };
@@ -775,8 +770,8 @@ function cubeMove(m, help) {
   if (!help && C.pz.moves >= 6) $('#bHelp').classList.remove('hidden');
   if (solvedNow) { C.done = true; setTimeout(cubeWin, 360); }
 }
-function cubeWin() { const C = cubeState; prog.cubeSolves++; saveProg(); AU.play('solve'); setTimeout(() => AU.play('firework'), 300); AU.say(settings.name ? 'You did it, ' + settings.name + '!' : 'You did it!');
-  $('#cubeWinT').textContent = settings.name ? `You did it, ${settings.name}!` : 'You did it!'; $('#cubeWin').classList.remove('hidden'); $('#arrows').classList.add('hidden'); $('#bHelp').classList.add('hidden');
+function cubeWin() { const C = cubeState; prog.cubeSolves++; saveProg(); AU.play('solve'); setTimeout(() => AU.play('firework'), 300); AU.say(racerName() ? 'You did it, ' + racerName() + '!' : 'You did it!');
+  $('#cubeWinT').textContent = racerName() ? `You did it, ${racerName()}!` : 'You did it!'; $('#cubeWin').classList.remove('hidden'); $('#arrows').classList.add('hidden'); $('#bHelp').classList.add('hidden');
   for (let i = 0; i < (reduced() ? 2 : 6); i++) setTimeout(() => firework(), i * 280);
   clearTimeout(C.auto); C.auto = setTimeout(() => { if (mode === 'cube' && cubeState === C) startRace(true); }, 5000); }
 function firework() { const C = cubeState; if (!C) return; const x = rand(cW * 0.2, cW * 0.8), y = rand(cH * 0.15, cH * 0.5), col = ['#ff4d6d', '#ffd23f', '#2ec4b6', '#4361ee', '#9b5cf0'][Math.random() * 5 | 0];
@@ -826,39 +821,33 @@ $('#pMotion').onchange = e => { settings.reduced = e.target.checked; if (race) r
 $('#bQuit').onclick = () => { paused = false; $('#pause').classList.add('hidden'); showTitle(); };
 
 /* ---------------- party ---------------- */
-let lastSummary = null, submitted = false;
+let lastSummary = null;
 function showParty() {
-  const S = SIM.summary(race); lastSummary = S; submitted = false; setMode('party'); show('party'); AU.engineStop(); AU.musicStop(); keepRace(S);
+  const S = SIM.summary(race); lastSummary = S; setMode('party'); show('party'); AU.engineStop(); AU.musicStop(); $('#pRank').textContent = ''; keepRace(S);
   const newBest = S.score > (prog.best[S.track] || 0); if (newBest) prog.best[S.track] = S.score; prog.stars += S.award; prog.races++; saveProg();
   $('#pMedal').textContent = ['🥇', '🥈', '🥉'][S.place - 1] || '🏅';
-  $('#pTitle').textContent = settings.name ? `You did it, ${settings.name}!` : 'You did it!';
+  $('#pTitle').textContent = racerName() ? `You did it, ${racerName()}!` : 'You did it!';
   $('#pBreak').innerHTML = `<li><span>💥 Smash points</span><b>${S.smashPts}</b></li><li><span>⭐ Stars ${S.stars} × 20</span><b>${S.starPts}</b></li><li class="sharp"><span>🎯 Sharp Shots ${S.shots} × 25</span><b>${S.shotPts}</b></li>${S.shots >= 10 ? '<li class="sharp-medal"><span>🏅 Sharp Shooter!</span><b></b></li>' : ''}<li><span>🏁 ${['1st', '2nd', '3rd'][S.place - 1]} place</span><b>${S.placeBonus}</b></li><li><span>🔨 ${S.smashes} smashes · best combo x${S.bestMult}</span><b></b></li><li class="tot"><span>Total</span><b>${S.score}</b></li>`;
   $('#pBest').textContent = newBest ? '🏆 New best on ' + race.track.name + '!' : 'Best on ' + race.track.name + ': ' + prog.best[S.track];
   const st = $$('#pAward .st'); st.forEach(s => s.classList.remove('on'));
   st.forEach((s, i) => { if (i < S.award) setTimeout(() => { s.classList.add('on'); AU.play('star'); }, 450 + i * 420); });
-  AU.say(settings.name ? 'You did it, ' + settings.name + '!' : 'You did it!');
-  $('#bSubmit').classList.toggle('hidden', !(RK && RK.live)); $('#bSubmit').disabled = false; $('#bSubmit').classList.remove('holding'); $('#pRank').textContent = '';
+  AU.say(racerName() ? 'You did it, ' + racerName() + '!' : 'You did it!');
   confetti(reduced() ? 40 : 140, race.p.x + 300, 1, 200);
   setTimeout(() => $('#bAgain').focus(), 60);
 }
 $('#bAgain').onclick = () => { AU.unlock(); AU.play('tap'); showCube(); };
 $('#bNewHero').onclick = () => { AU.play('tap'); showPick(); };
 /* rankings: the site's own, the same in every game on whatthe.ai (see rank.js) */
-let RK = null, lastResult = null; window.LEORANK.ready.then(site => { RK = site; });
-// A finished race is kept on this device. It goes to the world board only when the button below is held.
-function keepRace(S) { lastResult = null; if (!RK) return; const mine = lastSummary;
-  lastResult = RK.rankings.finish({ id: RK.newId(), ruleset: window.LEORANK.RULESET, playerName: settings.name || 'Racer', score: Math.max(0, Math.round(S.score)), track: S.track, vehicle: S.vehicle, place: S.place, stars: S.stars, award: S.award },
-    { post: false, onStatus(message, state) { if (mine !== lastSummary || state === 'device' || state === 'preview') return; $('#pRank').textContent = message;
-      // What became of the score, in the site's words. Should it not get through, the button can be held again.
-      if (state === 'failed') { submitted = false; $('#bSubmit').disabled = false; } } }); }
-function submitScore() { if (!lastResult || !lastSummary || submitted) return; submitted = true; $('#bSubmit').disabled = true; lastResult.post(); }
-// hold-to-confirm (1.5 s) so a tapping child never posts by accident
-const bS = $('#bSubmit'); let holdT = 0;
-const holdStart = e => { if (e) e.preventDefault(); if (submitted || bS.disabled) return; bS.classList.add('holding'); $('#pRank').textContent = 'Keep holding…'; clearTimeout(holdT); holdT = setTimeout(() => { bS.classList.remove('holding'); submitScore(); }, 1500); };
-const holdEnd = () => { if (!bS.classList.contains('holding')) return; bS.classList.remove('holding'); clearTimeout(holdT); if (!submitted) $('#pRank').textContent = 'Hold the button to put your score on the world board.'; };
-bS.addEventListener('pointerdown', holdStart); ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => bS.addEventListener(n, holdEnd));
-bS.addEventListener('keydown', e => { if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) holdStart(e); }); bS.addEventListener('keyup', e => { if (e.code === 'Enter' || e.code === 'Space') holdEnd(); });
-bS.addEventListener('click', e => e.preventDefault()); bS.addEventListener('contextmenu', e => e.preventDefault());
+let RK = null;
+window.LEORANK.ready.then(site => { RK = site; if (!site) return;
+  // A name picked in this game before becomes the racer's name on the site, unless they already have one.
+  site.player.offer(settings.name);
+  $('#bName').classList.remove('hidden'); site.rankings.nameButton($('#bName'), { onOpen() { AU.unlock(); AU.play('tap'); } }); });
+// A finished race is kept on this device and, on whatthe.ai, goes to the world board by itself.
+// What became of it is said in the site's words, the same in every game.
+function keepRace(S) { if (!RK) return; const mine = lastSummary;
+  RK.rankings.finish({ id: RK.newId(), ruleset: window.LEORANK.RULESET, playerName: RK.player.recordName, score: Math.max(0, Math.round(S.score)), track: S.track, vehicle: S.vehicle, place: S.place, stars: S.stars, award: S.award },
+    { onStatus(message) { if (mine === lastSummary) $('#pRank').textContent = message; } }); }
 function openBoard() { window.LEORANK.ready.then(site => site && site.rankings.open()); }
 $('#bBoard').onclick = openBoard;
 
@@ -869,6 +858,6 @@ showTitle(); requestAnimationFrame(frame);
 // test hooks (used by the screenshot/QA scripts; harmless for players)
 window.LEOGAME = { flyCheck() { const R = race; if (!R) return null; const P = R.p, sp = ART.get(vehSprite(R)), k = kL(P.laneF), w = raceWu(R, vehSprite(R)) * view.s * k, h = w * sp.h / sp.w;
     const yA = laneY(P.laneF) - P.z * view.s * k, limit = (hudBottom || 70) + H * 0.12; return { z: Math.round(P.z), maxZ: Math.round(R.maxZ || 0), spriteTop: Math.round(yA - h * sp.ay), limit: Math.round(limit), hudBottom: Math.round(hudBottom), H, camZ: Math.round(camZ), roadY: Math.round(laneY(1)) }; },
-  submitScore, fireDown, fireUp, get view() { return view; }, get mode() { return mode; }, get race() { return race; }, settings, prog, startRace, showCube, showPick, showTitle, showParty, cubeMove, get cube() { return cubeState; }, input, setPause };
+  fireDown, fireUp, get view() { return view; }, get mode() { return mode; }, get race() { return race; }, settings, prog, startRace, showCube, showPick, showTitle, showParty, cubeMove, get cube() { return cubeState; }, input, setPause };
 if (QS.get('screen') === 'pick') showPick();
 })();

@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#1c2340" />
     <link rel="icon" href="/images/favicon.ico" />
     <link rel="preload" href="/fonts/fredoka-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="game.css?v=2" />
+    <link rel="stylesheet" href="game.css?v=3" />
     <script type="module" src="game.js?v=3"></script>
 <title>Leos Smash Racer — Claude Fable 5.2 | What the Ai</title>
 <meta name="description" content="Play Leos Smash Racer by Claude Fable 5.2: a 3D toy road for small children. Smash block towers, chain up to ×5, boost past seven rivals. English and German." />
@@ -49,9 +49,7 @@
           <div class="picks tracks" id="tracks" role="radiogroup" aria-label="Road"></div>
           <label class="helper"><input type="checkbox" id="assist" checked /> <span data-t="helper">Helper on: the car steers a little by itself</span></label>
           <div class="alias">
-            <span data-t="alias">Racing name:</span>
-            <select id="alias-a" aria-label="First word"></select>
-            <select id="alias-b" aria-label="Second word"></select>
+            <button id="btn-name" type="button"></button>
           </div>
           <div class="go-row">
             <button class="primary" id="btn-cube" type="button" data-t="cubeFirst">Cube first, for a full boost</button>

@@ -1,12 +1,13 @@
 // The world board of Leos Smash Racer: one board per course and class. The
-// races kept on this device, the boards and the rankings panel are the site's
-// own (js/rankings). A public race name comes from the list below, and a race
-// goes to its board only when the button on the finish screen is pressed.
-import { createRankings, words } from '../../../js/rankings/rankings.js?v=1';
+// races kept on this device, the boards, the racer's name and the rankings
+// panel are the site's own (js/rankings). A racer drives under the name they
+// have on the whole site, and every finished race goes to its board by itself.
+import { createRankings, words, player } from '../../../js/rankings/rankings.js?v=1';
 import { BOARDS } from '../../../js/rankings/boards.js?v=1';
 import { COURSES, RACERS } from './sim.js?v=2';
 
 export const BOARD = BOARDS['leo_smash_race/sol'];
+// The race names this game has always offered. They used to be the only ones; now they are ideas.
 export const ALIASES = ['Dino Driver', 'Turbo Leo', 'Nitro Ninja', 'Smash Star', 'Sky Pilot', 'Boxenblitz', 'Night Racer', 'Drift Kid', 'Komet', 'Rennfuchs'];
 const MODES = [['crew', 'Crew'], ['pro', 'Pro']];
 
@@ -18,7 +19,7 @@ export function orderKey(score, time) {
 export function validRecord(r) {
   return !!r && Number.isSafeInteger(r.score) && r.score >= 0 && r.score <= 200000
     && Number.isSafeInteger(r.time) && r.time >= 14000 && r.time <= 240000
-    && ALIASES.includes(r.playerName) && RACERS.some(racer => racer.id === r.racer)
+    && typeof r.playerName === 'string' && r.playerName.length > 0 && r.playerName.length <= 16 && RACERS.some(racer => racer.id === r.racer)
     && COURSES.some(course => course.id === r.course) && MODES.some(([id]) => id === r.mode);
 }
 
@@ -43,6 +44,8 @@ export const rules = {
     ? { id: row.id, playerName: row.playerName, racer: row.racer, score: row.score, time: row.time, course: part?.course, mode: part?.mode }
     : null),
   row: r => ({ score: r.score.toLocaleString(words('de').locale), detail: RACERS.find(racer => racer.id === r.racer).name + ', ' + clock(r.time) }),
+  names: ALIASES,
   ceiling: orderKey(200000, 14000),
 };
 export const rankings = createRankings(BOARD, rules);
+export { player };

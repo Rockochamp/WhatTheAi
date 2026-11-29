@@ -4,7 +4,7 @@
 import { prefs, formatInt, runId, clamp, Sound, Sequencer, midi } from "../../../js/fable/kit.js?v=1";
 import { Visit, FORMS, PLACES, POINTS, STEP, guide } from "./world.js?v=1";
 import { Renderer, portrait } from "./render.js?v=1";
-import { rankings, rules, makeRecord, NAME_A, NAME_B } from "./records.js?v=3";
+import { rankings, rules, makeRecord, player, pickedName } from "./records.js?v=3";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("leoFireFable.");
@@ -25,7 +25,6 @@ const TEXT = {
     ranks: "Rankings",
     roar: "Roar",
     points: "points",
-    alias: "Name for the board:",
     again: "A new journey",
     next: "On to the next place",
     stop: "End the journey here",
@@ -65,7 +64,6 @@ const TEXT = {
     ranks: "Bestenliste",
     roar: "Brüll",
     points: "Punkte",
-    alias: "Name für die Tafel:",
     again: "Eine neue Reise",
     next: "Weiter zum nächsten Ort",
     stop: "Die Reise hier beenden",
@@ -128,9 +126,11 @@ function say(text, seconds = 4) {
   if (text && seconds) sayTimer = setTimeout(() => ($("say").textContent = ""), seconds * 1000);
 }
 
+let nameButton = null; // the title card's "Playing as …" button, in the page's language
 function applyLanguage() {
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
+  nameButton?.refresh();
   $("btn-lang").textContent = t("langButton");
   $("btn-lang").setAttribute("aria-label", t("langLabel"));
   $("btn-start").textContent = journey.next ? t("resume")(journey.next + 1) : t("start");
@@ -249,7 +249,7 @@ function finishVisit() {
   store.set("known", String(known));
   const last = journey.next >= PLACES.length;
   if (!last) store.setJson("journey", journey);
-  shareJourney(makeRecord(journey, alias()));
+  shareJourney(makeRecord(journey, player.recordName));
   setTimeout(() => {
     if (visit !== v) return;
     $("done-title").textContent = t("lit")(v.world.name[lang]);
@@ -284,7 +284,6 @@ function finishVisit() {
     $("btn-next").focus();
   }, 1500);
 }
-const alias = () => `${$("alias-a").value} ${$("alias-b").value}`;
 // After every place the journey so far is kept on this device and, on
 // whatthe.ai, goes to the rankings by itself.
 function shareJourney(record) {
@@ -304,11 +303,10 @@ function showEnd() {
   startDemo();
   setState("end");
 }
-for (const [sel, list, key] of [[$("alias-a"), NAME_A, "aliasA"], [$("alias-b"), NAME_B, "aliasB"]]) {
-  for (const word of list) sel.append(new Option(word, word));
-  if (list.includes(store.get(key))) sel.value = store.get(key);
-  sel.addEventListener("change", () => store.set(key, sel.value));
-}
+// The player's name is the one they have on the whole site. A name picked here
+// before becomes that name, unless they already have one.
+player.offer(pickedName(store.get("aliasA"), store.get("aliasB")));
+nameButton = rankings.nameButton($("btn-name"));
 
 // ---------- buttons, keys, fingers ----------
 $("btn-start").addEventListener("click", startVisit);

@@ -4,7 +4,7 @@ import { prefs, formatInt, runId, clamp, rng, TAU, Sound } from "../../../js/fab
 import { Race, CARS, TRACKS, STEP, driver } from "./sim.js?v=1";
 import { Renderer } from "./render.js?v=1";
 import { scramble, turn, isSolved, solve } from "./cube.js?v=1";
-import { rankings, rules, makeRecord, NAME_A, NAME_B } from "./records.js?v=2";
+import { rankings, rules, makeRecord, player, pickedName } from "./records.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("leoRacerFable.");
@@ -30,7 +30,6 @@ const TEXT = {
     skip: "Skip",
     boost: "Boost",
     points: "points",
-    alias: "Racing name:",
     again: "Again",
     garage: "Garage",
     ranks: "Rankings",
@@ -59,7 +58,6 @@ const TEXT = {
     skip: "Überspringen",
     boost: "Turbo",
     points: "Punkte",
-    alias: "Rennname:",
     again: "Nochmal",
     garage: "Garage",
     ranks: "Bestenliste",
@@ -76,9 +74,11 @@ let lang = store.get("lang") || ((navigator.language || "en").toLowerCase().star
 const t = (key) => TEXT[lang][key] ?? TEXT.en[key];
 rules.lang = () => lang; // the rankings speak the page's language
 
+let nameButton = null; // the garage's "Playing as …" button, in the page's language
 function applyLanguage() {
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
+  nameButton?.refresh();
   $("btn-lang").textContent = t("langButton");
   $("btn-lang").setAttribute("aria-label", t("langLabel"));
   for (const b of document.querySelectorAll(".pick")) b.querySelector("span").textContent = b.item.name[lang];
@@ -420,15 +420,14 @@ function showFinishText() {
   $("final-score").textContent = formatInt(race.score);
   $("detail").textContent = t("detail")(race.smashed, race.bestCombo, race.time.toFixed(1));
 }
-const alias = () => `${$("alias-a").value} ${$("alias-b").value}`;
 function finish() {
   engine.stop();
   sfx.finish(race.stars);
-  const mine = (record = makeRecord(race, alias(), runId())),
+  const mine = (record = makeRecord(race, player.recordName, runId())),
     status = $("save-status");
   showFinishText();
   // Every finished race is kept on this device and, on whatthe.ai, goes to the
-  // rankings by itself, under the name picked in the garage.
+  // rankings by itself, under the racer's name.
   rankings.finish(mine, {
     onStatus: (message, state, result) =>
       record === mine && (status.textContent = [result.improved ? t("best") : "", message].filter(Boolean).join(" ")),
@@ -439,11 +438,10 @@ function finish() {
     $("btn-again").focus();
   }, 1400);
 }
-for (const [sel, list, key] of [[$("alias-a"), NAME_A, "aliasA"], [$("alias-b"), NAME_B, "aliasB"]]) {
-  for (const word of list) sel.append(new Option(word, word));
-  if (list.includes(store.get(key))) sel.value = store.get(key);
-  sel.addEventListener("change", () => store.set(key, sel.value));
-}
+// The racer's name is the one they have on the whole site. A racing name picked
+// here before becomes that name, unless they already have one.
+player.offer(pickedName(store.get("aliasA"), store.get("aliasB")));
+nameButton = rankings.nameButton($("btn-name"));
 $("btn-again").addEventListener("click", () => startRace(0));
 $("btn-garage").addEventListener("click", showGarage);
 $("btn-quit").addEventListener("click", showGarage);

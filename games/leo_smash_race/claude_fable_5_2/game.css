@@ -393,13 +393,16 @@ h2 {
   margin-top: 12px;
   font-size: 16px;
 }
-.alias select {
+.alias button {
   min-height: 46px;
-  padding: 0 8px;
+  padding: 0 14px;
   border: 3px solid var(--ink);
   border-radius: 14px;
   background: #fff;
+  color: var(--ink);
+  font: inherit;
   font-weight: 600;
+  text-align: left;
 }
 .credit {
   position: absolute;
@@ -510,7 +513,7 @@ dialog {
     margin-top: 8px;
     font-size: 15px;
   }
-  .alias select {
+  .alias button {
     min-height: 40px;
   }
   #finish:not([hidden]) {

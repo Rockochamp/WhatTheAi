@@ -39,6 +39,41 @@ test("every board is used by exactly one file of its edition", () => {
   }
 });
 
+test("every edition of every game in the site's catalog has a board, and no two share one", () => {
+  const catalog = JSON.parse(readFileSync(path.join(ROOT, "seo/catalog.json"), "utf8"));
+  const pages = catalog.flatMap((title) => title.versions.map((version) => version.path.slice(1))).filter((page) => page.startsWith("games/"));
+  assert.equal(pages.length, Object.keys(BOARDS).length, "as many boards as there are editions of games");
+  const text = new Map(files.map((entry) => [entry.file, entry.text]));
+  const boardOf = (source) => source.match(/BOARDS\[["']([a-z0-9_]+\/[a-z0-9_]+)["']\]/)?.[1];
+  /** The board a page reaches: named in the page itself, or in a script it loads. */
+  function reach(file, seen = new Set()) {
+    if (seen.has(file) || !text.has(file)) return undefined;
+    seen.add(file);
+    const own = boardOf(text.get(file));
+    if (own) return own;
+    for (const { target } of references({ file, text: text.get(file) })) {
+      const found = reach(target, seen);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  const reached = new Map();
+  for (const page of pages) {
+    const board = reach(page);
+    assert.ok(board && BOARDS[board], `${page} has no board`);
+    assert.ok(!reached.has(board), `${page} and ${reached.get(board)} share ${board}`);
+    reached.set(board, page);
+  }
+});
+
+test("no edition asks before it saves a result, and none keeps a list of names of its own to choose from", () => {
+  for (const { file, text } of files) {
+    assert.ok(!/post:\s*false/.test(text), `${file} holds a result back until a button is used`);
+    assert.ok(!/<select[^>]*id=["']alias/.test(text), `${file} has a name list of its own`);
+  }
+  for (const board of Object.values(BOARDS)) assert.equal(board.names, undefined, board.id);
+});
+
 test("the rankings are imported under one address everywhere, and each edition's own door to them too", () => {
   const addresses = new Map();
   for (const entry of files)
@@ -101,5 +136,8 @@ test("every ranked edition keeps the collection it had before the rankings becam
     "leo_fire_evolution/claude_fable_5_2": "leaderboard_leo_fire_evolution_claude_fable_5_2_v1",
     "leo_fire_evolution/ember": "leaderboard_leo_fire_evolution_v1_world_{world}",
   };
-  assert.deepEqual(Object.fromEntries(Object.entries(BOARDS).map(([id, board]) => [id, board.collection])), before);
+  for (const [id, collection] of Object.entries(before)) assert.equal(BOARDS[id]?.collection, collection, id);
+  // Two editions had no board then. Theirs are new, so there was nothing to keep.
+  const added = Object.keys(BOARDS).filter((id) => !(id in before)).sort();
+  assert.deepEqual(added, ["banana_survivors/gemini_3_pro", "leo_smash_race/astra_6_2"]);
 });

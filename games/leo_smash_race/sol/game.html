@@ -33,6 +33,7 @@
         <button class="small-button" id="sound" type="button" aria-pressed="true">Ton an</button>
         <button class="small-button" id="music" type="button" aria-pressed="true">Musik an</button>
         <button class="small-button" type="button" data-open="board">Weltrangliste <span aria-hidden="true">↗</span></button>
+        <button class="small-button" id="player-name" type="button"></button>
       </div>
     </header>
     <section class="hero" aria-labelledby="title">
@@ -141,10 +142,6 @@
     <div class="dialog-top"><h2 id="finish-title">Im Ziel</h2></div>
     <div class="results-place"><strong id="finish-place"></strong><div id="finish-run"></div></div>
     <dl id="finish-stats" class="results"></dl>
-    <form id="submit-score">
-      <label>Öffentlicher Rennname <select id="alias"></select></label>
-      <button class="primary" type="submit">In Weltrangliste eintragen</button>
-    </form>
     <p id="finish-status" role="status"></p>
     <div class="finish-actions">
       <button class="secondary" type="button" id="again">Nochmals</button>

@@ -1,20 +1,20 @@
 // Race records: what one race looks like and how two compare. Keeping them on
 // this device, the shared board and the rankings panel are the site's
 // (js/rankings).
-import { createRankings } from "../../../js/rankings/rankings.js?v=1";
+import { createRankings, player } from "../../../js/rankings/rankings.js?v=1";
 import { BOARDS } from "../../../js/rankings/boards.js?v=1";
 import { RULESET, CARS, TRACKS } from "./sim.js?v=1";
 
 export const BOARD = BOARDS["leo_smash_race/claude_fable_5_2"];
-// Racing names are built from two lists, so a child never types anything
-// and nothing unkind can end up on the board.
+// A racer plays under the one name they have on the whole site. This game's
+// racing names used to be put together from these two lists; now they are
+// offered next to the name field, so a child can still take one with a tap.
 export const NAME_A = ["Turbo", "Super", "Mega", "Rocket", "Dino", "Zippy", "Mighty", "Flash"];
 export const NAME_B = ["Leo", "Racer", "Smasher", "Tiger", "Fox", "Bear", "Star", "Comet"];
-export const validName = (name) => {
-  if (typeof name !== "string") return false;
-  const [a, b, ...rest] = name.split(" ");
-  return rest.length === 0 && NAME_A.includes(a) && NAME_B.includes(b);
-};
+export const RACING_NAMES = NAME_A.map((word, i) => `${word} ${NAME_B[i]}`);
+/** The racing name this device picked before, if it picked one. */
+export const pickedName = (a, b) =>
+  a || b ? `${NAME_A.includes(a) ? a : NAME_A[0]} ${NAME_B.includes(b) ? b : NAME_B[0]}` : "";
 const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
 
 export const validRecord = (r) =>
@@ -22,7 +22,9 @@ export const validRecord = (r) =>
   typeof r.id === "string" &&
   r.id.length > 0 &&
   r.id.length <= 64 &&
-  validName(r.playerName) &&
+  typeof r.playerName === "string" &&
+  r.playerName.length > 0 &&
+  r.playerName.length <= 16 &&
   int(r.score, 0, 250000) &&
   int(r.place, 1, 8) &&
   int(r.tenths, 300, 6000) &&
@@ -53,7 +55,9 @@ export const rules = {
   valid: validRecord,
   compare: compareRecords,
   row: (r, lang) => ({ detail: `${TRACKS.find((t) => t.id === r.track)?.name[lang] ?? ""}${r.helper ? `, ${HELPER[lang]}` : ""}` }),
+  names: RACING_NAMES,
   ceiling: 250000,
   lang: "en", // the page sets this to the language it is showing
 };
 export const rankings = createRankings(BOARD, rules);
+export { player };

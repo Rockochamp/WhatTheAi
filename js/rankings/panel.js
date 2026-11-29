@@ -30,6 +30,8 @@ dialog {
   margin: auto; padding: 0; border: 0; border-radius: 28px; overflow: hidden;
   background: var(--raised); color: var(--ink);
   font: 400 16px/1.45 ${BODY}; text-align: left; -webkit-text-size-adjust: 100%;
+  /* Games often switch text selection off for the whole page; a name still has to be typed here. */
+  -webkit-user-select: text; user-select: text;
 }
 :host([theme="dark"]) dialog {
   --page: #0c0e1c; --ink: #eceeff; --soft: #a4a9c9; --line: #2a2e4a; --raised: #171a30; --focus: #a9b7ff;
@@ -37,7 +39,7 @@ dialog {
 dialog[open] { display: flex; }
 dialog::backdrop { background: rgba(8, 10, 24, 0.66); }
 button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 [hidden] { display: none !important; }
 
@@ -111,15 +113,32 @@ form p { margin: 0; font-size: 0.86em; color: var(--soft); }
 form p.error { color: var(--ink); font-weight: 650; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
 .primary { min-height: 44px; padding: 0 22px; border: 0; border-radius: 99px; background: var(--ink); color: var(--raised); font-weight: 650; }
+/* Names a game offers, for anyone who would rather tap than type. */
+.ideas { display: grid; gap: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips button { min-height: 44px; padding: 0 16px; border: 1.5px solid var(--line); border-radius: 99px; background: none; font-weight: 600; }
+.chips button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--raised); }
+
+/* The same sheet when a game only asks who is playing: the name, and nothing else. */
+dialog.naming .tabs, dialog.naming .menus, dialog.naming .board, dialog.naming .pinned, dialog.naming .who { display: none; }
+dialog.naming footer { padding-top: 20px; padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); border-top: 0; }
 
 @media (max-width: 560px) {
   dialog { width: 100%; margin: auto 0 0; border-radius: 28px 28px 0 0; max-height: 90vh; max-height: min(90dvh, 100dvh - 20px); }
+  /* On a phone the name sheet hangs from the top, clear of the keyboard. */
+  dialog.naming { margin: 0 0 auto; border-radius: 0 0 28px 28px; }
+  dialog.naming .block { padding-top: calc(20px + env(safe-area-inset-top, 0px)); }
+  dialog.naming footer { padding-bottom: 20px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   dialog[open] { animation: rise 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
   dialog[open]::backdrop { animation: fade 0.22s ease-out; }
 }
+@media (prefers-reduced-motion: no-preference) and (max-width: 560px) {
+  dialog.naming[open] { animation-name: drop; }
+}
 @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+@keyframes drop { from { opacity: 0; transform: translateY(-18px); } }
 @keyframes fade { from { opacity: 0; } }
 `;
 
@@ -150,6 +169,10 @@ const MARKUP = `
     <form hidden novalidate>
       <label for="name"></label>
       <input id="name" autocomplete="nickname" spellcheck="false" maxlength="16" enterkeyhint="done" />
+      <div class="ideas" hidden>
+        <p class="ideas-label" id="ideas-label"></p>
+        <div class="chips" role="group" aria-labelledby="ideas-label"></div>
+      </div>
       <p class="help"></p>
       <p class="error" role="alert"></p>
       <div class="actions">
@@ -215,6 +238,7 @@ function define() {
           retry: $(".retry"), more: $(".more"), pinned: $(".pinned"), note: $(".note"), about: $(".about"),
           who: $(".who"), as: $(".as"), current: $(".current"), rename: $(".rename"),
           form: $("form"), label: $("form label"), input: $("input"), help: $(".help"), error: $(".error"),
+          ideas: $(".ideas"), ideasLabel: $(".ideas-label"), chips: $(".chips"),
           save: $(".primary"), cancel: $(".cancel"),
         }; // prettier-ignore
         this.request = 0;
@@ -261,8 +285,19 @@ function define() {
         });
         this.el.menus.addEventListener("change", () => this.load());
         this.el.rename.addEventListener("click", () => this.edit(true));
-        this.el.cancel.addEventListener("click", () => this.edit(false));
-        this.el.input.addEventListener("input", () => (this.el.error.textContent = ""));
+        // Opened only for the name, the sheet has nothing to go back to: it closes.
+        this.el.cancel.addEventListener("click", () => (this.view.naming ? dialog.close() : this.edit(false)));
+        this.el.input.addEventListener("input", () => {
+          this.el.error.textContent = "";
+          this.chosen();
+        });
+        // A tap on an offered name takes it: no typing and no second button, so a small child can do it.
+        this.el.chips.addEventListener("click", (event) => {
+          const idea = event.target.closest("button");
+          if (!idea) return;
+          this.el.input.value = idea.textContent;
+          this.el.form.dispatchEvent(new Event("submit", { cancelable: true }));
+        });
         this.el.form.addEventListener("submit", (event) => {
           event.preventDefault();
           const result = this.view.player.set(this.el.input.value);
@@ -271,6 +306,7 @@ function define() {
             this.el.input.focus();
             return;
           }
+          if (this.view.naming) return dialog.close();
           this.edit(false);
           this.el.rename.focus();
         });
@@ -285,7 +321,8 @@ function define() {
         this.setAttribute("theme", theme());
         el.dialog.style.setProperty("--c", view.color);
         el.dialog.style.setProperty("--on-c", inkOn(view.color));
-        el.title.textContent = text.title;
+        el.dialog.classList.toggle("naming", !!view.naming);
+        el.title.textContent = view.naming ? text.nameTitle : text.title;
         el.subtitle.textContent = view.subtitle;
         el.close.setAttribute("aria-label", text.close);
         el.dialog.lang = text.locale; // read aloud in the language it is written in, whatever the page says
@@ -321,6 +358,17 @@ function define() {
         el.help.textContent = text.nameHelp;
         el.save.textContent = text.save;
         el.cancel.textContent = text.cancel;
+        const ideas = view.player ? (view.names ?? []) : [];
+        el.ideas.hidden = !ideas.length;
+        el.ideasLabel.textContent = text.nameIdeas;
+        el.chips.replaceChildren(
+          ...ideas.map((name) => {
+            const idea = document.createElement("button");
+            idea.type = "button";
+            idea.textContent = name;
+            return idea;
+          }),
+        );
         this.who();
         if (!el.dialog.open) {
           // Above a game that fills the screen, the sheet has to live inside it.
@@ -331,7 +379,9 @@ function define() {
           el.title.focus({ preventScroll: true });
           this.setAttribute("open", ""); // so a game can tell: whattheai-rankings[open]
         }
-        this.pick(this.tab);
+        if (!view.naming) return this.pick(this.tab);
+        this.request++; // nothing is listed, so nothing is read
+        this.edit(true);
       }
 
       who() {
@@ -347,8 +397,18 @@ function define() {
         el.error.textContent = "";
         if (!open) return this.who();
         el.input.value = this.view.player.name;
+        this.chosen();
+        // Where a game offers names, the keyboard waits until the field is touched,
+        // so it does not cover them on a phone.
+        if (this.view.naming && !el.ideas.hidden) return el.title.focus({ preventScroll: true });
         el.input.focus();
         el.input.select();
+      }
+
+      /** Marks the offered name that is in the field, if one is. */
+      chosen() {
+        for (const idea of this.el.chips.children)
+          idea.setAttribute("aria-pressed", String(idea.textContent === this.el.input.value.trim()));
       }
 
       pick(tab) {

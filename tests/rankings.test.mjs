@@ -318,16 +318,91 @@ test("a result the board refuses is not retried forever", async () => {
   assert.equal(storage.getItem("whattheai.rankings.outbox"), null);
 });
 
-test("an edition that asks before posting sends nothing until told to", async () => {
-  const { rankings, db, board } = setup();
+test("every board saves a finished game by itself, and names work one way on all of them", async () => {
+  for (const board of Object.values(BOARDS)) assert.equal(board.names, undefined, `${board.id} has no name mechanic of its own`);
+  // A board made for small children: nothing has to be pressed for a race to count.
+  const { rankings, db, board, who } = setup({ board: BOARDS["leo_smash_race/grokbot"] });
+  db.seed(board.collection, "old", toFields({ playerName: "Turbo Leo", score: 9, version: "grokbot" }));
+  db.seed(board.collection, "rude", toFields({ playerName: "ass", score: 8, version: "grokbot" }));
   const said = [];
-  const result = rankings.finish(run("kid", 3), { post: false, onStatus: (message, state) => said.push(state) });
+  const result = rankings.finish(run("kid", 3, who.recordName), { onStatus: (message, state) => said.push(state) });
   await result.done;
-  assert.deepEqual(said, ["device"]);
-  assert.equal(db.calls.length, 0);
-  await result.post();
-  assert.deepEqual(said, ["device", "sending", "saved"]);
-  assert.equal(db.rows(board.collection).length, 1);
+  assert.deepEqual(said, ["sending", "saved"]);
+  assert.equal(db.rows(board.collection).find((row) => row.id === "kid").playerName, "Anonymous", "without a name, as everywhere");
+  // A name such a game put on its board before reads as itself; a rude one that was typed is masked.
+  globalThis.offensiveWords = BLOCK;
+  try {
+    const shown = (await rankings.top()).map((record) => displayName(record.playerName, "en"));
+    assert.deepEqual(shown, ["Turbo Leo", "Anonymous", "Anonymous"]);
+  } finally {
+    delete globalThis.offensiveWords;
+  }
+});
+
+test("a name picked in one game before is offered to the site once, and never replaces a choice", () => {
+  const fresh = createPlayer({ storage: fakeStorage(), blocklist: BLOCK });
+  assert.equal(fresh.offer("Ember Fox"), true);
+  assert.equal(fresh.name, "Ember Fox");
+  assert.equal(fresh.offer("Moss Scout"), false, "the player has a name now");
+  assert.equal(fresh.name, "Ember Fox");
+
+  const named = fakeStorage();
+  named.setItem("whattheai.player", "Mira");
+  const mira = createPlayer({ storage: named, blocklist: BLOCK });
+  assert.equal(mira.offer("Ember Fox"), false);
+  assert.equal(mira.name, "Mira");
+
+  const nameless = fakeStorage();
+  const nobody = createPlayer({ storage: nameless, blocklist: BLOCK });
+  nobody.set(""); // they said they want no name
+  assert.equal(nobody.offer("Ember Fox"), false);
+  assert.equal(nobody.name, "");
+
+  const typed = fakeStorage();
+  typed.setItem("cd_fable_name", "Nebu"); // a name typed into another edition comes first
+  const nebu = createPlayer({ storage: typed, blocklist: BLOCK });
+  assert.equal(nebu.offer("Ember Fox"), false);
+  assert.equal(nebu.name, "Nebu");
+
+  const picky = createPlayer({ storage: fakeStorage(), blocklist: BLOCK });
+  for (const bad of ["", "   ", "Anonymous", "ass", null, undefined]) assert.equal(picky.offer(bad), false, String(bad));
+  assert.equal(picky.name, "");
+
+  const blocked = createPlayer({ storage: fakeStorage({ blocked: true }), blocklist: BLOCK });
+  assert.equal(blocked.offer("Ember Fox"), true, "for this visit, where nothing can be stored");
+  assert.equal(blocked.name, "Ember Fox");
+  assert.equal(blocked.offer("Moss Scout"), false);
+});
+
+test("a game without a name field gets a button that shows the name and opens the name sheet", () => {
+  const { rankings, who } = setup({ rules: { names: ["Turbo Leo", "Sky Hero"] } });
+  const heard = {};
+  const button = {
+    textContent: "",
+    attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+    addEventListener(type, fn) { heard[type] = fn; },
+    removeEventListener(type, fn) { if (heard[type] === fn) delete heard[type]; },
+  }; // prettier-ignore
+  let opened = 0;
+  const control = rankings.nameButton(button, { onOpen: () => opened++ });
+  assert.equal(button.textContent, "Playing as Anonymous");
+  assert.equal(button.attributes["aria-label"], "Playing as Anonymous. Change name");
+  who.set("Mira");
+  assert.equal(button.textContent, "Playing as Mira", "it follows the name wherever it is changed");
+  heard.click(); // no page here, so no sheet opens; the game is still told
+  assert.equal(opened, 1);
+  control.stop();
+  who.set("Tom");
+  assert.equal(button.textContent, "Playing as Mira");
+  assert.equal(heard.click, undefined);
+
+  const german = setup({ rules: { lang: "de" } });
+  const knopf = { ...button, attributes: {}, textContent: "" };
+  german.who.set("Leo");
+  german.rankings.nameButton(knopf);
+  assert.equal(knopf.textContent, "Du spielst als Leo");
+  assert.equal(knopf.attributes["aria-label"], "Du spielst als Leo. Namen ändern");
 });
 
 test("the device keeps the ten best, and a better game is noticed", () => {
@@ -559,7 +634,7 @@ test("a result a board will not have in any form is refused, and nothing of it i
 
 test("every board is listed once and points at its own collection", () => {
   const ids = Object.keys(BOARDS);
-  assert.equal(ids.length, 21);
+  assert.equal(ids.length, 23);
   const collections = ids.map((id) => BOARDS[id].collection);
   assert.equal(new Set(collections).size, ids.length);
   const counters = ids.flatMap((id) => (BOARDS[id].stats ? [BOARDS[id].stats.doc] : []));
@@ -599,8 +674,13 @@ test("the collections are the ones the editions have always used", () => {
     "leo_smash_race/sol": "leaderboard_smarleos_smash_racer_sol_v1_{course}_{mode}",
     "leo_fire_evolution/claude_fable_5_2": "leaderboard_leo_fire_evolution_claude_fable_5_2_v1",
     "leo_fire_evolution/ember": "leaderboard_leo_fire_evolution_v1_world_{world}",
+    // The two editions that had no board until every game got one.
+    "banana_survivors/gemini_3_pro": "leaderboard_banana_survivors_gemini_3_pro_v1",
+    "leo_smash_race/astra_6_2": "leaderboard_leo_smash_race_astra_6_2_v1_{table}",
   };
-  assert.deepEqual(Object.fromEntries(Object.entries(BOARDS).map(([id, board]) => [id, board.collection])), expected);
+  const actual = Object.fromEntries(Object.entries(BOARDS).map(([id, board]) => [id, board.collection]));
+  assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort());
+  for (const id of Object.keys(expected)) assert.equal(actual[id], expected[id], id);
 });
 
 test("the words exist in English and German alike", () => {

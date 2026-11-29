@@ -23,7 +23,9 @@ leaves each place his fire has taken a new form.
   with Leo when it lights, so gathering first pays. Wind sends half the
   fireflies home; a roar stills the wind. Two sleeping animals hide in every
   place. There are no enemies and no clock.
-- **English and German**, and names for the board come from two lists.
+- **English and German.** The player's name is the one they have on the
+  whole site; this game's own names are offered on the name sheet, to take
+  with one tap.
 
 ## Files
 
