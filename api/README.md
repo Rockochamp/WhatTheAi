@@ -1,0 +1,93 @@
+# The service behind whatthe.ai
+
+Two things on the site are shared between visitors: the rankings of every game, and the board of
+Yes! I Said It. This folder is where both are kept. It is one small Cloudflare Worker (`src/`) in
+front of one D1 database, and it runs on Cloudflare's free plan.
+
+The site itself stays what it is: static files. A page reaches the service through
+`/js/common/api.js`, which knows its address. Only two files ask it for anything:
+`/js/rankings/rankings.js` and `/js/said/board.js`.
+
+## What it keeps, and what it does not
+
+- A result: a name, the number its board is sorted by, and whatever else the game wrote next to it.
+- A statement or a reply, and how many people agreed and disagreed with it.
+
+Nothing about who sent it. There are no accounts and no cookies, and no address is written to the
+database or to the logs. A visitor's address is only used, in passing, to limit how much one visitor
+can send in a minute.
+
+## Addresses
+
+Answers are JSON. A request that is turned down gets `{ "error": { "code", "message" } }`.
+
+| | |
+| --- | --- |
+| `GET /v1/health` | `{ ok, boards }` |
+| `GET /v1/rankings/:game/:edition` | A board, best first: `{ rows, plays }`. `part`, `scope=today`, `limit`, `max`. |
+| `GET /v1/rankings/:game/:edition/place?score=` | `{ asGood }`: how many results are at least as good. |
+| `POST /v1/rankings/:game/:edition` | Adds a result: `{ id, name, score, part?, day?, max?, data? }`. |
+| `GET /v1/said` | The board: `{ posts, next }`. `order=latest\|top\|bottom`, `limit`, `after`. |
+| `GET /v1/said/:id` | A statement with what it answers and its replies: `{ post, ancestors, replies }`. |
+| `POST /v1/said` | Says something: `{ text, parentId? }`. |
+| `POST /v1/said/:id/vote` | `{ from, to }`, each `"upvote"`, `"downvote"` or `null`. |
+
+The comments in `src/rankings.js` and `src/said.js` describe each one fully.
+
+## How it is built
+
+- **Boards come from the site.** `src/app.js` imports `/js/rankings/boards.js`, the same list the
+  pages use. An edition added there has a board as soon as the site is deployed.
+- **A board only grows.** A result is added once and never changed. Sending it again does nothing,
+  so a page can repeat a request it is not sure arrived. The play count is kept by a trigger, so it
+  cannot disagree with the rows.
+- **Every list is answered from an index** (there is a test for it), so reading a board costs about
+  as many rows as it shows. A place is counted up to 1000; further down a result is simply on the
+  board.
+- **Votes are counted in one step**, so two people voting at the same moment are both counted.
+- **The tables create themselves.** A request that meets a new, empty database creates them and is
+  then answered (`heal` in `src/app.js`). `src/schema.js` is the whole schema.
+- **Only whatthe.ai may use it from a browser**, and there are limits per visitor and minute
+  (`wrangler.jsonc`).
+
+Scores are reported by the page, as on every casual scoreboard: the service checks that a result has
+the right shape and stays within bounds, not that it was really played. `hidden` takes a row off
+every list without deleting it:
+
+```sql
+UPDATE results SET hidden = 1 WHERE board = 'crazy_clicker/grok_4_6' AND id = '…';
+UPDATE said SET hidden = 1 WHERE id = '…';
+```
+
+## Setting it up
+
+The database exists already (`whattheai`, its id is in `wrangler.jsonc`). To put the service online,
+connect this repository in the Cloudflare dashboard:
+
+1. **Workers & Pages → Create → Import a repository**, and choose this repository.
+2. Project name `whattheai-api`. Under advanced settings, set the **root directory** to `api`.
+3. Deploy. Cloudflare shows the address, `https://whattheai-api.<your-subdomain>.workers.dev`.
+4. Put that address into `/js/common/api.js`.
+
+From then on every push to `main` deploys the service. By hand: `npx wrangler deploy` in this folder.
+
+If the site's domain is managed by Cloudflare, the service can live at `api.whatthe.ai` instead: add
+that as a custom domain in the Worker's settings and change the address in `/js/common/api.js`.
+
+## Staying on the free plan
+
+Cloudflare's free plan has daily allowances and no bill: when one is used up, requests are turned
+down until the next day (UTC). The pages are built for that. A game plays on, keeps its result on the
+device and sends it on a later visit; the board of Yes! I Said It. says it cannot be reached.
+
+The service is frugal on purpose. A finished game is one request to add it and one to read the list.
+A page of Yes! I Said It. that is open asks for news every ten seconds while people are writing, less
+and less often while nothing changes, and not at all while it is in the background.
+
+## Tests
+
+From the repository's root: `node --test tests/*.test.mjs`. The tests run this folder's real code
+against a real SQLite database in memory (`tests/helpers/service.mjs`); nothing is faked but the thin
+layer that makes SQLite look like D1. `tests/api.test.mjs` covers the service itself.
+
+`npx wrangler dev` runs it on your machine in Cloudflare's own runtime, with a local database.
