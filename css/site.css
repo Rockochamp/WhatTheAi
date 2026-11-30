@@ -1,6 +1,8 @@
 /* What the Ai. One stylesheet for the homepage, guides, model comparison and
    About. Each game owns a colour (--c) that sits behind its artwork as a
-   solid block; everything else is ink on a cool, pale page. */
+   solid block, with the ink that reads on it (--on-c); everything else is ink
+   on a cool, pale page. A game is shown as a line-up: its versions side by
+   side, each a screenshot with the name of the model that built it. */
 @font-face {
   font-family: "Bricolage Grotesque";
   src: url("/fonts/bricolage-grotesque-latin-wght-normal.woff2") format("woff2");
@@ -22,9 +24,11 @@
   --raised: #ffffff;
   --link: #2a3fd6;
   --c: #3d5cff;
+  --on-c: #ffffff;
   --display: "Bricolage Grotesque", "Arial Narrow", system-ui, sans-serif;
   --body: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
   --wide: 1240px;
+  --side: 20px;
 }
 :root.dark-mode {
   color-scheme: dark;
@@ -120,18 +124,27 @@ li {
 .skip-link:focus {
   top: 12px;
 }
+/* Going from one of the site's pages to another fades instead of flashing, where the browser can. The header stays where it is meanwhile. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+  .site-header {
+    view-transition-name: site-header;
+  }
+}
 .site-header,
 main,
 .site-footer {
-  width: min(var(--wide), 100% - 40px);
+  width: min(var(--wide), 100% - 2 * var(--side));
   margin-inline: auto;
 }
 .site-header {
   display: flex;
   align-items: center;
-  gap: 8px 26px;
+  gap: 8px 14px;
   flex-wrap: wrap;
-  padding: 18px 0;
+  padding: 16px 0;
 }
 .brand {
   display: inline-flex;
@@ -161,21 +174,30 @@ main,
   vertical-align: -0.08em;
   background: var(--c);
 }
+/* Play and Compare are the site's two ways in, so they sit together like a switch. */
 .site-header nav {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 22px;
-  font-weight: 600;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  font-weight: 650;
 }
 .site-header nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 99px;
   color: var(--ink);
   text-decoration: none;
-  padding: 10px 0;
-  border-bottom: 2px solid transparent;
 }
-.site-header nav a:hover,
+.site-header nav a:hover {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
 .site-header nav a[aria-current] {
-  border-bottom-color: var(--c);
+  background: var(--ink);
+  color: var(--page);
 }
 .theme-toggle {
   width: 44px;
@@ -217,14 +239,20 @@ main > section,
 main > .columns {
   margin-top: clamp(48px, 8vw, 96px);
 }
+.section-head h2 + p,
+main > section > h2 + p,
+.columns h2 + p,
+.columns h2 + ol {
+  margin: 12px 0 0;
+}
 
 /* ---------- hero ---------- */
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  gap: clamp(24px, 5vw, 70px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: clamp(20px, 5vw, 64px);
   align-items: center;
-  margin-top: clamp(20px, 4vw, 48px) !important;
+  margin-top: clamp(8px, 3vw, 36px) !important;
 }
 .hero.plain {
   grid-template-columns: minmax(0, 1fr);
@@ -234,13 +262,37 @@ main > .columns {
 }
 .lead {
   margin: 22px 0 0;
-  font-size: clamp(1.1rem, 1.7vw, 1.3rem);
+  font-size: clamp(1.08rem, 1.7vw, 1.3rem);
   line-height: 1.45;
   max-width: 34em;
 }
+/* the collection in four numbers; the last one arrives from the rankings and has its room kept */
 .facts {
-  margin: 14px 0 0;
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
   color: var(--soft);
+  font-weight: 600;
+}
+.facts li {
+  max-width: none;
+  white-space: nowrap;
+}
+.facts strong {
+  margin-right: 3px;
+  color: var(--ink);
+  font: 800 1.4em/1.2 var(--display);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.facts [data-total-plays] {
+  visibility: hidden;
+}
+.facts [data-total-plays].known {
+  visibility: visible;
 }
 .hero-links {
   display: flex;
@@ -264,14 +316,30 @@ main > .columns {
 }
 .button:hover {
   background: var(--c);
-  color: #fff;
+  color: var(--on-c);
 }
-.button svg,
-.chip svg {
+.button svg {
   width: 12px;
   height: 12px;
   fill: currentColor;
   flex: none;
+}
+#surprise svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+#surprise svg circle {
+  fill: currentColor;
+  stroke: none;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  #surprise:hover svg {
+    rotate: 90deg;
+    transition: rotate 0.3s ease;
+  }
 }
 .kind {
   margin: 0 0 8px;
@@ -279,161 +347,178 @@ main > .columns {
   font-weight: 600;
   font-size: 0.95rem;
 }
-/* one game, as each model built it: the site's idea in a single row */
-.strip {
-  margin: 0;
-}
-.strip figcaption {
-  margin-bottom: 14px;
-  font-weight: 600;
-  color: var(--soft);
-}
-.strip ol {
-  list-style: none;
-  margin: 0;
-  padding: 14px;
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 14px;
-  background: var(--c);
-  border-radius: 28px;
-}
-.strip li {
-  max-width: none;
-}
-.strip ol a {
-  display: block;
-  position: relative;
-  border-radius: 16px;
-  overflow: hidden;
-  color: #fff;
-  text-decoration: none;
-  font-weight: 700;
-  font-size: 0.95rem;
-}
-.strip img {
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
-  transition: scale 0.35s ease;
-}
-.strip ol a:hover img {
-  scale: 1.05;
-}
-.strip span {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  padding: 4px 10px;
-  border-radius: 99px;
-  background: rgba(12, 14, 28, 0.86);
-}
-.cover {
-  margin: 0;
-  padding: 14px;
-  background: var(--c);
-  border-radius: 28px;
-}
-.cover img {
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
-  border-radius: 16px;
-}
 
-/* ---------- the games ---------- */
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
-  gap: clamp(40px, 5vw, 64px) clamp(24px, 3vw, 40px);
-}
-.game-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+/* The pile: one game as each model built it, a card per version on the game's
+   colour. Each card carries its model's name on its top edge and lies a little
+   lower than the one before, so every name can be read and the first-listed
+   version is in front. The space is that of the game with the most versions,
+   so dealing another game moves nothing else on the page. */
+.hand {
+  margin: 0;
   min-width: 0;
+  container-type: inline-size;
 }
-.game-link {
-  display: block;
-  width: 100%;
-  margin-bottom: 16px;
-}
-.thumbnail {
-  display: block;
-  position: relative;
-  margin: 0 10px 10px 0;
-  border-radius: 22px;
-  background: var(--c);
-}
-.thumbnail img {
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
-  border-radius: 22px;
-  translate: 10px 10px;
-  transition: translate 0.2s ease;
-}
-.game-item:hover .thumbnail img,
-.game-item:focus-within .thumbnail img {
-  translate: 0 0;
-}
-.game-title {
-  font-size: clamp(1.6rem, 2.4vw, 1.95rem);
-}
-.game-description {
-  margin: 10px 0 0;
-}
-.built {
-  margin: 16px 0 8px;
-  color: var(--soft);
-  font-size: 0.95rem;
-  font-weight: 600;
-}
-.versions {
+.hand ol {
+  --pad: clamp(12px, 3.8cqw, 24px);
+  --w: 43cqw;
+  --tab: clamp(36px, 6cqw, 40px);
+  --frame: clamp(5px, 1.2cqw, 8px);
+  --step: min((100% - 2 * var(--pad) - var(--w)) / max(var(--n) - 1, 1), var(--w) * 0.4);
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  position: relative;
+  height: calc(2 * var(--pad) + var(--w) + var(--tab) - var(--frame) + (var(--most, 5) - 1) * var(--tab));
+  border-radius: 28px;
+  background: var(--c);
 }
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1.5px solid var(--ink);
-  border-radius: 99px;
+.hand li {
+  position: absolute;
+  left: calc((100% - var(--w) - (var(--n) - 1) * var(--step)) / 2 + var(--i) * var(--step));
+  top: calc(var(--pad) + (var(--most, 5) - var(--n)) * var(--tab) / 2 + var(--i) * var(--tab));
+  width: var(--w);
+  max-width: none;
+  rotate: calc((var(--i) - (var(--n) - 1) / 2) * 1.3deg);
+  transition:
+    rotate 0.2s ease,
+    translate 0.2s ease;
+}
+.hand ol a {
+  display: block;
+  position: relative;
+  padding: 0 var(--frame) var(--frame);
+  border-radius: 16px;
+  background: var(--raised);
   color: var(--ink);
   text-decoration: none;
-  font-weight: 650;
-  font-size: 0.97rem;
+  box-shadow:
+    0 0 0 1.5px var(--ink),
+    0 8px 20px rgba(12, 14, 28, 0.3);
 }
-.chip.first {
+/* the name sits in the middle of its strip; a long one takes two lines on a small card */
+.hand ol a span {
+  display: flex;
+  align-items: center;
+  height: var(--tab);
+  padding: 0 4px;
+  font-weight: 750;
+  font-size: 0.85rem;
+  font-size: clamp(0.82rem, 2.7cqw, 1rem);
+  line-height: 1.1;
+  overflow: hidden;
+  text-wrap: balance;
+}
+.hand img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 10px;
+}
+/* a card is playable like every other picture of a version, and says so the same way */
+.hand ol a::after {
+  content: "";
+  position: absolute;
+  right: calc(var(--frame) + 8px);
+  bottom: calc(var(--frame) + 8px);
+  width: 30px;
+  width: clamp(28px, 8cqw, 38px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgba(12, 14, 28, 0.88)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='%23fff' d='M3.2 1.6v8.8L10.4 6z'/%3E%3C/svg%3E")
+    center / 38% no-repeat;
+}
+.hand li:hover,
+.hand li:focus-within {
+  z-index: 5;
+  rotate: 0deg;
+  translate: 0 -6px;
+}
+.hand figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  margin-top: 12px;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--soft);
+}
+.deal {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1.5px solid var(--ink);
+  border-radius: 99px;
+  background: none;
+  color: var(--ink);
+  font: 650 0.97rem var(--body);
+  cursor: pointer;
+}
+.deal:hover {
   background: var(--ink);
   color: var(--page);
 }
-.chip:hover {
-  background: var(--c);
-  border-color: var(--c);
-  color: #fff;
+@media (prefers-reduced-motion: no-preference) {
+  /* the one flourish of the page: the cards are dealt when the page opens, and again for another game */
+  .hand li {
+    animation: deal 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation-delay: calc(var(--i) * 80ms + 40ms);
+  }
+  @keyframes deal {
+    from {
+      rotate: 0deg;
+      translate: 0 46px;
+    }
+  }
 }
-.guide-link {
-  margin-top: 16px;
-  font-size: 0.97rem;
+/* ---------- the games: one line-up each ---------- */
+.collection {
+  display: grid;
+  gap: clamp(30px, 4.5vw, 52px);
+  container-type: inline-size; /* the tiles are measured against this, see .take */
 }
-/* what gets played: js/played.js writes the numbers. Each line is there before
-   its words, so nothing on the page moves when they arrive. */
-.played {
+.section-head p {
+  color: var(--soft);
+}
+.game-item {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: 16px clamp(20px, 3vw, 40px);
+  align-items: center;
+  min-width: 0;
+}
+.game-title {
+  font-size: clamp(1.6rem, 2.4vw, 2.05rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.game-title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.game-title a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-decoration-color: var(--c);
+}
+.game-description {
+  margin: 8px 0 0;
+}
+.tally {
   margin: 12px 0 0;
-  line-height: 1.55;
-  min-height: 1.55em;
   color: var(--soft);
   font-size: 0.95rem;
+  font-weight: 600;
 }
-.chip.most {
-  box-shadow: 0 0 0 3px var(--c);
+/* what gets played: js/played.js writes the numbers into room that is already there, so nothing on the page moves when they arrive */
+.played {
+  font-variant-numeric: tabular-nums;
+}
+.guide-link {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 0.95rem;
 }
 .kind .top {
   margin-left: 6px;
@@ -445,11 +530,117 @@ main > .columns {
   font-weight: 700;
   white-space: nowrap;
 }
+/* the versions of one game, side by side on its colour. The block is as long as the game has versions. */
+.takes {
+  list-style: none;
+  margin: 0;
+  padding: 14px;
+  display: flex;
+  gap: 12px;
+  justify-self: start;
+  max-width: 100%;
+  border-radius: 26px;
+  background: var(--c);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--on-c) 55%, transparent) transparent;
+}
+/* A tile is as wide as it takes for the game with the most versions (--cols) to fill the row exactly, beside the 300px of words. */
+.take {
+  flex: none;
+  width: clamp(126px, 12.6vw, 162px);
+  width: max(124px, (100cqw - 300px - clamp(20px, 3vw, 40px) - 28px - (var(--cols, 5) - 1) * 12px) / var(--cols, 5));
+  max-width: none;
+  scroll-snap-align: start;
+}
+.take a {
+  display: block;
+  position: relative; /* keeps the words for screen readers inside the row that scrolls */
+  color: var(--on-c);
+  text-decoration: none;
+  border-radius: 14px;
+}
+.take a:focus-visible {
+  outline-color: var(--on-c);
+}
+.screen {
+  display: block;
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--on-c) 14%, transparent);
+}
+.screen img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: scale 0.3s ease;
+}
+/* every picture is playable, and says so */
+.screen::after {
+  content: "";
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(12, 14, 28, 0.88)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='%23fff' d='M3.2 1.6v8.8L10.4 6z'/%3E%3C/svg%3E")
+    center / 12px no-repeat;
+  transition: scale 0.2s ease;
+}
+.take a:hover .screen img {
+  scale: 1.07;
+}
+.take a:hover .screen::after {
+  scale: 1.25;
+}
+.who {
+  display: block;
+  margin-top: 8px;
+  font-weight: 750;
+  font-size: 0.93rem;
+  line-height: 1.2;
+}
+.count {
+  display: block;
+  min-height: 1.5em;
+  margin-top: 2px;
+  font-size: 0.82rem;
+  font-weight: 550;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.take .most .count {
+  font-weight: 800;
+}
+.screen .flag {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  margin: 0;
+  box-shadow: 0 1px 4px rgba(12, 14, 28, 0.35);
+}
+.flag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: var(--on-c);
+  color: var(--c);
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1.55;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
 
 /* ---------- compare by model ---------- */
-.families > p {
-  margin: 12px 0 0;
-}
 .families ul {
   list-style: none;
   margin: 26px 0 0;
@@ -462,7 +653,7 @@ main > .columns {
   max-width: none;
   border-bottom: 1px solid var(--line);
 }
-.families a {
+.families li a {
   display: block;
   padding: 20px 20px 22px 0;
   color: var(--ink);
@@ -473,12 +664,12 @@ main > .columns {
   font: 800 clamp(2rem, 4vw, 3rem) / 1 var(--display);
   letter-spacing: -0.04em;
 }
-.families span {
+.families li span {
   display: block;
   margin-top: 6px;
   color: var(--soft);
 }
-.families a:hover strong {
+.families li a:hover strong {
   color: var(--link);
 }
 .families .plays {
@@ -487,6 +678,18 @@ main > .columns {
   color: var(--ink);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+/* each family's part of everything that was played, as a bar that grows once the numbers are in */
+.families li a::after {
+  content: "";
+  display: block;
+  height: 6px;
+  margin-top: 10px;
+  border-radius: 3px;
+  background: var(--ink);
+  width: calc(var(--share, 0) * 100%);
+  min-width: 0;
+  transition: width 0.6s ease;
 }
 .answers > div {
   margin-top: 8px;
@@ -513,13 +716,43 @@ main > .columns {
   color: var(--soft);
   font-size: 0.92rem;
 }
-main > section > h2 + p,
-.columns h2 + p,
-.columns h2 + ol {
-  margin-top: 14px;
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 28px clamp(28px, 6vw, 80px);
+  align-items: start;
 }
 .overview p {
+  margin: 14px 0 0;
   font-size: 1.12rem;
+}
+/* a title in six facts */
+.glance {
+  margin: 0;
+  padding: 6px 22px;
+  border-radius: 22px;
+  border-top: 8px solid var(--c);
+  background: var(--raised);
+}
+.glance div {
+  display: grid;
+  grid-template-columns: 8.4em minmax(0, 1fr);
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+.glance div:last-child {
+  border-bottom: 0;
+}
+.glance dt {
+  color: var(--soft);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.glance dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 .columns {
   display: grid;
@@ -536,13 +769,16 @@ main > section > h2 + p,
   list-style: none;
   margin: 24px 0 0;
   padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 470px), 1fr));
+  gap: 0 clamp(28px, 4vw, 56px);
   border-top: 2px solid var(--ink);
 }
 .version-list li {
   max-width: none;
   display: grid;
-  grid-template-columns: clamp(96px, 16vw, 168px) minmax(0, 1fr);
-  gap: clamp(16px, 3vw, 30px);
+  grid-template-columns: clamp(104px, 15vw, 172px) minmax(0, 1fr);
+  gap: clamp(16px, 2.4vw, 26px);
   align-items: center;
   padding: 18px 0;
   border-bottom: 1px solid var(--line);
@@ -573,6 +809,17 @@ main > section > h2 + p,
 .version-list .kind {
   margin: 4px 0 0;
 }
+.version-list .count {
+  min-height: 1.5em;
+  color: var(--soft);
+}
+.version-list .count.most {
+  color: var(--ink);
+}
+.version-list .flag {
+  background: var(--c);
+  color: var(--on-c);
+}
 .table-wrap {
   overflow-x: auto;
   margin-top: 22px;
@@ -598,53 +845,115 @@ thead th {
   font-family: var(--display);
   font-size: 1.1rem;
 }
+
+/* The comparison: games down, model families across, every edition a picture.
+   On a wide screen it is a table; on a narrow one each game becomes a row of
+   four small pictures under its name. */
+.table-wrap:has(.matrix) {
+  overflow: visible;
+}
+/* separate borders, so the heads keep their line while they stay at the top of the window */
 .matrix {
-  min-width: 720px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed; /* four equal columns: a bar is as long as the same share in the next column */
+}
+.matrix thead th:first-child {
+  width: 17%;
+}
+.matrix thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--page);
+  font-size: 1.25rem;
+}
+.matrix thead th span {
+  display: block;
+  font: 500 0.85rem var(--body);
+  color: var(--soft);
+}
+.matrix thead a,
+.matrix tbody th a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.matrix thead a:hover,
+.matrix tbody th a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
 }
 .matrix tbody th {
   border-left: 8px solid var(--c);
   padding-left: 14px;
   font-family: var(--display);
-  font-size: 1.1rem;
+  font-size: 1.15rem;
+  line-height: 1.15;
 }
-.matrix tbody th a {
-  color: var(--ink);
-}
-.matrix tbody th span {
+.matrix tbody th span,
+.matrix tfoot th span {
   display: block;
+  margin-top: 4px;
   font: 500 0.88rem var(--body);
   color: var(--soft);
 }
-.matrix td a {
-  display: block;
-  padding: 2px 0;
-}
 .none {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  aspect-ratio: 1;
+  border: 1.5px dashed var(--line);
+  border-radius: 12px;
   color: var(--soft);
+  font-size: 0.85rem;
 }
-/* an edition; under it, how often it was played and its share of that game's plays as a bar in the game's colour.
+/* an edition: its picture and name; under them, how often it was played and its share of that game's plays as a bar in the game's colour.
    The second line is there before its number, so the table does not move when the numbers arrive. */
 .matrix .ed {
   display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  column-gap: 8px;
+  grid-template-columns: 84px minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  column-gap: 12px;
+  align-items: start;
+}
+.matrix .ed + .ed {
+  margin-top: 12px;
 }
 .matrix .ed > a {
-  grid-column: 1 / -1;
+  display: contents;
+  color: var(--ink);
+  font-weight: 650;
+  text-decoration: none;
 }
-.matrix .ed.counted {
-  grid-template-rows: auto 1.25rem;
-  margin-bottom: 4px;
+.matrix .ed img {
+  grid-area: 1 / 1 / 4 / 2;
+  width: 84px;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 12px;
+  background: var(--c);
+}
+.matrix .ed .who {
+  grid-area: 1 / 2;
+  margin-top: 6px;
+  font-weight: 700;
+  font-size: 0.97rem;
+}
+.matrix .ed > a:hover .who {
+  text-decoration: underline;
 }
 .matrix .plays {
-  grid-area: 2 / 1;
-  min-width: 5ch;
+  grid-area: 2 / 2;
   color: var(--soft);
   font-size: 0.88rem;
   font-weight: 600;
-  line-height: 1.25rem;
+  line-height: 1.5rem;
   font-variant-numeric: tabular-nums;
+}
+.matrix .ed.counted::before {
+  content: "";
+  grid-area: 2 / 2;
+  height: 1.5rem;
 }
 .matrix .plays.most {
   color: var(--ink);
@@ -652,11 +961,11 @@ thead th {
 }
 .matrix .ed.bar::after {
   content: "";
-  grid-area: 2 / 2;
+  grid-area: 3 / 2;
   width: calc(var(--share, 0) * 100%);
   min-width: 3px;
-  height: 4px;
-  border-radius: 2px;
+  height: 5px;
+  border-radius: 3px;
   background: var(--c);
 }
 .matrix tfoot th,
@@ -670,7 +979,7 @@ thead th {
   font-family: var(--display);
   font-size: 1.1rem;
 }
-.matrix tfoot span {
+.matrix tfoot td span {
   display: block;
   font: 500 0.88rem var(--body);
   color: var(--soft);
@@ -703,7 +1012,6 @@ code {
 .plain-list li {
   padding: 5px 0;
 }
-
 /* ---------- footer ---------- */
 .site-footer {
   margin-top: clamp(48px, 8vw, 96px);
@@ -740,8 +1048,33 @@ code {
   gap: 6px 20px;
 }
 
+/* a wide but low window, as on a small laptop: the opening is tighter, so the games begin within the first screen */
+@media (min-width: 861px) and (max-height: 800px) {
+  h1 {
+    font-size: clamp(2.5rem, 5.2vw, 4.1rem);
+  }
+  .hand ol {
+    --w: 38cqw;
+    --tab: 36px;
+  }
+  .collection {
+    margin-top: 56px;
+  }
+}
+
+/* ---------- narrower screens ---------- */
+@media (max-width: 1099px) {
+  /* a line-up under its game's name, the block as wide as the page */
+  .game-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .take {
+    width: clamp(126px, 17vw, 190px);
+    width: max(118px, (100cqw - 28px - (var(--cols, 5) - 1) * 12px) / var(--cols, 5));
+  }
+}
 @media (max-width: 860px) {
-  .hero {
+  .overview {
     grid-template-columns: minmax(0, 1fr);
   }
   .answers > div {
@@ -754,24 +1087,221 @@ code {
   .answers p {
     padding-top: 6px;
   }
-}
-@media (max-width: 520px) {
-  .site-header nav {
-    order: 3;
-    width: 100%;
-    gap: 0 18px;
-    font-size: 0.97rem;
+  /* the comparison as a grid: a game's name, then its four families side by side */
+  .matrix,
+  .matrix thead,
+  .matrix tbody,
+  .matrix tfoot {
+    display: block;
   }
-  .strip ol {
-    padding: 10px;
-    gap: 10px;
+  .matrix tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0 8px;
+  }
+  .matrix thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--page);
+    border-bottom: 2px solid var(--ink);
+  }
+  .matrix thead th {
+    position: static;
+    padding: 10px 0;
+    border: 0;
+    font-size: 1rem;
+  }
+  .matrix thead th:first-child {
+    display: none;
+  }
+  .matrix thead th span {
+    font-size: 0.76rem;
+  }
+  .matrix tbody tr {
+    padding: 14px 0 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .matrix tbody th,
+  .matrix tfoot th {
+    grid-column: 1 / -1;
+    width: auto;
+    padding: 0 0 10px 12px;
+    border-bottom: 0;
+  }
+  .matrix tbody th span {
+    display: inline;
+    margin-left: 8px;
+  }
+  .matrix td {
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .matrix .ed {
+    display: block;
+  }
+  .matrix .ed > a {
+    display: block;
+  }
+  .matrix .ed img {
+    width: 100%;
+  }
+  .matrix .ed .who {
+    display: block;
+    margin-top: 6px;
+    font-size: 0.8rem;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .matrix .ed.counted::before {
+    content: none;
+  }
+  .matrix .plays {
+    display: block;
+    min-height: 1.5rem;
+    font-size: 0.8rem;
+  }
+  .matrix .ed.counted:not(:has(.plays))::after {
+    content: "";
+    display: block;
+    height: 1.5rem;
+  }
+  .matrix .ed.bar::after {
+    display: block;
+  }
+  .matrix .none {
+    width: auto;
+    font-size: 0;
+  }
+  .matrix tfoot tr {
+    padding-top: 12px;
+    border-top: 2px solid var(--ink);
+  }
+  .matrix tfoot th,
+  .matrix tfoot td {
+    border: 0;
+    padding-top: 0;
+  }
+  .matrix tfoot strong {
+    font-size: 1.2rem;
+  }
+  .matrix tfoot td span {
+    font-size: 0.76rem;
+  }
+}
+@media (max-width: 720px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* the colour runs from edge to edge, and the versions scroll sideways in it */
+  .takes {
+    margin-inline: calc(-1 * var(--side));
+    padding: 14px var(--side);
+    max-width: none;
+    justify-self: stretch;
+    border-radius: 0;
+    scroll-padding-inline: var(--side);
+    scrollbar-width: none;
+  }
+  .takes::-webkit-scrollbar {
+    display: none;
+  }
+  /* two versions share the width; from three on they keep their size and the row scrolls */
+  .take {
+    flex: 1 0 clamp(132px, 38vw, 168px);
+    width: auto;
+    max-width: 190px;
+  }
+}
+@media (max-width: 640px) {
+  :root {
+    --side: 16px;
+  }
+  /* one row: the brand takes what the two ways in and the theme switch leave over, and is cut short before it would push them down */
+  .site-header {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 12px 0;
+  }
+  .brand {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    gap: 8px;
+    font-size: 1.14rem;
+  }
+  .brand img {
+    width: 26px;
+    height: 26px;
+    flex: none;
+  }
+  #dynamic-title {
+    min-width: 0;
+    overflow: hidden;
+  }
+  .site-header nav {
+    flex: none;
+  }
+  .site-header nav a {
+    padding: 0 11px;
+    font-size: 0.93rem;
+  }
+  /* About stays one tap away in the footer of every page */
+  .site-header nav a[href="/about.html"] {
+    display: none;
+  }
+  .theme-toggle {
+    flex: none;
+    width: 40px;
+    height: 40px;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 10.6vw, 2.9rem);
+  }
+  .lead {
+    margin-top: 14px;
+  }
+  .facts {
+    margin-top: 12px;
+    gap: 2px 16px;
+    font-size: 0.95rem;
+  }
+  .hero-links {
+    margin-top: 18px;
+  }
+  .hand ol {
+    --w: 47cqw;
     border-radius: 22px;
   }
-  .thumbnail {
-    margin: 0 7px 7px 0;
+  .hand ol a {
+    border-radius: 13px;
   }
-  .thumbnail img {
-    translate: 7px 7px;
+  .hand img {
+    border-radius: 8px;
+  }
+  .families ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+  .families li a {
+    padding-right: 0;
+  }
+  .glance div {
+    grid-template-columns: 7.4em minmax(0, 1fr);
+  }
+}
+@media (max-width: 350px) {
+  .brand {
+    font-size: 1.02rem;
+  }
+  .site-header nav a {
+    padding: 0 9px;
+  }
+}
+@media (max-width: 335px) {
+  #dynamic-title {
+    display: none;
   }
 }
 @keyframes spin {
@@ -794,7 +1324,17 @@ code {
 @media print {
   .site-header nav,
   .theme-toggle,
-  .site-footer nav {
+  .site-footer nav,
+  .deal {
     display: none;
+  }
+}
+/* A browser that cannot measure against a container yet gets the pile in plain measures. Last, so it holds at every width. */
+@supports not (width: 1cqw) {
+  .hand ol {
+    --pad: 16px;
+    --w: clamp(140px, 22vw, 250px);
+    --tab: 36px;
+    --frame: 6px;
   }
 }

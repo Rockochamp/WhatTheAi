@@ -30,3 +30,13 @@ Grok 4.6 is **SPLIT**, written from scratch — no guns, orbiting peels, split-d
 # AGI Barometer Grokbot Edition cover · October 2026
 
 - `thumbs/agi-grokbot.webp` (480×480 WebP): drawn procedurally with Pillow, because no image-generation tool was available. Brief: neon barometer gauge in blue → violet → teal with its needle resting at 0, faint rising teal line chart behind it, dark navy grid. No text, people or logos. The Gemini editions keep `AgiBarometer.webp`.
+
+# Screenshots as tiles · November 2026
+
+On the homepage, the guides and the model comparison every edition is a tile with its own picture. Three editions shared a picture with a sibling, which made two different versions look alike. They now show screenshots of themselves, taken in Chrome and saved as 480×480 WebP:
+
+- `thumbs/cosmic-gemini.webp`: Cosmic Dodge by Gemini 3.5 Flash (High), a few seconds into a run.
+- `thumbs/agi-gemini-flash.webp`: the AGI Barometer by Gemini 3.5 Flash (High), its combined indicator.
+- `thumbs/agi-gemini-pro.webp`: the AGI Barometer by Gemini 3.1 Pro (High), its four lab gauges.
+
+`thumbs/CosmicDodge.webp` is a screenshot of the ChatGPT o3-mini-high edition and stays its tile. `thumbs/AgiBarometer.webp` is no longer a tile; the larger `AgiBarometer.webp` remains the share image of both Gemini editions.

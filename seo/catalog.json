@@ -51,7 +51,7 @@
         "detail": "A shooting-and-dodging edition with comets, giant meteors, weapon pickups and shields.",
         "description": "Play the Gemini 3.5 Flash edition of Cosmic Dodge: dodge and shoot meteors, collect weapons and shields, and chase a high score online.",
         "image": "/images/cosmic-astra.webp",
-        "thumb": "/images/thumbs/CosmicDodge.webp"
+        "thumb": "/images/thumbs/cosmic-gemini.webp"
       },
       {
         "model": "ChatGPT o3-mini-high",
@@ -318,7 +318,7 @@
         "detail": "Three stored quarterly inputs per lab, a combined indicator, trend chart and interactive formula details.",
         "description": "Explore the Gemini 3.5 Flash AGI Barometer: an experimental hiring-based indicator with fixed inputs, lab comparisons and transparent methodology limits.",
         "image": "/images/AgiBarometer.webp",
-        "thumb": "/images/thumbs/AgiBarometer.webp"
+        "thumb": "/images/thumbs/agi-gemini-flash.webp"
       },
       {
         "model": "Gemini 3.1 Pro (High)",
@@ -326,7 +326,7 @@
         "detail": "The earlier two-quarter dashboard, with one gauge per lab and a simpler decline-based formula.",
         "description": "Inspect the Gemini 3.1 Pro AGI Barometer, a two-quarter hiring visualization. Learn why its fixed-input indicator is not a validated AGI probability.",
         "image": "/images/AgiBarometer.webp",
-        "thumb": "/images/thumbs/AgiBarometer.webp"
+        "thumb": "/images/thumbs/agi-gemini-pro.webp"
       }
     ],
     "image": "/images/agi-fable.webp",

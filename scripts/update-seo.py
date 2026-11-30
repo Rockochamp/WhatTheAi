@@ -31,7 +31,7 @@ class Catalog(HTMLParser):
         if tag == 'a' and a.get('href') in ('/about.html', '/models.html'):
             self.routes.add(a['href'])
         if self.card is not None:
-            if tag == 'h2' and a.get('class') == 'game-title':
+            if tag in ('h2', 'h3') and a.get('class') == 'game-title':
                 self.in_title = True
             if tag == 'a' and a.get('class') in ('game-link', 'guide-link'):
                 self.card['url'] = ORIGIN + urlsplit(a['href']).path
@@ -40,7 +40,7 @@ class Catalog(HTMLParser):
                 self.routes.add(urlsplit(link).path)
 
     def handle_endtag(self, tag):
-        if tag == 'h2':
+        if tag in ('h2', 'h3'):
             self.in_title = False
         if tag == 'article':
             self.card = None

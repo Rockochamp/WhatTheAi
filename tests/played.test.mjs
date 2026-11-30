@@ -1,12 +1,12 @@
-// What gets played: the counts the homepage and the model comparison show.
-// The pages are read as they are generated, and the counts come from the
-// service's real code.
+// What gets played: the counts the homepage, the guides and the model
+// comparison show. The pages are read as they are generated, and the counts
+// come from the service's real code.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { BOARDS } from "../js/rankings/boards.js";
-import { ENOUGH, KEEP_MS, ahead, counted, plays, readPlays } from "../js/played.js";
+import { ENOUGH, KEEP_MS, ahead, counted, plays, readPlays, sinceNote } from "../js/played.js";
 import { fakeService, fakeStorage } from "./helpers/service.mjs";
 
 const page = (name) => readFileSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), "utf8");
@@ -16,6 +16,14 @@ const marked = (html) => [...html.matchAll(/data-board="([^"]+)" data-family="([
 
 test("a count reads as a number of plays", () => {
   assert.deepEqual([1, 2, 999, 1204, 1234567].map(plays), ["1 play", "2 plays", "999 plays", "1,204 plays", "1,234,567 plays"]);
+});
+
+test("since when the games are counted is said briefly, with the year once it is not this year", () => {
+  const since = Date.parse("2026-11-29T13:40:00Z");
+  assert.equal(sinceNote(since, Date.parse("2026-11-30T08:00:00Z")), "since Nov 29");
+  assert.equal(sinceNote(since, Date.parse("2027-01-02T08:00:00Z")), "since Nov 29, 2026");
+  assert.equal(sinceNote(Date.parse("2026-12-31T23:30:00Z"), Date.parse("2027-01-01T00:10:00Z")), "since Dec 31, 2026", "the day is the day in UTC, like the service's");
+  assert.equal(sinceNote(null), "");
 });
 
 test("one is ahead only when it leads alone and enough games were played", () => {
@@ -78,23 +86,41 @@ test("the homepage marks every edition that has rankings, once, with its board a
   for (const [board, family] of editions) assert.ok(FAMILIES.includes(family), `${board}: ${family}`);
   const cards = home.split('<article class="game-item"').slice(1);
   assert.equal(cards.length, 9);
-  for (const card of cards) assert.equal(card.includes("data-played"), card.includes("data-board"), "a game with rankings has a line for its plays, an app has none");
+  for (const card of cards) {
+    assert.equal(card.includes("data-played"), card.includes("data-board"), "a game with rankings has a line for its plays, an app has none");
+    assert.match(card, /^ data-game-id="\d+" data-lineup /, "a game is a line-up: its versions are counted together");
+    const takes = card.split("</article>")[0].split('<li class="take"').slice(1);
+    for (const take of takes) assert.equal(take.includes("data-count"), take.includes("data-board"), "a version with rankings has room for its count, another has none");
+  }
+  assert.match(home, /<li data-total-plays><strong><\/strong> games played<span data-since-note><\/span><\/li>/, "the sum of all of it, and since when");
   assert.deepEqual([...home.matchAll(/<span class="plays" data-family-plays="([a-z]+)">/g)].map(([, family]) => family), FAMILIES);
 });
 
 test("the model comparison marks the same editions, and has a total for every model family", () => {
   const models = page("models.html");
   assert.deepEqual(marked(models).sort(), marked(page("index.html")).sort());
-  assert.deepEqual([...models.matchAll(/<td data-family-plays="([a-z]+)">/g)].map(([, family]) => family), FAMILIES);
+  assert.deepEqual([...models.matchAll(/<td data-family-plays="([a-z]+)"[^>]*>/g)].map(([, family]) => family), FAMILIES);
   assert.equal((models.match(/<div class="ed counted">/g) ?? []).length, Object.keys(BOARDS).length);
-  assert.match(models, /<tfoot data-played hidden>/);
+  assert.match(models, /<tfoot data-played hidden[^>]*>/);
   assert.match(models, /<p class="note" data-played hidden>[^<]*<time data-since><\/time>[^<]*<span data-uncounted hidden><\/span><\/p>/);
+});
+
+test("a guide counts the versions of its game, and an app's guide counts nothing", () => {
+  const guide = page("games/cosmic_dodge/index.html");
+  const editions = marked(guide).map(([board]) => board);
+  assert.deepEqual(editions.sort(), Object.keys(BOARDS).filter((board) => board.startsWith("cosmic_dodge/")).sort());
+  assert.match(guide, /<section id="versions"[^>]* data-lineup>/);
+  assert.equal((guide.match(/<p class="count" data-count><\/p>/g) ?? []).length, editions.length);
+  assert.match(guide, /<dt>Finished games<\/dt><dd><span data-total-plays>–<\/span><span data-since-note><\/span><\/dd>/);
+  const app = page("apps/yes_i_said_it/index.html");
+  assert.equal(marked(app).length, 0);
+  assert.doesNotMatch(app, /data-total-plays|data-count/);
 });
 
 test("only the pages that show the counts load the script for them", () => {
   const root = fileURLToPath(new URL("..", import.meta.url));
-  const loads = ["index.html", "models.html", "about.html", "404.html", "games/cosmic_dodge/index.html", "apps/yes_i_said_it/index.html"].filter((name) =>
-    readFileSync(root + name, "utf8").includes('<script type="module" src="/js/played.js?v=1"></script>'),
+  const loads = ["index.html", "models.html", "about.html", "404.html", "games/cosmic_dodge/index.html", "games/kenai/index.html", "apps/yes_i_said_it/index.html", "apps/agi_barometer/index.html"].filter((name) =>
+    readFileSync(root + name, "utf8").includes('<script type="module" src="/js/played.js?v=2"></script>'),
   );
-  assert.deepEqual(loads, ["index.html", "models.html"]);
+  assert.deepEqual(loads, ["index.html", "models.html", "games/cosmic_dodge/index.html", "games/kenai/index.html"]);
 });
