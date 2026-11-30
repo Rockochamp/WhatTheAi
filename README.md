@@ -12,7 +12,7 @@ Every edition of every game has a board, and all of them work the same way throu
 
 ### What gets played
 
-Every board counts its finished games. The homepage and the model comparison show those counts: how often a game was played and which version most, and what the editions of each model family add up to. `js/played.js` reads them from the service in one request and writes them where the page generator left room. For that, each edition in `seo/catalog.json` names its `board`, the same key it has in `js/rankings/boards.js` (a test compares the two). With fewer than ten finished games nothing is called "most played" yet, and a copy of a page on another address shows no counts at all.
+Every board counts its finished games. The homepage, the guides and the model comparison show those counts: how often each version of a game was played and which most, what a game adds up to, and what the editions of each model family add up to. `js/played.js` reads them from the service in one request and writes them where the page generator left room. For that, each edition in `seo/catalog.json` names its `board`, the same key it has in `js/rankings/boards.js` (a test compares the two). With fewer than ten finished games nothing is called "most played" yet, and a copy of a page on another address shows no counts at all.
 
 ## What visitors share
 

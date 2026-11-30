@@ -12,9 +12,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ORIGIN = 'https://whatthe.ai'
 CATALOG = json.loads((ROOT / 'seo/catalog.json').read_text())
-ASSETS = '5'  # bump when css/site.css or js/site.js change
+ASSETS = '6'  # bump when css/site.css or js/site.js change
 # What gets played: fills in the play counts on the pages that leave room for them (js/played.js).
-PLAYED = '<script type="module" src="/js/played.js?v=1"></script>'
+PLAYED = '<script type="module" src="/js/played.js?v=2"></script>'
+INK = '#14162b'
 SHARE = '/images/whattheai-share.jpg'
 REPO = 'https://github.com/Rockochamp/WhatTheAi'
 NUMBERS = 'zero one two three four five six seven eight nine ten eleven twelve'.split()
@@ -30,6 +31,17 @@ def number(n, capital=False):
 
 def plural(n, word, capital=False):
     return f'{number(n, capital)} {word}{"" if n == 1 else "s"}'
+
+def ink_on(color):
+    """Dark ink or white, whichever reads better on a game's colour. The same rule as inkOn() in js/rankings/panel.js."""
+    r, g, b = (int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    lin = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    light = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+    return INK if (light + 0.05) / 0.0589 > 1.05 / (light + 0.05) else '#ffffff'
+
+def tone(g):
+    """A game's colour and the ink that reads on it, as the style of the block that wears them."""
+    return '--c: %s; --on-c: %s' % (g['color'], ink_on(g['color']))
 
 VERSIONS = [(g, v) for g in CATALOG for v in g['versions']]
 is_app = lambda g: not g['category'].lower().endswith('game')
@@ -91,12 +103,15 @@ THEME_SCRIPT = """<script>
 ANALYTICS = """<!-- Cloudflare Web Analytics -->
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"7e23bb1be08e4d83bb66013aab939d1e"}'></script>
 """
+# A page a visitor points at is fetched before the click, where the browser knows how (Chromium). Nothing runs ahead of time.
+PREFETCH = '<script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"selector_matches":"[target=_blank]"}}]},"eagerness":"moderate"}]}</script>'
 PLAY_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.6 6z" /></svg>'
+DICE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><circle cx="8.5" cy="8.5" r="1.3" /><circle cx="15.5" cy="15.5" r="1.3" /><circle cx="15.5" cy="8.5" r="1.3" /><circle cx="8.5" cy="15.5" r="1.3" /><circle cx="12" cy="12" r="1.3" /></svg>'
 TOGGLE = '<button class="theme-toggle" id="darkModeToggle" type="button" aria-label="Switch to dark mode" aria-pressed="false" hidden><svg class="moon-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z" /></svg><svg class="sun-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></svg></button>'
 
 def shell(head, body, current='', analytics=False, footer_more=True, path='', scripts=''):
-    links = [('/#games', 'Games and apps'), ('/models.html', 'Compare models'), ('/about.html', 'About')]
-    nav = ''.join('<a href="%s"%s>%s</a>' % (href, ' aria-current="page"' if href == current else '', label) for href, label in links)
+    links = [('/', 'Play', 'games and apps'), ('/models.html', 'Compare', 'the models'), ('/about.html', 'About', '')]
+    nav = ''.join('<a href="%s"%s>%s%s</a>' % (href, ' aria-current="page"' if href == current else '', label, '<span class="visually-hidden"> %s</span>' % more if more else '') for href, label, more in links)
     more = ''.join('<li><a href="%s">%s</a></li>' % (g['hub'], e(g['name'])) for g in CATALOG if g['hub'] != path)
     more = '<nav aria-label="All games and apps"><h2>All games and apps</h2><ul>%s</ul></nav>' % more if footer_more else ''
     return f"""<!doctype html>
@@ -110,9 +125,11 @@ def shell(head, body, current='', analytics=False, footer_more=True, path='', sc
 {head}
 <link rel="icon" type="image/x-icon" href="/images/favicon.ico?v=1.2" />
 <link rel="preload" href="/fonts/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/fonts/hanken-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
 {THEME_SCRIPT}
 <link rel="stylesheet" href="/css/site.css?v={ASSETS}" />
 <script defer src="/js/site.js?v={ASSETS}"></script>{scripts}
+{PREFETCH}
 </head>
 <body>
 <a class="skip-link" href="#content">Skip to content</a>
@@ -144,11 +161,37 @@ def board(v):
     """What js/played.js needs to know about an edition with rankings: its board and its model family."""
     return ' data-board="%s" data-family="%s"' % (v['board'], family(v['model'])) if v.get('board') else ''
 
-def chips(g, labelled_by):
-    out = []
-    for i, v in enumerate(g['versions']):
-        out.append('<li><a class="%s" href="%s" data-thumb="%s"%s>%s%s</a></li>' % ('chip first' if i == 0 else 'chip', v['path'], e(v['thumb'], quote=True), board(v), PLAY_ICON if i == 0 else '', e(v['model'])))
-    return f'<ul class="versions" aria-labelledby="{labelled_by}">' + ''.join(out) + '</ul>'
+def take(g, v, eager=False):
+    """One edition as a tile: its screenshot, the model that built it, and room for how often it was played."""
+    count = '<span class="count" data-count></span>' if v.get('board') else ''
+    return ('<li class="take"><a href="%s"%s><span class="screen"><img src="%s" alt="" width="480" height="480" decoding="async" loading="%s" /></span>'
+            '<span class="visually-hidden">%s, </span><span class="who">%s</span>%s</a></li>') % (
+        v['path'], board(v), e(v['thumb'], quote=True), 'eager' if eager else 'lazy', e(g['name']), e(v['model']), count)
+
+def distinct(g):
+    """A game's editions without those that share a picture with an earlier one."""
+    seen, out = set(), []
+    for v in g['versions']:
+        if v['thumb'] not in seen:
+            seen.add(v['thumb'])
+            out.append(v)
+    return out
+
+def pile(g):
+    """A game's versions as a pile of cards: one card per version with the model's name on its top edge.
+    They overlap, the first-listed version in front, so the largest picture is the last one in the list."""
+    cards = distinct(g)[::-1]
+    # A card shows only the model's name; its link also names the game, for someone who hears the page.
+    items = ''.join('<li style="--i: %d"><a href="%s" aria-label="%s by %s"><span>%s</span><img src="%s" alt="" width="480" height="480" decoding="async"%s /></a></li>' % (
+        i, v['path'], e(g['name'], quote=True), e(v['model'], quote=True), e(v['model']), e(v['thumb'], quote=True), ' fetchpriority="high"' if i == len(cards) - 1 else '') for i, v in enumerate(cards))
+    return items, len(cards)
+
+def heading(name):
+    """A name as a heading: a dash stays with the words before it when the line breaks."""
+    return e(name).replace(' – ', '&nbsp;– ')
+
+def times(n):
+    return 'once' if n == 1 else 'twice' if n == 2 else number(n) + ' times'
 
 def shot(v):
     return '<a class="shot" href="%s" tabindex="-1" aria-hidden="true"><img src="%s" alt="" width="480" height="480" loading="lazy" decoding="async" /></a>' % (v['path'], e(v['thumb'], quote=True))
@@ -163,45 +206,43 @@ def home():
     groups, listed = family_groups()
     title = 'What the Ai — Free AI-Built Browser Games, Compared by Model'
     description = f'Play {number(len(CATALOG))} free browser games and apps, each built by several AI models: {listed}. No download, no account. Pick a version and compare.'
-    star = max(CATALOG, key=lambda g: (len({v['thumb'] for v in g['versions']}),
-        datetime.strptime(g.get('updated', 'October 2, 2026'), '%B %d, %Y')))
-    seen, strip = set(), []
-    for v in star['versions']:
-        if v['thumb'] in seen: continue
-        seen.add(v['thumb'])
-        strip.append('<li><a href="%s"><img src="%s" alt="" width="480" height="480" decoding="async" /><span>%s</span></a></li>' % (v['path'], e(v['thumb'], quote=True), e(v['model'])))
-    cards = []
+    # The pile shows the game that changed last, as each model built it.
+    star = max(CATALOG, key=lambda g: (datetime.strptime(g.get('updated', 'October 2, 2026'), '%B %d, %Y'), len(distinct(g))))
+    hand, dealt = pile(star)
+    most = max(len(distinct(g)) for g in CATALOG)
+    lineups = []
     for i, g in enumerate(CATALOG):
-        first = g['versions'][0]
         n = len(g['versions'])
-        cards.append(f"""<article class="game-item" data-game-id="{g['id']}" style="--c: {g['color']}">
-<a class="game-link" id="game-link-{g['id']}" href="{first['path']}" tabindex="-1" aria-hidden="true"><span class="thumbnail"><img src="{e(first['thumb'], quote=True)}" alt="" width="480" height="480" decoding="async" loading="{'eager' if i < 3 else 'lazy'}" /></span></a>
+        counted = any(v.get('board') for v in g['versions'])
+        lineups.append(f"""<article class="game-item" data-game-id="{g['id']}" data-lineup style="{tone(g)}">
+<div class="about">
 <p class="kind">{e(g['category'])}</p>
-<h2 class="game-title">{e(g['name'])}</h2>
+<h3 class="game-title"><a href="{g['hub']}">{heading(g['name'])}</a></h3>
 <p class="game-description">{e(g['card'])}</p>
-<p class="built" id="built-{g['id']}">Built {'once' if n == 1 else 'twice' if n == 2 else number(n) + ' times'}. Pick a version:</p>
-{chips(g, 'built-%d' % g['id'])}{'<p class="played" data-played></p>' if any(v.get('board') for v in g['versions']) else ''}
+<p class="tally"><span class="built">Built {times(n)}</span>{'<span class="played" data-played></span>' if counted else ''}</p>
 <a class="guide-link" href="{g['hub']}">How to {'use it' if is_app(g) else 'play'} and how the versions differ</a>
+</div>
+<ol class="takes" aria-label="{e(g['name'], quote=True)}, version by version">{''.join(take(g, v, eager=i == 0) for v in g['versions'])}</ol>
 </article>""")
     fam = ''.join('<li><a href="/models.html#%s"><strong>%s</strong><span>%s across %s</span><span class="plays" data-family-plays="%s"></span></a></li>' % (key, label, plural(len(items), 'edition', True), plural(len({g['id'] for g, _ in items}), 'title'), key) for key, label, _, items in groups)
     body = f"""<section class="hero" aria-labelledby="catalog-title">
 <div class="hero-text">
 <h1 id="catalog-title">The same games, built by different AIs</h1>
 <p class="lead">What the Ai is a free arcade of browser games and small apps. Each idea was handed to several AI models, mostly as a single prompt, and every version they built is here to play.</p>
-<p class="facts">{number(len(CATALOG), True)} titles, {len(VERSIONS)} versions, {number(len(groups))} model families. Nothing to download and no account.</p>
-<p class="hero-links"><a class="button" href="#games">Browse the games</a><a href="/models.html">Compare by model</a></p>
+<ul class="facts"><li><strong>{len(CATALOG)}</strong> titles</li><li><strong>{len(VERSIONS)}</strong> versions</li><li><strong>{len(groups)}</strong> model families</li><li data-total-plays><strong></strong> games played<span data-since-note></span></li></ul>
+<p class="hero-links"><a class="button" id="surprise" href="{star['versions'][0]['path']}">{DICE_ICON}Surprise me</a><a href="/models.html">Compare the models</a></p>
 </div>
-<figure class="strip" style="--c: {star['color']}">
-<figcaption><a href="{star['hub']}">{e(star['name'])}</a>, one game as {number(len(strip))} models built it</figcaption>
-<ol>{''.join(strip)}</ol>
+<figure class="hand" id="hand" style="{tone(star)}; --n: {dealt}; --most: {most}">
+<ol>{hand}</ol>
+<figcaption><span id="hand-caption"><a href="{star['hub']}">{e(star['name'])}</a>, as {number(dealt)} models built it</span><button class="deal" id="deal" type="button" hidden>Deal another game</button></figcaption>
 </figure>
 </section>
-<section class="grid" id="games" aria-label="Games and apps">
-{chr(10).join(cards)}
+<section class="collection" id="games" aria-labelledby="games-title" style="--cols: {max(len(g['versions']) for g in CATALOG)}">
+<header class="section-head"><h2 id="games-title">Pick a game, then pick the AI</h2><p>Every picture is a version you can play right now. The name under it is the model that built it. Nothing to download and no account.</p></header>
+{chr(10).join(lineups)}
 </section>
 <section class="families" aria-labelledby="families-title">
-<h2 id="families-title">Compare by model</h2>
-<p>Every edition carries the name of the model that built it. See everything one model family made, next to the others.</p>
+<header class="section-head"><h2 id="families-title">Compare by model</h2><p>Every edition carries the name of the model that built it. See everything one model family made, next to the others. <a href="/models.html">Open the comparison</a></p></header>
 <ul>{fam}</ul>
 </section>
 <section class="answers" aria-labelledby="answers-title">
@@ -221,25 +262,34 @@ def home():
 </section>"""
     head = meta(title, description, '/index.html', SHARE)
     head = head.replace('<meta property="og:image"', '<meta property="og:image:width" content="1200" />\n<meta property="og:image:height" content="630" />\n<meta property="og:image"', 1)
-    # scripts/update-seo.py fills this in from the cards above
+    # scripts/update-seo.py fills this in from the line-ups above
     head += '\n<script type="application/ld+json" id="site-structured-data">{}</script>'
-    (ROOT/'index.html').write_text(shell(head, body, analytics=True, footer_more=False, scripts=PLAYED))
+    (ROOT/'index.html').write_text(shell(head, body, current='/', analytics=True, footer_more=False, scripts=PLAYED))
 
 def guide(g):
     versions = g['versions']
     app = is_app(g)
     n = len(versions)
-    rows = ''.join('<li>%s<div><h3><a href="%s">%s</a></h3><p>%s</p></div></li>' % (shot(v), v['path'], e(v['model']), e(v['detail'])) for v in versions)
+    counted = any(v.get('board') for v in versions)
+    rows = ''.join('<li>%s<div><h3><a href="%s"%s>%s</a></h3><p>%s</p>%s</div></li>' % (
+        shot(v), v['path'], board(v), e(v['model']), e(v['detail']), '<p class="count" data-count></p>' if v.get('board') else '') for v in versions)
+    built_by = [label for key, label, _ in FAMILIES if any(family(v['model']) == key for v in versions)]
+    glance = [('Type', e(g['category'])), ('Versions', '%d, by %s' % (n, e(', '.join(built_by[:-1]) + ' and ' + built_by[-1] if len(built_by) > 1 else built_by[0])))]
+    glance.append(('Rankings', 'One shared board per version' if counted else 'None'))
+    if counted: glance.append(('Finished games', '<span data-total-plays>–</span><span data-since-note></span>'))
+    glance += [('Cost', 'Free, no account'), ('Updated', e(g.get('updated', 'October 2, 2026')))]
+    glance = ''.join('<div><dt>%s</dt><dd>%s</dd></div>' % item for item in glance)
     methodology = METHODOLOGY if g['id'] == 6 else ''
-    body = f"""<section class="hero guide-hero" style="--c: {g['color']}"><div class="hero-text"><p class="kind">{e(g['category'])}, built {'once' if n == 1 else 'twice' if n == 2 else number(n) + ' times'}</p><h1>{e(g['name'])}</h1><p class="lead">{e(g['summary'])}</p><p class="hero-links"><a class="button" href="{versions[0]['path']}">{PLAY_ICON}{verb(g)} the {e(versions[0]['model'])} edition</a><a href="#versions">Compare all versions</a></p></div><figure class="cover"><img src="{e(g['image'], quote=True)}" alt="" width="960" height="960" decoding="async" /></figure></section>
-<section class="overview"><h2>What is {e(g['name'])}?</h2><p>{e(g['intro'])}</p></section>
-<section id="versions" style="--c: {g['color']}"><h2>Choose a version</h2><p>Each one opens that edition directly. These describe the implementations in this collection; they are not rankings of the underlying AI models.</p><ol class="version-list">{rows}</ol></section>
+    hand, dealt = pile(g)
+    body = f"""<section class="hero guide-hero" style="{tone(g)}"><div class="hero-text"><p class="kind">{e(g['category'])}, built {times(n)}</p><h1>{heading(g['name'])}</h1><p class="lead">{e(g['summary'])}</p><p class="hero-links"><a class="button" href="{versions[0]['path']}">{PLAY_ICON}{verb(g)} the {e(versions[0]['model'])} edition</a><a href="#versions">Compare all versions</a></p></div><figure class="hand" style="--n: {dealt}; --most: {dealt}"><ol>{hand}</ol><figcaption>Every card is a version. Pick one to {'open' if app else 'play'} it.</figcaption></figure></section>
+<section class="overview"><div><h2>What is {e(g['name'])}?</h2><p>{e(g['intro'])}</p></div><dl class="glance" style="{tone(g)}" aria-label="{e(g['name'], quote=True)} at a glance">{glance}</dl></section>
+<section id="versions" style="{tone(g)}" data-lineup><h2>Choose a version</h2><p>Each one opens that edition directly. These describe the implementations in this collection; they are not rankings of the underlying AI models.</p><ol class="version-list">{rows}</ol></section>
 <div class="columns"><section><h2>{'How to use it' if app else 'How to play'}</h2><ol>{''.join('<li>'+e(x)+'</li>' for x in g['controls'])}</ol></section><section><h2>{'Before you begin' if app else 'A few useful tips'}</h2>{''.join('<p>'+e(x)+'</p>' for x in g['tips'])}</section></div>
 {methodology}
 <section><h2>Free to try in your browser</h2><p>No installation or account is needed. The interactive {'board needs JavaScript and an internet connection' if g['id']==4 else 'experience needs JavaScript'}. Browser storage and network access may be used for preferences, records or shared features. <a href="/about.html">Read about the project and its data use</a>.</p><p class="byline">Guide maintained by <a href="https://github.com/Rockochamp">Rockochamp</a>. Updated {e(g.get('updated', 'October 2, 2026'))}. <a href="{REPO}/tree/main{g['hub'].rsplit('/',1)[0]}">View this title’s source</a>.</p></section>"""
     extra = {'about': software(g, g['name'], g['hub'], g['summary'], g['image']),
              'mainEntity': {'@type':'ItemList','numberOfItems':n,'itemListElement':[{'@type':'ListItem','position':i+1,'name':g['name']+' — '+v['model'],'url':ORIGIN+v['path']} for i,v in enumerate(versions)]}}
-    (ROOT/g['hub'].lstrip('/')).write_text(page(g['name']+' Guide & Versions | What the Ai', g['summary']+' Learn the controls and choose a model version.', g['hub'], body, g['image'], extra, crumb=g['name']))
+    (ROOT/g['hub'].lstrip('/')).write_text(page(g['name']+' Guide & Versions | What the Ai', g['summary']+' Learn the controls and choose a model version.', g['hub'], body, g['image'], extra, crumb=g['name'], scripts=PLAYED if counted else ''))
 
 def editions():
     """Metadata only: every edition's scripts, styles and body stay exactly as they are."""
@@ -263,24 +313,25 @@ def editions():
 
 def models():
     groups, listed = family_groups()
-    head_cells = ''.join(f'<th scope="col"><a href="#{key}">{label}</a></th>' for key, label, _, _ in groups)
+    head_cells = ''.join(f'<th scope="col" role="columnheader"><a href="#{key}">{label}</a><span>{plural(len(items), "edition")}</span></th>' for key, label, _, items in groups)
     rows = ''
     for g in CATALOG:
         cells = ''
-        for key, _, _, _ in groups:
+        for key, label, _, _ in groups:
             mine = [v for v in g['versions'] if family(v['model']) == key]
-            cells += '<td>' + (''.join('<div class="ed%s"><a href="%s"%s>%s</a></div>' % (' counted' if v.get('board') else '', v['path'], board(v), e(v['model'])) for v in mine) or '<span class="none">none</span>') + '</td>'
-        rows += '<tr style="--c: %s"><th scope="row"><a href="%s">%s</a><span>%s</span></th>%s</tr>' % (g['color'], g['hub'], e(g['name']), e(g['category']), cells)
-    totals = ''.join(f'<td data-family-plays="{key}"></td>' for key, _, _, _ in groups)
+            cells += '<td role="cell" data-label="%s">' % label + (''.join('<div class="ed%s"><a href="%s"%s><img src="%s" alt="" width="480" height="480" loading="lazy" decoding="async" /><span class="visually-hidden">%s, </span><span class="who">%s</span></a></div>' % (
+                ' counted' if v.get('board') else '', v['path'], board(v), e(v['thumb'], quote=True), e(g['name']), e(v['model'])) for v in mine) or '<span class="none">none</span>') + '</td>'
+        rows += '<tr role="row" style="%s"><th scope="row" role="rowheader"><a href="%s">%s</a><span>%s</span></th>%s</tr>' % (tone(g), g['hub'], heading(g['name']), e(g['category']), cells)
+    totals = ''.join(f'<td data-family-plays="{key}" role="cell"></td>' for key, _, _, _ in groups)
     uncounted = [g['name'] for g in CATALOG if not any(v.get('board') for v in g['versions'])]
     apps = f' {e(" and ".join(uncounted))} {"has" if len(uncounted) == 1 else "have"} no rankings, so nothing is counted there.' if uncounted else ''
     sections = ''
     for key, label, maker, items in groups:
         labels = sorted({v['model'] for _, v in items})
-        lis = ''.join('<li style="--c: %s">%s<div><h3><a href="%s">%s</a></h3><p class="kind">%s</p><p>%s</p></div></li>' % (g['color'], shot(v), v['path'], e(g['name']), e(v['model']), e(v['detail'])) for g, v in items)
+        lis = ''.join('<li style="%s">%s<div><h3><a href="%s">%s</a></h3><p class="kind">%s</p><p>%s</p></div></li>' % (tone(g), shot(v), v['path'], e(g['name']), e(v['model']), e(v['detail'])) for g, v in items)
         sections += f'<section id="{key}" class="family"><h2>{label} editions</h2><p>{plural(len(items), "edition", True)} in this collection {"carries" if len(items) == 1 else "carry"} a {label} label ({maker}): {e(", ".join(labels))}.</p><ol class="version-list">{lis}</ol></section>\n'
     body = f"""<section class="hero plain"><div class="hero-text"><h1>Compare AI models by the games they built</h1><p class="lead">{number(len(CATALOG), True)} ideas, {len(VERSIONS)} playable editions, grouped by the model family that wrote them: {listed}. Open two versions of the same game and see what each model made of it.</p></div></section>
-<section aria-labelledby="matrix-title"><h2 id="matrix-title">Every title by model family</h2><div class="table-wrap"><table class="matrix"><thead><tr><th scope="col">Title</th>{head_cells}</tr></thead><tbody>{rows}</tbody><tfoot data-played hidden><tr><th scope="row">Games played<span>finished, on every board</span></th>{totals}</tr></tfoot></table></div>
+<section aria-labelledby="matrix-title"><h2 id="matrix-title">Every title by model family</h2><p>Read across a row to see one idea as each family built it, or down a column to see everything one family made. Every picture opens that edition.</p><div class="table-wrap"><table class="matrix" role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Title</th>{head_cells}</tr></thead><tbody role="rowgroup">{rows}</tbody><tfoot data-played hidden role="rowgroup"><tr role="row"><th scope="row" role="rowheader">Games played<span>finished, on every board</span></th>{totals}</tr></tfoot></table></div>
 <p class="note" data-played hidden>The numbers are finished games, counted on each edition’s rankings since <time data-since></time>. They say what visitors played, not which model is better.{apps}<span data-uncounted hidden></span></p>
 <p class="note">The model names are the labels each edition carries in this collection. Editions can include later edits and follow different rules, so this is not a controlled same-prompt test, a benchmark or an endorsement by any model provider. <a href="/about.html">How to compare fairly</a>.</p></section>
 {sections}"""

@@ -1,5 +1,5 @@
-// What the Ai: theme switch, the typing brand, and thumbnail previews.
-// Every link on the site works without this file.
+// What the Ai: theme switch, the typing brand, a version picked at random and
+// the hand of cards on the homepage. Every link on the site works without this file.
 (() => {
   const root = document.documentElement;
   const toggle = document.getElementById("darkModeToggle");
@@ -38,32 +38,98 @@
     });
   }
 
-  // Pointing at a version shows what that version looks like.
-  for (const card of document.querySelectorAll(".game-item")) {
-    const image = card.querySelector(".thumbnail img"),
-      link = card.querySelector(".game-link"),
-      chips = [...card.querySelectorAll(".chip[data-thumb]")];
-    if (!image || !chips.length) continue;
-    const home = { src: image.getAttribute("src"), href: link.getAttribute("href") };
-    const show = (src, href) => {
-      if (image.getAttribute("src") !== src) image.src = src;
-      link.setAttribute("href", href);
-    };
-    for (const chip of chips) {
-      const preview = () => show(chip.dataset.thumb, chip.getAttribute("href"));
-      chip.addEventListener("pointerenter", preview);
-      chip.addEventListener("focus", preview);
-    }
-    card.addEventListener("pointerleave", () => show(home.src, home.href));
-    card.addEventListener("focusout", (event) => {
-      if (!card.contains(event.relatedTarget)) show(home.src, home.href);
-    });
-  }
-  for (const img of document.querySelectorAll(".thumbnail img, .shot img, .strip img, .cover img")) {
+  // A picture that cannot be loaded leaves its place empty instead of a broken-image mark.
+  function watch(img) {
     const hide = () => (img.style.visibility = "hidden");
     img.addEventListener("error", hide);
     img.addEventListener("load", () => (img.style.visibility = ""));
     if (img.complete && !img.naturalWidth) hide();
+  }
+  document.querySelectorAll(".screen img, .hand img, .shot img, .ed img").forEach(watch);
+
+  // "Surprise me" leads to a version picked at random, a different one every time the page is shown.
+  const surprise = document.getElementById("surprise");
+  const editions = [...new Set([...document.querySelectorAll(".takes a[href]")].map((a) => a.getAttribute("href")))];
+  function pick() {
+    const others = editions.filter((href) => href !== surprise.getAttribute("href"));
+    if (others.length) surprise.setAttribute("href", others[Math.floor(Math.random() * others.length)]);
+  }
+  if (surprise) {
+    pick();
+    addEventListener("pageshow", (event) => event.persisted && pick());
+  }
+
+  // The pile on the homepage: one game as each model built it, a card per
+  // version. "Deal another game" lays out the next game, read from the
+  // line-ups further down the page.
+  const hand = document.getElementById("hand"),
+    deal = document.getElementById("deal"),
+    caption = document.getElementById("hand-caption");
+  const games = [...document.querySelectorAll(".game-item[data-lineup]")]
+    .map((item) => {
+      const title = item.querySelector(".game-title a");
+      const seen = new Set();
+      const cards = [...item.querySelectorAll(".take a[href]")]
+        .map((a) => ({ href: a.getAttribute("href"), src: a.querySelector("img")?.getAttribute("src"), model: a.querySelector(".who")?.textContent ?? "" }))
+        .filter((card) => card.src && !seen.has(card.src) && seen.add(card.src))
+        .reverse(); // the first-listed version ends up in front
+      return { name: title?.textContent ?? "", hub: title?.getAttribute("href") ?? "/", color: item.style.getPropertyValue("--c"), ink: item.style.getPropertyValue("--on-c"), cards };
+    })
+    .filter((game) => game.name && game.cards.length > 1);
+  if (hand && deal && caption && games.length > 1) {
+    const list = hand.querySelector("ol");
+    const shown = caption.querySelector("a")?.getAttribute("href");
+    // every other game once, in an order of its own, before the first one comes round again
+    const queue = games.filter((game) => game.hub !== shown);
+    for (let i = queue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [queue[i], queue[j]] = [queue[j], queue[i]];
+    }
+    queue.push(...games.filter((game) => game.hub === shown));
+    const numbers = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+    let turn = 0,
+      busy = false;
+    async function dealNext() {
+      if (busy) return;
+      busy = true;
+      const game = queue[turn++ % queue.length];
+      const images = [];
+      const items = game.cards.map((card, i) => {
+        const item = document.createElement("li"),
+          link = document.createElement("a"),
+          img = new Image(480, 480),
+          model = document.createElement("span");
+        item.style.setProperty("--i", String(i));
+        link.href = card.href;
+        link.setAttribute("aria-label", `${game.name} by ${card.model}`);
+        img.alt = "";
+        img.decoding = "async";
+        img.src = card.src;
+        watch(img);
+        images.push(img);
+        model.textContent = card.model;
+        link.append(model, img);
+        item.append(link);
+        return item;
+      });
+      // The cards are laid out once their pictures are there, or after a moment at the latest.
+      await Promise.race([Promise.all(images.map((img) => img.decode().catch(() => {}))), new Promise((done) => setTimeout(done, 700))]);
+      try {
+        hand.style.setProperty("--c", game.color);
+        hand.style.setProperty("--on-c", game.ink);
+        hand.style.setProperty("--n", String(items.length));
+        list.replaceChildren(...items);
+        const title = document.createElement("a");
+        title.href = game.hub;
+        title.textContent = game.name;
+        caption.setAttribute("aria-live", "polite");
+        caption.replaceChildren(title, `, as ${numbers[items.length] ?? items.length} models built it`);
+      } finally {
+        busy = false;
+      }
+    }
+    deal.hidden = false;
+    deal.addEventListener("click", dealNext);
   }
   const year = document.getElementById("copyright-year");
   if (year) year.textContent = String(new Date().getFullYear());
