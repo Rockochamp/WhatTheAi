@@ -4,7 +4,7 @@
 import { prefs, formatInt, runId, clamp, Sound, Sequencer, midi } from "../../../js/fable/kit.js?v=1";
 import { Visit, FORMS, PLACES, POINTS, STEP, guide } from "./world.js?v=1";
 import { Renderer, portrait } from "./render.js?v=1";
-import { rankings, rules, makeRecord, player, pickedName } from "./records.js?v=7";
+import { rankings, rules, makeRecord, player, pickedName } from "./records.js?v=8";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("leoFireFable.");

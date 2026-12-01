@@ -20,6 +20,12 @@
 //            is how far down its conversation it sits, `replies` how many
 //            direct replies it has, and `branches` how many statements below
 //            it have replies of their own. A trigger keeps the last two.
+//   counts   How the site is used, one number per day, kind and place: a
+//            visit that began, an edition that was opened or played
+//            (counts.js). No row says who or when.
+//   votes    What visitors pick, one number per poll and choice: the version
+//            of a game that did it best, the missing version to build next
+//            (votes.js).
 //
 // `hidden = 1` takes a row off every list without deleting it.
 const TABLES = [
@@ -56,6 +62,19 @@ const TABLES = [
     at INTEGER NOT NULL,
     hidden INTEGER NOT NULL DEFAULT 0
   )`,
+  `CREATE TABLE IF NOT EXISTS counts (
+    day TEXT NOT NULL,
+    what TEXT NOT NULL,
+    place TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    PRIMARY KEY (day, what, place)
+  ) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS votes (
+    poll TEXT NOT NULL,
+    choice TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    PRIMARY KEY (poll, choice)
+  ) WITHOUT ROWID`,
 ];
 
 /**

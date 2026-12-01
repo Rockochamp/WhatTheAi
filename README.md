@@ -18,11 +18,21 @@ Every board counts its finished games. The homepage, the guides and the model co
 
 ## What a browser remembers
 
-The site has no accounts, so "you" is a browser. It keeps a short note in its own storage (`js/common/device.js`): which editions were opened and played, when the last visit was, and on which days a shared daily run was finished. Nothing in it leaves the device.
+The site has no accounts, so "you" is a browser. It keeps a short note in its own storage (`js/common/device.js`): which editions were opened and played, when the last visit was, and on which days a shared daily run was finished, and what it picked. The note itself never leaves the device; what a page tells the site's service is only that something happened (see "How the site is used" below).
 
 - On the homepage and the guides, `js/mine.js` ticks off what was played, writes the visitor's best result under it, shows how much of the collection that is, marks what was added since the last visit as "New", and fills in the row of daily runs: the time until the next one, the best result of the day and the days in a row the visitor has finished one.
 - In every edition, the site's sign (`<whattheai-sign>`, `js/sign/sign.js`) stands where the edition's own link back to the site used to be: the wordmark leads home, and the model's name opens the line-up of every version of that game, with a tick on the ones already played. When a game ends, the next version that was not played yet is dealt as a card at the top of the screen. The page generator writes what the sign needs into each edition's head.
 
 ## What visitors share
 
-The rankings and the board of Yes! I Said It. are the only things shared between visitors. Both are kept by the site's own small service in [`api/`](api/README.md): a Cloudflare Worker and a D1 database on Cloudflare's free plan. It stores a name and a result, or a statement and its votes, and nothing about who sent them. Pages reach it through `js/common/api.js`. Before a statement is kept, Cloudflare Turnstile confirms that a person is writing: out of sight, or in a small sheet when it has to ask (`js/said/human.js`, and `api/src/person.js` on the service's side).
+The rankings, the board of Yes! I Said It., what visitors pick and a few numbers about how the site is used are the only things shared between visitors. All of it is kept by the site's own small service in [`api/`](api/README.md): a Cloudflare Worker and a D1 database on Cloudflare's free plan. It stores a name and a result, a statement and its votes, or a bare number, and nothing about who sent them. Pages reach it through `js/common/api.js`. Before a statement is kept, Cloudflare Turnstile confirms that a person is writing: out of sight, or in a small sheet when it has to ask (`js/said/human.js`, and `api/src/person.js` on the service's side).
+
+`js/crowd.js` shows what all visitors did and picked, on the site's own pages:
+
+- **Last week's champions** on the homepage: the best result on each board between Monday and Sunday (UTC), each line a link to the version it was won on. A name is checked against the site's list of words before it is shown.
+- **Which one did it best** on every guide to a title with more than one version: a visitor who has played two of them can pick a favourite, one pick per browser, and change it. With five picks or more, the version that leads alone is marked "Players' pick". Inside an edition, the site's sign asks for the pick once, after a game ends, when a second version was played.
+- **Ask for it** in the model comparison: every empty cell is a version nobody built yet, and can be asked for. The numbers say what to build next.
+
+### How the site is used
+
+Pages tell the service when a visit begins, when an edition is opened or played, and when a second version of the same title follows (`js/common/count.js`). The service adds one to that day's number and keeps nothing else, so the numbers answer what the rankings cannot: whether people who open an edition play it, try another version, or come back. `/numbers.html` shows the last four weeks. It is not linked from anywhere and not indexed, but anyone who knows the address can read it: these are counts, and nothing in them is about a visitor.

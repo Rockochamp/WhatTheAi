@@ -172,6 +172,27 @@ export async function listChampions(db, board, query, now) {
 }
 
 /**
+ * GET /v1/champions
+ * The best result of the last finished week on every board, in one answer,
+ * for the homepage: { week: "2026-11-23", boards: { "game/edition": { name, score, at } } }.
+ * `week` is that week's Monday. A board nobody played on that week is left
+ * out. So is an edition with several boards (a course, a table, a world) or
+ * with results that arrive in steps: its best cannot be told in one row.
+ */
+export async function listWeekChampions(db, boards, now) {
+  const week = weekKey(now - WEEK_MS);
+  const plain = Object.values(boards).filter((board) => !board.parts?.length && !board.run && !board.fetch);
+  if (!plain.length) return { week, boards: {} };
+  const answers = await db.batch(plain.map((board) => listQuery(db, { board: board.id, part: "", week, limit: 1 })));
+  const best = {};
+  plain.forEach((board, index) => {
+    const row = answers[index].results[0];
+    if (row) best[board.id] = { name: row.name, score: row.score, at: row.at };
+  });
+  return { week, boards: best };
+}
+
+/**
  * GET /v1/rankings/:game/:edition/place?score=…
  * Answers { asGood }: how many results on the board are at least as good, or
  * null when that is more than PLACE_MAX.

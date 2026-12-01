@@ -3,7 +3,7 @@
 // are the site's own (js/rankings). A trail is walked under the name the
 // player has on the whole site, and every finished trail goes to its board by
 // itself.
-import { createRankings, words, player } from '../../../js/rankings/rankings.js?v=5';
+import { createRankings, words, player } from '../../../js/rankings/rankings.js?v=6';
 import { BOARDS } from '../../../js/rankings/boards.js?v=2';
 import { points, worlds } from './worlds.js';
 

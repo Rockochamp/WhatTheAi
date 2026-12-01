@@ -3,7 +3,7 @@ import { clamp, prefs, dayKey, formatInt, formatTime, runId, share } from "../..
 import { Run, autopilot, STEP, fieldWidth, dailySeed } from "./engine.js?v=1";
 import { Renderer } from "./renderer.js?v=1";
 import { Score } from "./audio.js?v=1";
-import { rankings, makeRecord, player, bindNameField } from "./records.js?v=6";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=7";
 
 const $ = (id) => document.getElementById(id);
 const game = $("game"),

@@ -54,13 +54,25 @@ test("a clock that was set back starts a new visit instead of a visit that never
 /* --------------------------------------------------------------- playing */
 
 test("opening an edition is not playing it, and a finished game on its board counts as played", () => {
-  const { note, storage } = device();
+  const { clock, note, storage } = device();
   const path = "/games/cosmic_dodge/cosmic_dodge_claude_fable_5_2.html";
-  note.open(path);
+  note.arrive();
+  assert.equal(note.open(path), true, "the first time in a visit says so");
+  assert.equal(note.open(path), false);
   assert.equal(note.opened(path), true);
   assert.equal(note.played(path), false);
-  assert.equal(note.play(path), true, "the first time says so");
+  assert.equal(note.play(path), true);
   assert.equal(note.play(path), false);
+  assert.equal(note.played(path), true);
+  note.open("/games/kenai/grokbot/game.html");
+  assert.deepEqual(note.visited, [path, "/games/kenai/grokbot/game.html"], "what was opened in this visit, in that order");
+
+  // The next visit starts its own list; what was played stays played.
+  clock.at += VISIT_GAP + MINUTE;
+  note.arrive();
+  assert.deepEqual(note.visited, []);
+  assert.equal(note.open(path), true);
+  assert.equal(note.play(path), true);
   assert.equal(note.played(path), true);
 
   // A game finished before the note existed left a record with the rankings.
@@ -84,6 +96,30 @@ test("the note survives a browser that stores nothing, and one that stored nonse
   assert.deepEqual(note.days, ["2026-12-01"]);
   assert.equal(note.played("/a"), false);
   assert.equal(note.arrive().count, 1);
+});
+
+test("the device remembers what it picked in a poll and which versions it asked for", () => {
+  const { note } = device();
+  assert.equal(note.pick("best/kenai"), null);
+  note.setPick("best/kenai", "kenai/grokbot");
+  note.setPick("best/cosmic_dodge", "cosmic_dodge/gpt6_astra");
+  assert.equal(note.pick("best/kenai"), "kenai/grokbot");
+  note.setPick("best/kenai", null);
+  assert.equal(note.pick("best/kenai"), null);
+  assert.equal(note.pick("best/cosmic_dodge"), "cosmic_dodge/gpt6_astra");
+
+  note.wish("kenai/gpt");
+  note.wish("kenai/gemini");
+  note.wish("kenai/gpt");
+  assert.deepEqual(note.wishes, ["kenai/gemini", "kenai/gpt"], "asked for once");
+  note.wish("kenai/gemini", false);
+  assert.deepEqual(note.wishes, ["kenai/gpt"]);
+
+  assert.equal(note.wasAsked("best/kenai"), false);
+  note.setAsked("best/kenai");
+  note.setAsked("best/kenai");
+  assert.equal(note.wasAsked("best/kenai"), true, "an edition asks for a pick once on a device");
+  assert.equal(note.wasAsked("best/cosmic_dodge"), false);
 });
 
 test("an address is compared as the catalogue spells it", () => {

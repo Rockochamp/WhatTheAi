@@ -4,7 +4,7 @@ import { prefs, formatInt, runId, clamp, rng, TAU, Sound } from "../../../js/fab
 import { Race, CARS, TRACKS, STEP, driver } from "./sim.js?v=1";
 import { Renderer } from "./render.js?v=1";
 import { scramble, turn, isSolved, solve } from "./cube.js?v=1";
-import { rankings, rules, makeRecord, player, pickedName } from "./records.js?v=6";
+import { rankings, rules, makeRecord, player, pickedName } from "./records.js?v=7";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("leoRacerFable.");

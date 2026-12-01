@@ -100,7 +100,7 @@ test("the rankings are imported under one address everywhere, and each edition's
       if (!addresses.has(target)) addresses.set(target, new Map());
       addresses.get(target).set(entry.file, query);
     }
-  for (const [module, version] of [["js/rankings/rankings.js", "?v=5"], ["js/rankings/boards.js", "?v=2"]]) {
+  for (const [module, version] of [["js/rankings/rankings.js", "?v=6"], ["js/rankings/boards.js", "?v=2"]]) {
     const versions = new Set(addresses.get(module)?.values());
     assert.deepEqual([...versions], [version], `${module} is imported as ${[...versions].join(" and ")}`);
   }
@@ -173,8 +173,12 @@ test("everything the site shares is kept by its own service, and reached in one 
     // The address of the service is written down once.
     if (file !== "js/common/api.js") assert.ok(!/workers\.dev|api\.whatthe\.ai/.test(text), `${file} names the service's address itself`);
   }
-  const asks = site.filter(({ text }) => /\bask\(/.test(text) && /common\/api\.js/.test(text)).map(({ file }) => file).sort();
-  assert.deepEqual(asks, ["js/mine.js", "js/played.js", "js/rankings/rankings.js", "js/said/board.js"], "four files talk to the service: the rankings, the board of Yes! I Said It., and on the homepage the play counts and the best result of the day");
+  const asks = site.filter(({ text }) => /\bask\(/.test(text) && /(common|\.)\/api\.js/.test(text)).map(({ file }) => file).sort();
+  assert.deepEqual(
+    asks,
+    ["js/common/count.js", "js/crowd.js", "js/mine.js", "js/numbers.js", "js/played.js", "js/rankings/rankings.js", "js/said/board.js"],
+    "seven files talk to the service: the rankings, the board of Yes! I Said It., the play counts, the best result of the day, what is counted about visits, what visitors pick, and the page that shows the counts",
+  );
 });
 
 test("every edition of Yes! I Said It. reads and writes the one board they share", () => {

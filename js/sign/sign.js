@@ -20,7 +20,8 @@
 // The page generator (scripts/build-guides.py) writes what an edition needs
 // to know into its head (#whattheai-edition) and loads this file there. The
 // rankings tell the page when a game has ended ("whattheai:finish").
-import { createDevice, nextVersion, pathOf } from "../common/device.js?v=1";
+import { createDevice, nextVersion, pathOf } from "../common/device.js?v=2";
+import { count, visitOf } from "../common/count.js?v=1";
 import { BODY, DISPLAY, KEPT_INSIDE, inkOn, theme, wantFonts } from "../rankings/panel.js?v=4";
 
 const SIGN = "whattheai-sign";
@@ -47,6 +48,8 @@ const TEXT = {
     close: "Close",
     next: (model) => `Now try ${model}’s`,
     nextMore: (title) => `The same ${title}, built by another AI.`,
+    best: "Which one did it best?",
+    bestMore: (n, title) => `You have played ${n === 2 ? "two" : n} versions of ${title}. Pick your favourite.`,
     dismiss: "No thanks",
     german: "In German",
   },
@@ -65,6 +68,8 @@ const TEXT = {
     close: "Schliessen",
     next: (model) => `Jetzt die Version von ${model}`,
     nextMore: (title) => `Dasselbe ${title}, von einer anderen KI gebaut.`,
+    best: "Welche Version ist die beste?",
+    bestMore: (n, title) => `Du hast ${n === 2 ? "zwei" : n} Versionen von ${title} gespielt. Wähle deinen Favoriten (Englisch).`,
     dismiss: "Nein danke",
     german: "Auf Deutsch",
   },
@@ -243,6 +248,8 @@ footer a.guide { flex: 1 1 100%; }
 .pic img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; }
 /* every picture of a version is playable, and says so the same way */
 .pic::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 24px; height: 24px; border-radius: 50%; background: rgba(12, 14, 28, 0.88) ${PLAY} center / 10px no-repeat; }
+/* The card that asks which version did it best leads to the guide, not into a game. */
+.next.asks .pic::after { display: none; }
 .say { min-width: 0; }
 .say strong { display: block; font: 800 1.24em/1.08 ${DISPLAY}; letter-spacing: -0.025em; text-wrap: balance; }
 .say span { display: block; margin-top: 4px; font-size: 0.86em; line-height: 1.3; color: var(--soft); text-wrap: pretty; }
@@ -383,13 +390,19 @@ function defineLayer(edition, device) {
       deal() {
         const version = nextVersion(edition.versions, edition.here, played);
         if (!version || declined() || this.el.dialog.open) return false;
+        // Someone who has played two versions and not said which did it best is asked that, once on
+        // this device. The answer is given on the guide, where all versions stand side by side.
+        const tried = edition.versions.filter(played).length;
+        const ask = !!edition.poll && tried > 1 && !device.pick(edition.poll) && !device.wasAsked(edition.poll);
+        if (ask) device.setAsked(edition.poll);
         const text = words();
         const { next } = this.el;
         this.setAttribute("theme", theme());
-        this.el.take.href = version.path;
-        this.el.picture.src = version.thumb;
-        this.el.line.textContent = text.next(version.model);
-        this.el.more.textContent = text.nextMore(edition.title);
+        this.el.take.href = ask ? `${edition.hub}#pick` : version.path;
+        this.el.picture.src = ask ? current.thumb : version.thumb;
+        this.el.line.textContent = ask ? text.best : text.next(version.model);
+        this.el.more.textContent = ask ? text.bestMore(tried, edition.title) : text.nextMore(edition.title);
+        next.classList.toggle("asks", ask);
         this.el.away.setAttribute("aria-label", text.dismiss);
         this.putAway();
         void next.offsetWidth; // so a second card is dealt, not swapped
@@ -448,8 +461,14 @@ export function start({ doc = document, device = createDevice() } = {}) {
     doc.body.append(sign);
   }
 
-  device.arrive();
-  device.open(edition.here);
+  // The service is told what happened, as a count: a visit began, this edition was opened, and whether
+  // it is a second version of its game in this visit (js/common/count.js).
+  const key = edition.versions.find((version) => version.path === edition.here)?.key;
+  const visit = device.arrive();
+  const others = device.visited.filter((path) => path !== edition.here);
+  const first = device.open(edition.here) && !!key;
+  count([visitOf(visit), first && ["open", key], first && edition.versions.some((version) => others.includes(version.path)) && ["second", key]]);
+  const playing = () => device.play(edition.here) && key && count([["play", key]]);
 
   // Whatever is pressed outside the sign is the edition's: the first press
   // means it is being played, and any press puts the next card away.
@@ -459,7 +478,7 @@ export function start({ doc = document, device = createDevice() } = {}) {
     if (ours(event)) return;
     if (!touched) {
       touched = true;
-      device.play(edition.here);
+      playing();
       for (const sign of doc.querySelectorAll(`${SIGN}[fallback]`)) sign.setAttribute("quiet", "");
     }
     layer.elsewhere();
@@ -469,7 +488,7 @@ export function start({ doc = document, device = createDevice() } = {}) {
   // The rankings say when a game has ended (js/rankings/rankings.js, finish).
   let waiting = 0;
   addEventListener("whattheai:finish", (event) => {
-    device.play(edition.here);
+    playing();
     if (event.detail?.day) device.daily(event.detail.day);
     for (const sign of doc.querySelectorAll(`${SIGN}[fallback]`)) sign.removeAttribute("quiet");
     clearTimeout(waiting);
