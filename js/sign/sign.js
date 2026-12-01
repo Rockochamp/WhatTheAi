@@ -25,8 +25,8 @@
 // The page generator (scripts/build-guides.py) writes what an edition needs
 // to know into its head (#whattheai-edition) and loads this file there. The
 // rankings tell the page when a game has ended ("whattheai:finish").
-import { createDevice, dayKey, nextVersion, pathOf } from "../common/device.js?v=2";
-import { count, visitOf } from "../common/count.js?v=1";
+import { createDevice, dayKey, nextVersion, pathOf, readsVersion } from "../common/device.js?v=3";
+import { count, screenOf, visitOf } from "../common/count.js?v=2";
 import { dareLink, dareOf, dareable, readDare, standing, targetOf } from "../common/dare.js?v=1";
 import { BOARDS } from "../rankings/boards.js?v=2";
 import { orderOf, resultOf } from "../rankings/result.js?v=1";
@@ -585,7 +585,9 @@ function defineLayer(edition, device) {
             });
           }
         }
-        const version = nextVersion(edition.versions, edition.here, played);
+        // A version in a language the visitor does not read is offered last, and the card says what it is.
+        const reads = (other) => readsVersion(other, navigator.languages ?? [navigator.language]);
+        const version = nextVersion(edition.versions, edition.here, played, reads);
         if (!version || declined()) return false;
         // Someone who has played two versions and not said which did it best is asked that, once on
         // this device. The answer is given on the guide, where all versions stand side by side.
@@ -601,7 +603,7 @@ function defineLayer(edition, device) {
           href: version.path,
           picture: version.thumb,
           line: text.next(version.model),
-          more: text.nextMore(edition.title),
+          more: reads(version) || !String(version.lang).toLowerCase().startsWith("de") ? text.nextMore(edition.title) : `${text.nextMore(edition.title)} ${text.german}.`,
           send: best,
           label: best ? text.send(targetOf(board, best)) : "",
         });
@@ -678,7 +680,7 @@ export function start({ doc = document, device = createDevice() } = {}) {
   const visit = device.arrive();
   const others = device.visited.filter((path) => path !== edition.here);
   const first = device.open(edition.here) && !!key;
-  count([visitOf(visit), first && ["open", key], first && edition.versions.some((version) => others.includes(version.path)) && ["second", key]]);
+  count([visitOf(visit), screenOf(visit), first && ["open", key], first && edition.versions.some((version) => others.includes(version.path)) && ["second", key]]);
   const playing = () => device.play(edition.here) && key && count([["play", key]]);
   layer.onSend = () => key && count([["dare", key]]);
 

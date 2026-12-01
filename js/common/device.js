@@ -219,15 +219,29 @@ export function createDevice({ storage = browserStorage(), now = () => Date.now(
 }
 
 /**
+ * Whether a visitor reads a version. One in English is read by everyone who found the site; one in
+ * another language (`lang` in what the page generator writes) by those whose browser lists it.
+ * @param {{lang?: string}} version
+ * @param {readonly string[]} languages  navigator.languages
+ */
+export function readsVersion(version, languages = []) {
+  const lang = String(version?.lang ?? "en").slice(0, 2).toLowerCase();
+  return lang === "en" || languages.some((spoken) => String(spoken).slice(0, 2).toLowerCase() === lang);
+}
+
+/**
  * Which version to offer after this one: the next one in the catalogue's
  * order that was not played yet, and when all were, simply the next one.
+ * A version the visitor reads comes before one in a language they do not.
  * @param {Array<{path: string}>} versions  A title's editions, newest first.
  * @param {string} here  The address of the edition the visitor is in.
  * @param {(version: object) => boolean} played
+ * @param {(version: object) => boolean} reads
  */
-export function nextVersion(versions, here, played = () => false) {
+export function nextVersion(versions, here, played = () => false, reads = () => true) {
   const at = versions.findIndex((version) => version.path === here);
   if (at < 0 || versions.length < 2) return null;
   const others = [...versions.slice(at + 1), ...versions.slice(0, at)];
-  return others.find((version) => !played(version)) ?? others[0];
+  const fresh = others.filter((version) => !played(version));
+  return fresh.find(reads) ?? fresh[0] ?? others.find(reads) ?? others[0];
 }

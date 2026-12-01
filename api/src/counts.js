@@ -9,6 +9,9 @@
 //
 //   visit   a visit to the site began: "new" for a browser's first, "back"
 //           for one that has been here before
+//   screen  the page that visit began on was as narrow as a phone's ("phone")
+//           or wider ("wide"). Counted by itself, so it cannot be put
+//           together with "new" or "back".
 //   open    an edition was opened, once per visit
 //   play    something was pressed in it or a game was finished, once per visit
 //   second  it was opened in a visit that had already opened another version
@@ -29,6 +32,7 @@ const anEdition = (place) => Object.hasOwn(EDITIONS, place);
 /** What can be counted, and where. */
 const KINDS = {
   visit: (place) => place === "new" || place === "back",
+  screen: (place) => place === "phone" || place === "wide",
   open: anEdition,
   play: anEdition,
   second: anEdition,

@@ -11,7 +11,6 @@
 //   node scripts/moving-pictures.cjs --all          record every one again
 //   node scripts/moving-pictures.cjs cosmic-fable   record this one again (names as in images/thumbs/)
 //   ... --sheet <folder>                            also write three frames of each as a picture, to look at
-//   ... --gpu                                       also record what needs a graphics card to look right
 //
 // The clips go to images/clips/ as 360×360 MP4 (H.264, no sound), named
 // after the edition's tile picture: images/thumbs/cosmic-fable.webp gives
@@ -149,8 +148,9 @@ const RECIPES = {
   "banana-fable": { start: [press(/start running/i)], play: steer({ keys: ["a", "w", "d", "s"] }), from: 6 },
   "banana-astra": { start: [press("#start-button")], play: steer({ keys: ["a", "w", "d", "s"] }), from: 2 },
   "banana-grok": { start: [press(/split open/i)], play: steer({ keys: ["a", "w", "d", "s"] }), from: 0.2 },
-  // Drawn with WebGL and bloom. A browser without a graphics card shows it far too dark, so it is only recorded with --gpu.
-  BananaSurvivors: { gpu: true, start: [press(".btn-primary")], play: steer({ keys: ["a", "w", "d", "s"] }), from: 2 },
+  // Drawn with WebGL, shadows and bloom: too slow for a browser without a graphics card, so it is drawn at half
+  // the pixels (which is the size of the clip anyway). The dark arena is the game's own.
+  BananaSurvivors: { density: 0.5, start: [press(".btn-primary")], play: steer({ keys: ["a", "w", "d", "s"] }), from: 7 },
   /* Steve Jobs – Hammurabi: a year is sealed, and the next one begins */
   "hammurabi-fable": { start: [press(/begin the reign/i), top], play: turns([quietly("#btn-seal")], 1300), from: 0.4 },
   "hammurabi-astra": { start: [press(/begin your reign/i), top], play: turns([quietly("#end-year")], 1300), from: 0.4 },
@@ -183,7 +183,9 @@ const RECIPES = {
 
 async function record(browser, version, recipe, work) {
   const name = baseName(version.thumb);
-  const context = await browser.newContext({ viewport: { width: VIEW, height: VIEW }, recordVideo: { dir: work, size: { width: VIEW, height: VIEW } } });
+  // `density` below 1 draws the page with fewer pixels on the same layout, for an edition that is heavy to draw.
+  const side = Math.round(VIEW * (recipe.density ?? 1));
+  const context = await browser.newContext({ viewport: { width: VIEW, height: VIEW }, deviceScaleFactor: recipe.density ?? 1, recordVideo: { dir: work, size: { width: side, height: side } } });
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.hostname.endsWith("cloudflareinsights.com")) return route.abort(); // a recording is not a visit
@@ -232,13 +234,13 @@ async function main() {
   const versions = catalog.flatMap((game) => game.versions);
   const wanted = versions.filter((version) => {
     const name = baseName(version.thumb);
-    if (!RECIPES[name] || (RECIPES[name].gpu && !args.includes("--gpu"))) return false;
+    if (!RECIPES[name]) return false;
     return names.length ? names.includes(name) : args.includes("--all") || !existsSync(path.join(OUT, `${name}.mp4`));
   });
   for (const name of names) if (!RECIPES[name]) console.log(`${name}: no recipe`);
   if (!wanted.length) return console.log("Nothing to record.");
   const work = mkdtempSync(path.join(os.tmpdir(), "whattheai-clips-"));
-  const browser = await chromium.launch(args.includes("--gpu") ? { headless: false, args: ["--enable-gpu", "--ignore-gpu-blocklist"] } : {});
+  const browser = await chromium.launch();
   try {
     for (const version of wanted) {
       const name = baseName(version.thumb);

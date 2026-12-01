@@ -1,8 +1,8 @@
 // How the site is used: the page that shows the service's counts.
 //
 // The service keeps a number per day for a few things that happen on the site
-// (api/src/counts.js): a visit that began, an edition that was opened or
-// played, a second version tried. This page adds them up for the last four
+// (api/src/counts.js): a visit that began and whether it was on a phone, an
+// edition that was opened or played, a second version tried. This page adds them up for the last four
 // weeks, day by day and edition by edition. The numbers are counts and
 // nothing else, so there is nothing here about any one visitor.
 import { ask, isLiveSite } from "./common/api.js?v=1";
@@ -17,11 +17,14 @@ export const share = (part, whole) => (whole > 0 ? `${Math.round((100 * part) / 
 
 /**
  * The rows of the service, added up.
- * Answers { days: [{ day, visits, back, opened, played, second }], editions: { key: { opened, played, second } }, total }.
+ * Answers { days: [{ day, visits, back, opened, played, second }], editions: { key: { opened, played, second } }, total,
+ * screens: { phone, counted } }.
  * Every day of the span is there, newest first, also one on which nothing was counted.
  */
 export function addUp({ from, to, rows = [] }) {
   const empty = () => ({ visits: 0, back: 0, opened: 0, played: 0, second: 0, dares: 0, dared: 0 });
+  // Screens are counted since later than visits, so the share of phones is taken of the screens counted.
+  const screens = { phone: 0, counted: 0 };
   const days = new Map();
   for (let ms = Date.parse(`${to}T00:00:00Z`); ms >= Date.parse(`${from}T00:00:00Z`); ms -= 864e5) days.set(new Date(ms).toISOString().slice(0, 10), empty());
   const editions = {};
@@ -38,13 +41,16 @@ export function addUp({ from, to, rows = [] }) {
       line.visits += n;
       total.visits += n;
       if (place === "back") add("back");
+    } else if (what === "screen") {
+      screens.counted += n;
+      if (place === "phone") screens.phone += n;
     } else if (what === "open") add("opened");
     else if (what === "play") add("played");
     else if (what === "second") add("second");
     else if (what === "dare") add("dares");
     else if (what === "dared") add("dared");
   }
-  return { days: [...days].map(([day, line]) => ({ day, ...line })), editions, total };
+  return { days: [...days].map(([day, line]) => ({ day, ...line })), editions, total, screens };
 }
 
 const cell = (document, text, tag = "td") => Object.assign(document.createElement(tag), { textContent: text });
@@ -52,11 +58,12 @@ const dayName = (day) => new Intl.DateTimeFormat("en-GB", { weekday: "short", da
 const n = (value) => (value ? figure.format(value) : "–");
 
 export function show(root, answer) {
-  const { days, editions, total } = addUp(answer);
+  const { days, editions, total, screens } = addUp(answer);
   const document = root.ownerDocument ?? root;
   for (const [name, value] of Object.entries({
     visits: n(total.visits),
     back: total.visits ? `${n(total.back)} (${share(total.back, total.visits)})` : "–",
+    phone: screens.counted ? `${figure.format(screens.phone)} of ${figure.format(screens.counted)} (${share(screens.phone, screens.counted)})` : "–",
     opened: n(total.opened),
     played: total.opened ? `${n(total.played)} (${share(total.played, total.opened)})` : "–",
     second: total.opened ? `${n(total.second)} (${share(total.second, total.opened)})` : "–",
