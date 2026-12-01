@@ -1,7 +1,7 @@
 // Reign records: what one reign looks like and how two compare. Keeping them
 // on this device, the shared boards and the rankings panel are the site's
 // (js/rankings).
-import { createRankings, player, bindNameField } from "../../../js/rankings/rankings.js?v=4";
+import { createRankings, player, bindNameField } from "../../../js/rankings/rankings.js?v=5";
 import { BOARDS } from "../../../js/rankings/boards.js?v=2";
 import { RULESET, RULES } from "./engine.js?v=1";
 

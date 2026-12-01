@@ -40,3 +40,14 @@ On the homepage, the guides and the model comparison every edition is a tile wit
 - `thumbs/agi-gemini-pro.webp`: the AGI Barometer by Gemini 3.1 Pro (High), its four lab gauges.
 
 `thumbs/CosmicDodge.webp` is a screenshot of the ChatGPT o3-mini-high edition and stays its tile. `thumbs/AgiBarometer.webp` is no longer a tile; the larger `AgiBarometer.webp` remains the share image of both Gemini editions.
+
+# The last two covers become screenshots · December 2026
+
+Two tiles still showed a cover picture that the edition itself never shows: a stone bust for Hammurabi by Grok 3 Reasoning and a hand on a red phone for Crazy Clicker by Gemini 2.5 Pro. Both are plain pages, and the tile now says so. Taken in Chrome a moment into a game, 480×480 WebP, without the site's sign:
+
+- `thumbs/hammurabi-grok3.webp`: the first year's ledger.
+- `thumbs/crazy-clicker-gemini.webp`: nine beats into a round.
+
+# Pictures for shared links · December 2026
+
+`images/share/` holds one 1200×630 JPEG per edition and per guide, drawn by `scripts/share-images.cjs` from the tile pictures: the game's name, the model, and the hand of cards with that edition in front. See SEO.md.

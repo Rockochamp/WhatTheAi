@@ -3,7 +3,7 @@ import { clamp, prefs, formatInt, formatTime, runId, share } from "../../../js/f
 import { Game, autopilot, STEP, UPGRADES, xpForLevel } from "./engine.js?v=1";
 import { Renderer } from "./renderer.js?v=1";
 import { Jukebox } from "./audio.js?v=1";
-import { rankings, makeRecord, player, bindNameField } from "./records.js?v=5";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=6";
 
 const $ = (id) => document.getElementById(id);
 const root = $("game"),
