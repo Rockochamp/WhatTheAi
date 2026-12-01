@@ -155,8 +155,8 @@
   document.documentElement.classList.toggle("dark-mode", dark);
 })();
 </script>
-<link rel="stylesheet" href="/css/site.css?v=7" />
-<script defer src="/js/site.js?v=7"></script><script type="module" src="/js/played.js?v=2"></script><script type="module" src="/js/mine.js?v=1"></script>
+<link rel="stylesheet" href="/css/site.css?v=8" />
+<script defer src="/js/site.js?v=8"></script><script type="module" src="/js/played.js?v=2"></script><script type="module" src="/js/mine.js?v=2"></script><script defer src="/js/common/blocklist.js"></script><script type="module" src="/js/crowd.js?v=1"></script>
 <script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"selector_matches":"[target=_blank]"}}]},"eagerness":"moderate"}]}</script>
 </head>
 <body>
@@ -280,6 +280,10 @@
 </div>
 <ol class="takes" aria-label="Leo’s Fire Evolution, version by version"><li class="take"><a href="/games/leo_fire_evolution/claude_fable_5_2/game.html" data-board="leo_fire_evolution/claude_fable_5_2" data-family="claude" data-added="2026-11-21"><span class="screen"><img src="/images/thumbs/leo-fire-evolution-fable.webp" alt="" width="480" height="480" decoding="async" loading="lazy" /></span><span class="visually-hidden">Leo’s Fire Evolution, </span><span class="who">Claude Fable 5.2</span><span class="count" data-count></span><span class="mine" data-mine></span></a></li><li class="take"><a href="/games/leo_fire_evolution/ember/game.html" data-board="leo_fire_evolution/ember" data-family="gpt" data-added="2026-11-20"><span class="screen"><img src="/images/thumbs/leo-fire-evolution.webp" alt="" width="480" height="480" decoding="async" loading="lazy" /></span><span class="visually-hidden">Leo’s Fire Evolution, </span><span class="who">GPT 6.2 Astra</span><span class="count" data-count></span><span class="mine" data-mine></span></a></li></ol>
 </article>
+</section>
+<section class="champions" id="champions" aria-labelledby="champions-title" data-champions hidden>
+<header class="section-head"><h2 id="champions-title">Last week’s champions</h2><p>The best result on each board from <span data-week>Monday to Sunday</span>. This week’s places are still open: a new week starts every Monday, and everyone starts it level.</p></header>
+<ol class="champs"></ol>
 </section>
 <section class="families" aria-labelledby="families-title">
 <header class="section-head"><h2 id="families-title">Compare by model</h2><p>Every edition carries the name of the model that built it. See everything one model family made, next to the others. <a href="/models.html">Open the comparison</a></p></header>

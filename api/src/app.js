@@ -1,9 +1,10 @@
 // What the Ai — the site's own service.
 //
-// One small Worker in front of one database. It keeps two things for
-// whatthe.ai: the results behind every game's rankings, and the statements of
-// Yes! I Said It. It does not know who a visitor is: no account, no cookie,
-// and no address is ever stored.
+// One small Worker in front of one database. It keeps for whatthe.ai the
+// results behind every game's rankings, the statements of Yes! I Said It.,
+// what visitors pick, and a few numbers about how the site is used. It does
+// not know who a visitor is: no account, no cookie, and no address is ever
+// stored.
 //
 //   GET  /v1/health
 //   GET  /v1/rankings/:game/:edition          a board, best first
@@ -11,6 +12,12 @@
 //   GET  /v1/rankings/:game/:edition/champions  the best of each finished week
 //   POST /v1/rankings/:game/:edition          add one result
 //   GET  /v1/plays                            how often every board was played
+//   GET  /v1/champions                        last week's best on every board
+//   GET  /v1/counts                           how the site is used, per day
+//   POST /v1/counts                           count a visit, an edition opened or played
+//   GET  /v1/votes                            what visitors pick
+//   POST /v1/votes/best/:title                pick the version that did it best
+//   POST /v1/votes/next                       ask for a version that does not exist yet
 //   GET  /v1/said                             the board of statements
 //   GET  /v1/said/:id                         one statement and its conversation
 //   POST /v1/said                             say something (a person, where the check is on: person.js)
@@ -21,9 +28,11 @@
 import { BOARDS } from "../../js/rankings/boards.js";
 import { Problem, notFound } from "./http.js";
 import { asksForPerson, person } from "./person.js";
-import { addResult, listChampions, listPlays, listResults, placeOfScore } from "./rankings.js";
+import { addCounts, listCounts } from "./counts.js";
+import { addResult, listChampions, listPlays, listResults, listWeekChampions, placeOfScore } from "./rankings.js";
 import { addPost, listPosts, readThread, votePost } from "./said.js";
 import { migrate } from "./schema.js";
+import { listVotes, moveVote } from "./votes.js";
 
 /** The pages that may use the service from a browser. */
 const ORIGINS = new Set(["https://whatthe.ai", "https://www.whatthe.ai"]);
@@ -111,6 +120,36 @@ async function route({ method, url, body, env, visitor, now, isPerson }) {
     if (method !== "GET") throw wrongMethod("GET");
     await allow(env.READS, visitor);
     return [200, await listPlays(db, BOARDS)];
+  }
+
+  if (area === "champions" && !rest.length) {
+    if (method !== "GET") throw wrongMethod("GET");
+    await allow(env.READS, visitor);
+    return [200, await listWeekChampions(db, BOARDS, now)];
+  }
+
+  if (area === "counts" && !rest.length) {
+    if (method === "GET") {
+      await allow(env.READS, visitor);
+      return [200, await listCounts(db, url.searchParams, now)];
+    }
+    if (method === "POST") {
+      await allow(env.WRITES, visitor);
+      return [200, await addCounts(db, await body(), now)];
+    }
+    throw wrongMethod("GET, POST");
+  }
+
+  if (area === "votes") {
+    if (!rest.length) {
+      if (method !== "GET") throw wrongMethod("GET");
+      await allow(env.READS, visitor);
+      return [200, await listVotes(db)];
+    }
+    if (rest.length > 2) throw notFound();
+    if (method !== "POST") throw wrongMethod("POST");
+    await allow(env.WRITES, visitor);
+    return [200, await moveVote(db, rest.join("/"), await body())];
   }
 
   if (area === "said") {

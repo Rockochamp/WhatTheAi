@@ -4,6 +4,8 @@ import test from "node:test";
 import { weekKey } from "../api/src/http.js";
 import { PLACE_MAX, listPlays } from "../api/src/rankings.js";
 import { ANCESTORS_MAX, TEXT_MAX } from "../api/src/said.js";
+import { polls } from "../api/src/votes.js";
+import { EDITIONS, FAMILIES } from "../js/common/editions.js";
 import { BOARDS } from "../js/rankings/boards.js";
 import { d1, fakeService } from "./helpers/service.mjs";
 
@@ -515,10 +517,15 @@ test("every list and count is answered from an index", async () => {
   }
   await service.call("GET", `/v1/said/${said.body.post.id}`);
   await service.call("POST", `/v1/said/${said.body.post.id}/vote`, { from: null, to: "upvote" });
+  await service.call("GET", "/v1/champions");
+  await service.call("POST", "/v1/counts", { counts: [["visit", "new"]] });
+  await service.call("GET", "/v1/counts?days=7");
+  await service.call("POST", "/v1/votes/best/kenai", { from: null, to: "kenai/grokbot" });
+  await service.call("GET", "/v1/votes");
 
   // Every statement that reads, and the one row a journey's result looks for before it is added.
   const reads = service.statements
-    .filter(({ sql }) => /\bFROM (results|said|plays)\b/.test(sql) && !/^\s*CREATE/.test(sql))
+    .filter(({ sql }) => /\bFROM (results|said|plays|counts|votes)\b/.test(sql) && !/^\s*CREATE/.test(sql))
     .map(({ sql, values }) => (/^\s*INSERT INTO results/.test(sql) ? { sql: sql.match(/NOT EXISTS \((SELECT[^)]*)\)/)?.[1], values: values.slice(-3) } : { sql, values }))
     .filter(({ sql }) => sql);
   assert.ok(reads.length >= 24);
@@ -527,7 +534,8 @@ test("every list and count is answered from an index", async () => {
     // What a statement answers is put in order after it is found: at most ANCESTORS_MAX rows.
     if (!/^\s*WITH RECURSIVE above/.test(sql)) assert.doesNotMatch(plan, /TEMP B-TREE/, `sorted without an index: ${sql}`);
     // The only table read from end to end is the newest-first list of statements, which is the table's own order.
-    assert.doesNotMatch(plan.replace(/SCAN said(?! USING)/, "ok"), /SCAN (results|said|s)\b(?! USING)/, `read without an index: ${sql}\n${plan}`);
+    // The polls are few and fixed (votes.js), and are read as the one small table they are.
+    assert.doesNotMatch(plan.replace(/SCAN said(?! USING)/, "ok"), /SCAN (results|said|s|counts)\b(?! USING)/, `read without an index: ${sql}\n${plan}`);
   }
 });
 
@@ -825,4 +833,143 @@ test("writing a lot is slowed down before anything is checked", async () => {
   assert.equal((await service.call("POST", "/v1/said", { text: "One.", token: "t" })).status, 201);
   assert.equal((await service.call("POST", "/v1/said", { text: "Two.", token: "t" })).status, 429);
   assert.equal(service.verified.length, 1);
+});
+
+/* ------------------------------------------- last week's best on every board */
+
+test("the champions of last week, every board in one answer", async () => {
+  const service = fakeService();
+  service.now = at("2026-12-02T09:00:00Z"); // Wednesday; last week began on Monday 23 November
+  const cosmic = "cosmic_dodge/claude_fable_5_2";
+  service.seed(cosmic, { id: "old", name: "Old", score: 9000, at: at("2026-11-20T10:00:00Z") });
+  service.seed(cosmic, { id: "a", name: "Mira", score: 700, at: at("2026-11-24T10:00:00Z") });
+  service.seed(cosmic, { id: "b", name: "Tom", score: 900, at: at("2026-11-29T23:59:00Z") });
+  service.seed(cosmic, { id: "c", name: "Late", score: 5000, at: at("2026-11-30T00:01:00Z") });
+  service.seed(cosmic, { id: "d", name: "Gone", score: 8000, at: at("2026-11-25T10:00:00Z"), hidden: 1 });
+  service.seed("kenai/grokbot", { id: "k", name: "Ada", score: 12, at: at("2026-11-26T10:00:00Z") });
+  const several = Object.values(BOARDS).find((board) => board.parts?.length);
+  service.seed(several.id, { id: "p", name: "Parts", score: 1, part: "x=y", at: at("2026-11-26T10:00:00Z") });
+
+  const answer = await service.call("GET", "/v1/champions");
+  assert.equal(answer.status, 200);
+  assert.equal(answer.body.week, "2026-11-23");
+  assert.deepEqual(answer.body.boards, {
+    [cosmic]: { name: "Tom", score: 900, at: at("2026-11-29T23:59:00Z") },
+    "kenai/grokbot": { name: "Ada", score: 12, at: at("2026-11-26T10:00:00Z") },
+  }, "the best of that week only; a hidden row, another week and an edition with several boards are left out");
+  assert.equal((await service.call("POST", "/v1/champions", {})).status, 405);
+});
+
+/* ----------------------------------------------- how the site is used */
+
+test("what happens on the site is counted per day, and nothing else about it is kept", async () => {
+  const service = fakeService();
+  service.now = at("2026-12-01T22:00:00Z");
+  const first = await service.call("POST", "/v1/counts", { counts: [["visit", "new"], ["open", "kenai/grokbot"]] });
+  assert.deepEqual([first.status, first.body], [200, { counted: 2 }]);
+  await service.call("POST", "/v1/counts", { counts: [["play", "kenai/grokbot"]] });
+  await service.call("POST", "/v1/counts", { counts: [["visit", "back"], ["open", "kenai/grokbot"], ["second", "kenai/grokbot"], ["open", "kenai/grokbot"]] });
+  service.now = at("2026-12-02T08:00:00Z");
+  await service.call("POST", "/v1/counts", { counts: [["visit", "back"]] });
+
+  const read = await service.call("GET", "/v1/counts");
+  assert.deepEqual([read.body.from, read.body.to], ["2026-11-05", "2026-12-02"], "four weeks, today included");
+  assert.deepEqual(read.body.rows, [
+    { day: "2026-12-01", what: "open", place: "kenai/grokbot", n: 2 },
+    { day: "2026-12-01", what: "play", place: "kenai/grokbot", n: 1 },
+    { day: "2026-12-01", what: "second", place: "kenai/grokbot", n: 1 },
+    { day: "2026-12-01", what: "visit", place: "back", n: 1 },
+    { day: "2026-12-01", what: "visit", place: "new", n: 1 },
+    { day: "2026-12-02", what: "visit", place: "back", n: 1 },
+  ], "the same thing named twice in one request counts once");
+  assert.deepEqual((await service.call("GET", "/v1/counts?days=1")).body.rows.map((row) => row.day), ["2026-12-02"]);
+  assert.deepEqual(service.sqlite.prepare("PRAGMA table_info(counts)").all().map((column) => column.name), ["day", "what", "place", "n"], "a day, a kind, a place and a number");
+});
+
+test("only what the site has can be counted", async () => {
+  const service = fakeService();
+  const turnedDown = [
+    {},
+    { counts: [] },
+    { counts: "visit" },
+    { counts: [["visit", "sometimes"]] },
+    { counts: [["open", "nowhere/nothing"]] },
+    { counts: [["open", "__proto__"]] },
+    { counts: [["constructor", "new"]] },
+    { counts: [["open"]] },
+    { counts: [["visit", "new"], ["visit", "back"], ["open", "kenai/grokbot"], ["play", "kenai/grokbot"], ["second", "kenai/grokbot"], ["open", "kenai/claude_fable_5_2"], ["play", "kenai/claude_fable_5_2"]] },
+  ];
+  for (const body of turnedDown) {
+    const answer = await service.call("POST", "/v1/counts", body);
+    assert.deepEqual([answer.status, answer.body.error.code], [400, "invalid"], JSON.stringify(body));
+  }
+  assert.equal(service.sqlite.prepare("SELECT COUNT(*) AS n FROM counts").get().n, 0, "one wrong pair and nothing of the request is counted");
+  assert.equal((await service.call("POST", "/v1/counts", { counts: [["visit", "new"]] }, { Origin: null })).status, 403, "only pages of whatthe.ai count");
+  assert.equal((await service.call("GET", "/v1/counts?days=many")).status, 400);
+});
+
+test("counting and picking work on a database that was created before either existed", async () => {
+  const service = fakeService({ tables: "first" });
+  assert.equal((await service.call("POST", "/v1/counts", { counts: [["visit", "new"]] })).status, 200);
+  assert.equal((await service.call("GET", "/v1/counts")).body.rows.length, 1);
+  assert.deepEqual((await service.call("POST", "/v1/votes/next", { from: null, to: "kenai/gpt" })).body.votes, { "kenai/gpt": 1 });
+  assert.deepEqual((await fakeService({ tables: false }).call("GET", "/v1/votes")).body, { polls: {} });
+});
+
+/* --------------------------------------------------- what visitors pick */
+
+test("the polls are what the catalogue leaves open: the best version of each title, and the versions nobody built", () => {
+  const all = polls({ "a/claude": "claude", "a/gpt_one": "gpt", "a/gpt_two": "gpt", "b/grok": "grok" }, ["claude", "gpt", "grok"]);
+  assert.deepEqual(Object.keys(all).sort(), ["best/a", "next"], "a title with one version has nothing to compare");
+  assert.deepEqual([...all["best/a"]], ["a/claude", "a/gpt_one", "a/gpt_two"]);
+  assert.deepEqual([...all.next].sort(), ["a/grok", "b/claude", "b/gpt"]);
+  // On the site itself: every missing version can be asked for, and no existing one.
+  const real = polls();
+  for (const wish of real.next) assert.ok(!Object.entries(EDITIONS).some(([edition, family]) => `${edition.split("/")[0]}/${family}` === wish), wish);
+  assert.equal(real.next.size, new Set(Object.keys(EDITIONS).map((edition) => edition.split("/")[0])).size * FAMILIES.length - new Set(Object.entries(EDITIONS).map(([edition, family]) => `${edition.split("/")[0]}/${family}`)).size);
+});
+
+test("a pick is counted, moves when it is changed, and can be taken back", async () => {
+  const service = fakeService();
+  const poll = "/v1/votes/best/cosmic_dodge";
+  const claude = "cosmic_dodge/claude_fable_5_2";
+  const astra = "cosmic_dodge/gpt6_astra";
+  assert.deepEqual((await service.call("POST", poll, { from: null, to: claude })).body, { poll: "best/cosmic_dodge", votes: { [claude]: 1 } });
+  await service.call("POST", poll, { to: claude });
+  assert.deepEqual((await service.call("POST", poll, { from: claude, to: astra })).body.votes, { [claude]: 1, [astra]: 1 });
+  assert.deepEqual((await service.call("POST", poll, { from: astra, to: null })).body.votes, { [claude]: 1 }, "a choice nobody picks is left out");
+  assert.deepEqual((await service.call("POST", poll, { from: astra, to: claude })).body.votes, { [claude]: 2 }, "a number never goes below nothing");
+
+  await service.call("POST", "/v1/votes/next", { from: null, to: "kenai/gpt" });
+  await service.call("POST", "/v1/votes/next", { from: null, to: "kenai/gpt" });
+  await service.call("POST", "/v1/votes/next", { from: null, to: "kenai/gemini" });
+  assert.deepEqual((await service.call("GET", "/v1/votes")).body, {
+    polls: { "best/cosmic_dodge": { [claude]: 2 }, next: { "kenai/gemini": 1, "kenai/gpt": 2 } },
+  });
+  const both = await Promise.all([1, 2, 3].map(() => service.call("POST", "/v1/votes/next", { from: null, to: "kenai/gemini" })));
+  assert.deepEqual(both.map((answer) => answer.status), [200, 200, 200]);
+  assert.equal((await service.call("GET", "/v1/votes")).body.polls.next["kenai/gemini"], 4, "picks made at the same moment are all counted");
+});
+
+test("a pick has to be one of its poll's choices", async () => {
+  const service = fakeService();
+  const claude = "cosmic_dodge/claude_fable_5_2";
+  const invalid = [
+    ["/v1/votes/best/cosmic_dodge", { from: null, to: "kenai/grokbot" }],
+    ["/v1/votes/best/cosmic_dodge", { from: null, to: null }],
+    ["/v1/votes/best/cosmic_dodge", { from: claude, to: claude }],
+    ["/v1/votes/best/cosmic_dodge", { from: "anything", to: claude }],
+    ["/v1/votes/best/cosmic_dodge", { from: null, to: 7 }],
+    ["/v1/votes/next", { from: null, to: "cosmic_dodge/claude" }],
+    ["/v1/votes/next", { from: null, to: claude }],
+  ];
+  for (const [path, body] of invalid) {
+    const answer = await service.call("POST", path, body);
+    assert.deepEqual([answer.status, answer.body.error.code], [400, "invalid"], `${path} ${JSON.stringify(body)}`);
+  }
+  for (const path of ["/v1/votes/best/nothing", "/v1/votes/best", "/v1/votes/worst/cosmic_dodge", "/v1/votes/constructor", "/v1/votes/best/cosmic_dodge/more"]) {
+    assert.equal((await service.call("POST", path, { from: null, to: claude })).status, 404, path);
+  }
+  assert.equal((await service.call("GET", "/v1/votes/next")).status, 405);
+  assert.deepEqual((await service.call("GET", "/v1/votes")).body, { polls: {} });
 });

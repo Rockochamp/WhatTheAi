@@ -1,17 +1,26 @@
 # The service behind whatthe.ai
 
-Two things on the site are shared between visitors: the rankings of every game, and the board of
-Yes! I Said It. This folder is where both are kept. It is one small Cloudflare Worker (`src/`) in
-front of one D1 database, and it runs on Cloudflare's free plan.
+A few things on the site are shared between visitors: the rankings of every game, the board of
+Yes! I Said It., what visitors pick (the version of a game that did it best, a version nobody built
+yet), and a handful of numbers about how the site is used. This folder is where all of it is kept.
+It is one small Cloudflare Worker (`src/`) in front of one D1 database, and it runs on Cloudflare's
+free plan.
 
 The site itself stays what it is: static files. A page reaches the service through
-`/js/common/api.js`, which knows its address. Only three files ask it for anything:
-`/js/rankings/rankings.js`, `/js/said/board.js` and `/js/played.js`.
+`/js/common/api.js`, which knows its address. Only these files ask it for anything (a test keeps
+the list): `/js/rankings/rankings.js`, `/js/said/board.js`, `/js/played.js`, `/js/mine.js`,
+`/js/crowd.js`, `/js/numbers.js` and `/js/common/count.js`.
 
 ## What it keeps, and what it does not
 
 - A result: a name, the number its board is sorted by, and whatever else the game wrote next to it.
 - A statement or a reply, and how many people agreed and disagreed with it.
+- A number per choice of a poll: how often a version was picked as the one that did it best, and
+  how often a version that does not exist yet was asked for.
+- A number per day for a few things that happen on the site: a visit that began (a browser's first,
+  or one of a browser that was here before), an edition opened, an edition played, a second version
+  of the same title opened in one visit. There is no visitor in these rows, no moment and no order,
+  so they cannot be put together into what one person did.
 
 Nothing about who sent it. There are no accounts and no cookies, and no address is written to the
 database or to the logs. A visitor's address is only used, in passing, to limit how much one visitor
@@ -29,17 +38,32 @@ Answers are JSON. A request that is turned down gets `{ "error": { "code", "mess
 | `GET /v1/rankings/:game/:edition/place?score=` | `{ asGood }`: how many results are at least as good. |
 | `POST /v1/rankings/:game/:edition` | Adds a result: `{ id, name, score, part?, day?, max?, data? }`. |
 | `GET /v1/plays` | How often every board was played, in one answer: `{ boards, total, since, uncounted }`. |
+| `GET /v1/champions` | Last week's best on every board, in one answer: `{ week, boards: { id: { name, score, at } } }`. |
+| `GET /v1/counts` | How the site is used, per day: `{ from, to, rows: [{ day, what, place, n }] }`. `days` (1 to 92, default 28). |
+| `POST /v1/counts` | Adds one to today's numbers: `{ counts: [["visit", "new"\|"back"], ["open"\|"play"\|"second", "<title>/<edition>"]] }`, at most six at once. |
+| `GET /v1/votes` | Every poll in one answer: `{ polls: { "best/<title>": { "<title>/<edition>": n }, "next": { "<title>/<family>": n } } }`. |
+| `POST /v1/votes/best/:title` | Moves a pick: `{ from, to }`, each one of the title's editions or `null`. Answers the poll as it then stands. |
+| `POST /v1/votes/next` | Asks for a version that does not exist yet, or takes that back: `{ from, to }`, each `"<title>/<family>"` or `null`. |
 | `GET /v1/said` | The board: `{ posts, next }`. `order=latest\|top\|bottom`, `limit`, `after`. |
 | `GET /v1/said/:id` | A statement with what it answers and its replies: `{ post, ancestors, replies }`. |
 | `POST /v1/said` | Says something: `{ text, parentId?, token? }`. `token` is the writer's Turnstile token, needed where the check is on. |
 | `POST /v1/said/:id/vote` | `{ from, to }`, each `"upvote"`, `"downvote"` or `null`. |
 
-The comments in `src/rankings.js` and `src/said.js` describe each one fully.
+The comments in `src/rankings.js`, `src/said.js`, `src/counts.js` and `src/votes.js` describe each
+one fully.
 
 ## How it is built
 
 - **Boards come from the site.** `src/app.js` imports `/js/rankings/boards.js`, the same list the
   pages use. An edition added there has a board as soon as the site is deployed.
+- **Editions come from the site, too.** `src/counts.js` and `src/votes.js` import
+  `/js/common/editions.js`, which the page generator writes from the catalogue. Only what is listed
+  there is counted or can be picked, so nobody can open a poll or count a place the site does not
+  have. A title with more than one version has a poll (`best/<title>`); every title a model family
+  has not built is a choice of the poll `next`.
+- **A pick is a show of hands, not an election.** Like a vote on Yes! I Said It., it is not tied to
+  anyone: the browser remembers what it picked and says so when it changes its mind, and the service
+  moves one from there to here.
 - **A board only grows.** A result is added once and never changed. Sending it again does nothing,
   so a page can repeat a request it is not sure arrived. The play count is kept by a trigger, so it
   cannot disagree with the rows.
@@ -106,6 +130,8 @@ down until the next day (UTC). The pages are built for that. A game plays on, ke
 device and sends it on a later visit; the board of Yes! I Said It. says it cannot be reached.
 
 The service is frugal on purpose. A finished game is one request to add it and one to read the list.
+An edition that is opened tells the service once per visit, in one request together with the visit
+itself, and once more when it is played; each is one row written.
 A page of Yes! I Said It. that is open asks for news every ten seconds while people are writing, less
 and less often while nothing changes, and not at all while it is in the background.
 

@@ -11,7 +11,8 @@
 // Everything but the best result of the day comes from the browser's own
 // storage and stays there. Every link works without this file.
 import { ask, isLiveSite } from "./common/api.js?v=1";
-import { createDevice, dayKey } from "./common/device.js?v=1";
+import { createDevice, dayKey } from "./common/device.js?v=2";
+import { count, visitOf } from "./common/count.js?v=1";
 import { BOARDS } from "./rankings/boards.js?v=2";
 
 const figure = new Intl.NumberFormat("en-US");
@@ -159,7 +160,9 @@ async function showBestToday(root) {
 
 function start() {
   const device = createDevice();
-  const { before } = device.arrive();
+  const visit = device.arrive();
+  const { before } = visit;
+  count([visitOf(visit)]); // A visit that begins on one of the site's own pages is counted as one, like one that begins in an edition.
   const played = showPlayed(document, device, before);
   showProgress(document, played);
   // "Surprise me" picks among what was not played yet (js/site.js).

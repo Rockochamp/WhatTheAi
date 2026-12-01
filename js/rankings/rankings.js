@@ -11,7 +11,7 @@
 // Pure functions are safe to import in Node tests; browser APIs are only
 // touched inside functions that need them.
 import { ask, isLiveSite } from "../common/api.js?v=1";
-import { ANONYMOUS, NAME_MAX, cleanName } from "./names.js?v=1";
+import { ANONYMOUS, NAME_MAX, cleanName, nameAllowed } from "./names.js?v=2";
 import { openPanel } from "./panel.js?v=4";
 import { showShortlist } from "./shortlist.js?v=1";
 
@@ -142,23 +142,8 @@ export const words = (lang) => TEXT[lang === "de" ? "de" : "en"];
 
 /* ---------------------------------------------------------------- names */
 
-/**
- * Checks a name against the site's blocklist (js/common/blocklist.js). Short
- * words must match a whole word, so "Thomas", "Cassie" and "Michelle" pass.
- */
-export function nameAllowed(name, blocklist) {
-  const list =
-    blocklist ?? (typeof offensiveWords !== "undefined" ? offensiveWords : []); // eslint-disable-line no-undef
-  const lower = String(name).toLowerCase();
-  const squashed = lower.replace(/[^a-z0-9]/g, "");
-  const tokens = lower.split(/[^a-z0-9]+/).filter(Boolean);
-  return !list.some((word) => {
-    const w = String(word).replace(/\s+/g, "");
-    if (!w) return false;
-    if (w.length >= 5) return squashed.includes(w);
-    return tokens.includes(w) || squashed === w;
-  });
-}
+// Whether a name may be shown is decided in names.js, for every page that shows one.
+export { nameAllowed };
 
 // Pages that take typed names load the blocklist themselves. This covers a
 // page that forgot: the list arrives long before anyone has typed a name.

@@ -18,7 +18,7 @@ import {
   portrait,
   castTrail,
 } from './art.js';
-import { aliases, rankings, postedLine, player } from './board.js?v=6';
+import { aliases, rankings, postedLine, player } from './board.js?v=7';
 
 const el = (id) => document.getElementById(id);
 const ctx = el('field').getContext('2d');

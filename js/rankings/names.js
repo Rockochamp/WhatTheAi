@@ -2,7 +2,9 @@
 //
 // The rankings in the browser and the site's service (api/) both tidy a name
 // with this one function, so a board never holds a name the site would not
-// have made itself. No imports, no browser APIs.
+// have made itself. Every page that shows a name (the rankings, and the
+// champions on the homepage) asks the same question before it does. No
+// imports, no browser APIs.
 
 export const NAME_MAX = 16;
 /** What a record carries when the player gave no name. Stored in English on every board. */
@@ -24,4 +26,22 @@ export function cleanName(raw, max = NAME_MAX) {
     name += character;
   }
   return name.trimEnd();
+}
+
+/**
+ * Checks a name against the site's blocklist (js/common/blocklist.js). Short
+ * words must match a whole word, so "Thomas", "Cassie" and "Michelle" pass.
+ */
+export function nameAllowed(name, blocklist) {
+  const list =
+    blocklist ?? (typeof offensiveWords !== "undefined" ? offensiveWords : []); // eslint-disable-line no-undef
+  const lower = String(name).toLowerCase();
+  const squashed = lower.replace(/[^a-z0-9]/g, "");
+  const tokens = lower.split(/[^a-z0-9]+/).filter(Boolean);
+  return !list.some((word) => {
+    const w = String(word).replace(/\s+/g, "");
+    if (!w) return false;
+    if (w.length >= 5) return squashed.includes(w);
+    return tokens.includes(w) || squashed === w;
+  });
 }
