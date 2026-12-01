@@ -221,16 +221,16 @@ test("the counts add up day by day and edition by edition, with every day of the
     ],
   });
   assert.deepEqual(days, [
-    { day: "2026-12-01", visits: 1, back: 1, opened: 2, played: 0, second: 1 },
-    { day: "2026-11-30", visits: 0, back: 0, opened: 0, played: 0, second: 0 },
-    { day: "2026-11-29", visits: 0, back: 0, opened: 0, played: 0, second: 0 },
-    { day: "2026-11-28", visits: 7, back: 2, opened: 4, played: 3, second: 0 },
+    { day: "2026-12-01", visits: 1, back: 1, opened: 2, played: 0, second: 1, dares: 0, dared: 0 },
+    { day: "2026-11-30", visits: 0, back: 0, opened: 0, played: 0, second: 0, dares: 0, dared: 0 },
+    { day: "2026-11-29", visits: 0, back: 0, opened: 0, played: 0, second: 0, dares: 0, dared: 0 },
+    { day: "2026-11-28", visits: 7, back: 2, opened: 4, played: 3, second: 0, dares: 0, dared: 0 },
   ]);
   assert.deepEqual(editions, {
     "kenai/grokbot": { opened: 5, played: 3, second: 0 },
     "kenai/claude_fable_5_2": { opened: 1, played: 0, second: 1 },
   });
-  assert.deepEqual(total, { visits: 8, back: 3, opened: 6, played: 3, second: 1 });
+  assert.deepEqual(total, { visits: 8, back: 3, opened: 6, played: 3, second: 1, dares: 0, dared: 0 });
 });
 
 test("the page of numbers lists every edition, and search engines are not sent to it", () => {

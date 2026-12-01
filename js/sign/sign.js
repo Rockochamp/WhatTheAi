@@ -16,12 +16,20 @@
 //   The next    When a game ends, the site deals the next version as a card
 //   card        at the top of the screen: "Now try GPT-6 Astra’s". It leaves
 //               as soon as the visitor does anything else.
+//   A dare      "Beat my 1,240": a link to the edition with a number to beat
+//               (js/common/dare.js). Whoever arrives through one is dealt the
+//               number before the first game, and told how each game stands
+//               against it. A personal best can be sent on as a dare, from
+//               the card and from the line-up.
 //
 // The page generator (scripts/build-guides.py) writes what an edition needs
 // to know into its head (#whattheai-edition) and loads this file there. The
 // rankings tell the page when a game has ended ("whattheai:finish").
-import { createDevice, nextVersion, pathOf } from "../common/device.js?v=2";
+import { createDevice, dayKey, nextVersion, pathOf } from "../common/device.js?v=2";
 import { count, visitOf } from "../common/count.js?v=1";
+import { dareLink, dareOf, dareable, readDare, standing, targetOf } from "../common/dare.js?v=1";
+import { BOARDS } from "../rankings/boards.js?v=2";
+import { orderOf, resultOf } from "../rankings/result.js?v=1";
 import { BODY, DISPLAY, KEPT_INSIDE, inkOn, theme, wantFonts } from "../rankings/panel.js?v=4";
 
 const SIGN = "whattheai-sign";
@@ -52,6 +60,24 @@ const TEXT = {
     bestMore: (n, title) => `You have played ${n === 2 ? "two" : n} versions of ${title}. Pick your favourite.`,
     dismiss: "No thanks",
     german: "In German",
+    dare: (n, by) => (by ? `${by} dares you: beat ${n}` : `A dare: beat ${n}`),
+    dareMore: (title) => `Play a round of ${title} and see how you stand.`,
+    dareToday: "It is today’s run: the same field for both of you.",
+    dareOld: (day) => `That was the run of ${day}. Today’s field is a new one.`,
+    beat: (n, by) => (by ? `You beat ${by}’s ${n}` : `You beat their ${n}`),
+    beatMore: (mine) => `With ${mine}. Now it is their turn.`,
+    level: (n, by) => (by ? `Level with ${by}’s ${n}` : `Level with their ${n}`),
+    levelMore: () => "One better and it is yours.",
+    short: (n, by) => (by ? `Not yet: ${by}’s ${n} stands` : `Not yet: their ${n} stands`),
+    shortMore: (mine) => (mine ? `You got ${mine}. Another round?` : "Another round?"),
+    send: (n) => `Dare a friend to beat your ${n}`,
+    sendBack: (by) => (by ? `Dare ${by} back` : "Send the dare back"),
+    yourBest: (n) => `Your best here is ${n}.`,
+    sendBest: "Dare a friend to beat it",
+    shareText: (n, title, model, daily) => `Beat my ${n} in ${title} by ${model}${daily ? ", on today’s field" : ""}.`,
+    copied: "Link copied. Paste it to a friend.",
+    sent: "Sent. Now they have to beat it.",
+    copyThis: "Copy this link:",
   },
   de: {
     home: "What the Ai, Startseite",
@@ -72,8 +98,35 @@ const TEXT = {
     bestMore: (n, title) => `Du hast ${n === 2 ? "zwei" : n} Versionen von ${title} gespielt. Wähle deinen Favoriten (Englisch).`,
     dismiss: "Nein danke",
     german: "Auf Deutsch",
+    dare: (n, by) => (by ? `${by} fordert dich heraus: Schlag ${n}` : `Eine Herausforderung: Schlag ${n}`),
+    dareMore: (title) => `Spiel eine Runde ${title} und schau, wo du stehst.`,
+    dareToday: "Es ist die Runde von heute: dasselbe Feld für euch beide.",
+    dareOld: (day) => `Das war die Runde vom ${day}. Heute ist das Feld neu.`,
+    beat: (n, by) => (by ? `Du hast ${by} geschlagen` : `Geschlagen: ${n}`),
+    beatMore: (mine) => `Mit ${mine}. Jetzt sind sie dran.`,
+    level: (n) => `Gleichstand bei ${n}`,
+    levelMore: () => "Eins mehr, und es gehört dir.",
+    short: (n, by) => (by ? `Noch nicht: ${n} von ${by} bleibt stehen` : `Noch nicht: ${n} bleibt stehen`),
+    shortMore: (mine) => (mine ? `Du hast ${mine}. Noch eine Runde?` : "Noch eine Runde?"),
+    send: (n) => `Fordere jemanden heraus: ${n} schlagen`,
+    sendBack: (by) => (by ? `${by} zurück herausfordern` : "Zurück herausfordern"),
+    yourBest: (n) => `Dein Bestes hier: ${n}.`,
+    sendBest: "Jemanden herausfordern",
+    shareText: (n, title, model, daily) => `Schlag meine ${n} in ${title} von ${model}${daily ? ", auf dem Feld von heute" : ""}.`,
+    copied: "Link kopiert. Schick ihn jemandem.",
+    sent: "Gesendet. Jetzt sind sie dran.",
+    copyThis: "Kopiere diesen Link:",
   },
 };
+/** Whether the edition stands in a frame: next to another version (side-by-side.html). */
+const FRAMED = (() => {
+  try {
+    return typeof window !== "undefined" && window.top !== window.self;
+  } catch {
+    return true;
+  }
+})();
+
 const words = () => TEXT[(document.documentElement.lang || "en").toLowerCase().startsWith("de") ? "de" : "en"];
 
 /* ------------------------------------------------------------- the edition */
@@ -157,6 +210,7 @@ function defineSign(edition, layer) {
         pill.style.setProperty("--c", edition.color);
         pill.style.setProperty("--on-c", inkOn(edition.color));
         root.querySelector(".home").setAttribute("aria-label", text.home);
+        if (FRAMED) root.querySelector(".home").target = "_top";
         root.querySelector(".model").textContent = current.model;
         root.querySelector(".count").textContent = String(edition.versions.length);
         const button = root.querySelector(".switch");
@@ -228,6 +282,15 @@ ol { margin: 0; padding: 0; list-style: none; }
   a.row:hover .shot img { translate: 0 0; }
 }
 @media (prefers-reduced-motion: no-preference) { .shot img { transition: translate 0.2s ease; } }
+/* A dare: the number someone sent along, and the visitor's own best to send on. */
+.dare { padding: 14px 24px 16px; border-top: 1px solid var(--line); }
+.dare p { margin: 0; font-weight: 550; text-wrap: pretty; }
+.dare .status { margin-top: 8px; font-size: 0.9em; color: var(--soft); overflow-wrap: anywhere; }
+.dare .status:empty { display: none; }
+.send { min-height: 44px; padding: 0 18px; border: 0; border-radius: 99px; background: var(--c); color: var(--on-c); font-weight: 700; text-align: center; }
+.send:focus-visible { outline-offset: 3px; }
+.dare .send { margin-top: 10px; }
+@media (hover: hover) { .send:hover { box-shadow: inset 0 0 0 99px color-mix(in srgb, var(--on-c) 14%, transparent); } }
 footer { display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 12px 24px calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); font-size: 0.95em; font-weight: 650; }
 footer a { display: inline-flex; align-items: center; min-height: 40px; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
 footer a.guide { flex: 1 1 100%; }
@@ -239,23 +302,27 @@ footer a.guide { flex: 1 1 100%; }
 }
 .next:not(.dealt) { display: none; }
 .card {
-  display: flex; align-items: center; gap: 4px; padding: 7px; border-radius: 16px; rotate: -1.1deg;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 7px; border-radius: 16px; rotate: -1.1deg;
   background: var(--raised); box-shadow: 0 0 0 1.5px var(--ink), 0 8px 20px rgba(12, 14, 28, 0.3);
 }
 :host([theme="dark"]) .card { box-shadow: 0 0 0 1.5px var(--ink), 0 8px 24px rgba(0, 0, 0, 0.6); }
-.take { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 13px; border-radius: 10px; text-decoration: none; }
+.take { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 13px; border-radius: 10px; text-decoration: none; }
+/* What the card can send on stands under what it says, the full width of the card. */
+.card .send { flex: 1 1 100%; margin-top: 3px; border-radius: 10px; }
+/* Under the offer of another version it is the second thing the card says, and looks it. */
+.next:not(.plain) .card .send { background: color-mix(in srgb, var(--c) 16%, var(--raised)); color: var(--ink); }
 .pic { position: relative; flex: none; width: 66px; border-radius: 10px; overflow: hidden; background: var(--c); }
 .pic img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; }
 /* every picture of a version is playable, and says so the same way */
 .pic::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 24px; height: 24px; border-radius: 50%; background: rgba(12, 14, 28, 0.88) ${PLAY} center / 10px no-repeat; }
-/* The card that asks which version did it best leads to the guide, not into a game. */
-.next.asks .pic::after { display: none; }
+/* A card that leads into no game: it asks which version did it best, or says how a dare stands. */
+.next.plain .pic::after { display: none; }
 .say { min-width: 0; }
 .say strong { display: block; font: 800 1.24em/1.08 ${DISPLAY}; letter-spacing: -0.025em; text-wrap: balance; }
 .say span { display: block; margin-top: 4px; font-size: 0.86em; line-height: 1.3; color: var(--soft); text-wrap: pretty; }
 .away { flex: none; align-self: flex-start; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--soft); }
 .away svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
-@media (hover: hover) { .away:hover { background: var(--page); color: var(--ink); } .take:hover strong { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; } }
+@media (hover: hover) { .away:hover { background: var(--page); color: var(--ink); } .take[href]:hover strong { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; } }
 
 @media (max-width: 560px) {
   dialog { width: 100%; margin: auto 0 0; border-radius: 28px 28px 0 0; max-height: 90vh; max-height: min(90dvh, 100dvh - 20px); }
@@ -284,12 +351,14 @@ const LAYER_MARKUP = `
     <button class="close" type="button">${CLOSE_ICON}</button>
   </header>
   <div class="body"><ol class="versions"></ol></div>
+  <div class="dare" hidden><p class="line"></p><button class="send" type="button"></button><p class="status" role="status"></p></div>
   <footer><a class="guide"></a><a class="all" href="/"></a><a class="compare" href="/models.html"></a></footer>
 </dialog>
 <div class="next look" popover="manual">
   <div class="card">
     <a class="take"><span class="pic"><img alt="" width="480" height="480" decoding="async" /></span><span class="say"><strong></strong><span></span></span></a>
     <button class="away" type="button">${CLOSE_ICON}</button>
+    <button class="send" type="button" hidden></button>
   </div>
 </div>`;
 
@@ -304,10 +373,20 @@ function declined(set) {
   }
 }
 
+/** "30 November", in the page's language. */
+const dayName = (day, lang) => new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", timeZone: "UTC" }).format(Date.parse(`${day}T00:00:00Z`));
+
 function defineLayer(edition, device) {
   if (customElements.get(LAYER)) return;
   const current = edition.versions.find((version) => version.path === edition.here);
   const played = (version) => device.played(version.path, version.board);
+  /** The edition's board, where a result on it can be dared with (js/common/dare.js). */
+  const board = current.board && dareable(BOARDS[current.board]) ? BOARDS[current.board] : null;
+  /** The best this device has to dare with: of a daily run's day when `day` is given, otherwise of all. */
+  const bestOf = (day = null) => {
+    const records = board ? device.records(board.id) : [];
+    return (day ? records.find((record) => record[board.daily?.field] === day) : records[0]) ?? null;
+  };
   customElements.define(
     LAYER,
     class extends HTMLElement {
@@ -317,12 +396,19 @@ function defineLayer(edition, device) {
         root.innerHTML = `<style>${LAYER_STYLE}</style>${LAYER_MARKUP}`;
         const $ = (selector) => root.querySelector(selector);
         this.el = { dialog: $("dialog"), title: $("h2"), subtitle: $(".subtitle"), close: $(".close"), versions: $(".versions"), guide: $(".guide"), all: $(".all"), compare: $(".compare"),
-          next: $(".next"), take: $(".take"), picture: $(".pic img"), line: $(".say strong"), more: $(".say span"), away: $(".away") }; // prettier-ignore
+          next: $(".next"), take: $(".take"), picture: $(".pic img"), line: $(".say strong"), more: $(".say span"), away: $(".away"), send: $(".card .send"),
+          dare: $(".dare"), dareLine: $(".dare .line"), dareSend: $(".dare .send"), dareStatus: $(".dare .status") }; // prettier-ignore
+        /** The dare the visitor arrived on, the one the card would send, and the one the line-up would. */
+        this.dare = null;
+        this.toSend = null;
+        this.best = null;
         for (const look of root.querySelectorAll(".look")) {
           look.style.setProperty("--c", edition.color);
           look.style.setProperty("--on-c", inkOn(edition.color));
         }
         for (const type of KEPT_INSIDE) this.addEventListener(type, (event) => event.stopPropagation());
+        // Next to another version (side-by-side.html) only a link to a version stays in the frame.
+        if (FRAMED) for (const link of [$(".sign a"), this.el.guide, this.el.all, this.el.compare]) link.target = "_top";
         const { dialog } = this.el;
         this.el.close.addEventListener("click", () => dialog.close());
         // A press on the dimmed page around the sheet closes it, as in the rankings.
@@ -335,9 +421,53 @@ function defineLayer(edition, device) {
         dialog.addEventListener("click", (event) => pressedOutside && outside(event) && dialog.close());
         dialog.addEventListener("close", () => this.opener?.focus?.());
         this.el.away.addEventListener("click", () => {
-          declined(true);
+          // "No thanks" is said to the offer of another version. A dare is only put away.
+          if (this.el.take.hasAttribute("href")) declined(true);
           this.putAway();
         });
+        this.el.send.addEventListener("click", async () => {
+          const said = await this.send(this.toSend);
+          if (!said) return;
+          if (said.failed) this.el.more.textContent = said.text;
+          else this.el.send.textContent = said.text;
+          this.dealtAt = Date.now(); // it stays long enough to be read
+        });
+        this.el.dareSend.addEventListener("click", async () => {
+          const said = await this.send(this.best);
+          if (said) this.el.dareStatus.textContent = said.text;
+        });
+      }
+
+      get board() {
+        return board;
+      }
+
+      /**
+       * Sends a dare: through the device's own share sheet where it has one,
+       * otherwise as a link on the clipboard. Answers with what to say about
+       * it, or nothing when the visitor closed the sheet.
+       */
+      async send(dare) {
+        if (!dare) return null;
+        const text = words();
+        const url = dareLink(location.origin, edition.here, dare);
+        const line = text.shareText(targetOf(board, dare), edition.title, current.model, !!dare.day);
+        const copy = () => navigator.clipboard.writeText(`${line} ${url}`);
+        try {
+          if (navigator.share) await navigator.share({ text: line, url });
+          else await copy();
+          this.onSend?.();
+          return { text: navigator.share ? text.sent : text.copied };
+        } catch (error) {
+          if (error?.name === "AbortError") return null;
+          try {
+            await copy();
+            this.onSend?.();
+            return { text: text.copied };
+          } catch {
+            return { failed: true, text: `${text.copyThis} ${url}` };
+          }
+        }
       }
 
       /** Opens the line-up: every version of this game, and the ways back to the site. */
@@ -375,6 +505,13 @@ function defineLayer(edition, device) {
             return item;
           }),
         );
+        // A dare: the number the visitor arrived on, and their own best here, to send on.
+        this.best = board ? dareOf(board, bestOf()) : null;
+        const lines = [this.dare && `${text.dare(targetOf(board, this.dare), this.dare.by)}.`, this.best && text.yourBest(targetOf(board, this.best))].filter(Boolean);
+        this.el.dare.hidden = !lines.length;
+        this.el.dareLine.textContent = lines.join(" ");
+        Object.assign(this.el.dareSend, { hidden: !this.best, textContent: text.sendBest });
+        this.el.dareStatus.textContent = "";
         Object.assign(this.el.guide, { href: edition.hub, textContent: text.guide(edition.app) });
         this.el.all.textContent = text.all;
         this.el.compare.textContent = text.compare;
@@ -383,27 +520,26 @@ function defineLayer(edition, device) {
       }
 
       /**
-       * Deals the next version as a card at the top of the screen. It is an
-       * offer, never in the way for long: the first thing the visitor does
-       * anywhere else puts it away.
+       * Lays a card at the top of the screen. It is an offer, never in the
+       * way for long: the first thing the visitor does anywhere else puts it
+       * away. With `href` the card is a link; `send` is a dare its button
+       * sends on.
        */
-      deal() {
-        const version = nextVersion(edition.versions, edition.here, played);
-        if (!version || declined() || this.el.dialog.open) return false;
-        // Someone who has played two versions and not said which did it best is asked that, once on
-        // this device. The answer is given on the guide, where all versions stand side by side.
-        const tried = edition.versions.filter(played).length;
-        const ask = !!edition.poll && tried > 1 && !device.pick(edition.poll) && !device.wasAsked(edition.poll);
-        if (ask) device.setAsked(edition.poll);
-        const text = words();
-        const { next } = this.el;
+      lay({ href = null, picture, line, more, send = null, label = "" }) {
+        const { next, take } = this.el;
         this.setAttribute("theme", theme());
-        this.el.take.href = ask ? `${edition.hub}#pick` : version.path;
-        this.el.picture.src = ask ? current.thumb : version.thumb;
-        this.el.line.textContent = ask ? text.best : text.next(version.model);
-        this.el.more.textContent = ask ? text.bestMore(tried, edition.title) : text.nextMore(edition.title);
-        next.classList.toggle("asks", ask);
-        this.el.away.setAttribute("aria-label", text.dismiss);
+        if (href) take.href = href;
+        else take.removeAttribute("href");
+        if (FRAMED && href && !edition.versions.some((version) => version.path === href)) take.target = "_top";
+        else take.removeAttribute("target");
+        this.el.picture.src = picture;
+        this.el.line.textContent = line;
+        this.el.more.textContent = more;
+        // Only a card that leads into a version shows the mark of something to play.
+        next.classList.toggle("plain", !edition.versions.some((version) => version.path === href));
+        this.toSend = send;
+        Object.assign(this.el.send, { hidden: !send, textContent: label });
+        this.el.away.setAttribute("aria-label", words().dismiss);
         this.putAway();
         void next.offsetWidth; // so a second card is dealt, not swapped
         next.classList.add("dealt");
@@ -415,6 +551,60 @@ function defineLayer(edition, device) {
         }
         this.dealtAt = Date.now();
         return true;
+      }
+
+      /** Someone arrived on a dare: the number to beat is dealt before the first game. */
+      challenge(dare) {
+        if (!board || !dare) return false;
+        this.dare = dare;
+        const text = words();
+        const more = !dare.day ? text.dareMore(edition.title) : dare.day === dayKey(Date.now()) ? text.dareToday : text.dareOld(dayName(dare.day, document.documentElement.lang || "en"));
+        return this.lay({ picture: current.thumb, line: text.dare(targetOf(board, dare), dare.by), more });
+      }
+
+      /**
+       * A game has ended. A game played on a dare is told how it stands
+       * against it. Otherwise the next version is dealt, and a personal best
+       * can be sent on as a dare.
+       * @param {object|null} record  The result as the device keeps it, where it does.
+       */
+      deal(record = null) {
+        if (this.el.dialog.open) return false;
+        const text = words();
+        if (this.dare) {
+          const state = record ? standing(board, this.dare, record, dayKey(Date.now())) : "short";
+          if (state) {
+            const mine = record ? resultOf(board, record[orderOf(board)]) : null;
+            const back = state === "beat" ? dareOf(board, record) : null;
+            return this.lay({
+              picture: current.thumb,
+              line: text[state](targetOf(board, this.dare), this.dare.by),
+              more: text[`${state}More`](mine),
+              send: back,
+              label: back ? text.sendBack(this.dare.by) : "",
+            });
+          }
+        }
+        const version = nextVersion(edition.versions, edition.here, played);
+        if (!version || declined()) return false;
+        // Someone who has played two versions and not said which did it best is asked that, once on
+        // this device. The answer is given on the guide, where all versions stand side by side.
+        const tried = edition.versions.filter(played).length;
+        if (edition.poll && tried > 1 && !device.pick(edition.poll) && !device.wasAsked(edition.poll)) {
+          device.setAsked(edition.poll);
+          return this.lay({ href: `${edition.hub}#pick`, picture: current.thumb, line: text.best, more: text.bestMore(tried, edition.title) });
+        }
+        // A personal best is something to dare a friend with: the best of the day after a shared daily run, otherwise of all.
+        const day = record && board?.daily ? (record[board.daily.field] ?? null) : null;
+        const best = record && bestOf(day)?.id === record.id ? dareOf(board, record) : null;
+        return this.lay({
+          href: version.path,
+          picture: version.thumb,
+          line: text.next(version.model),
+          more: text.nextMore(edition.title),
+          send: best,
+          label: best ? text.send(targetOf(board, best)) : "",
+        });
       }
 
       get dealt() {
@@ -440,6 +630,27 @@ function defineLayer(edition, device) {
 }
 
 /* -------------------------------------------------------------- the page */
+
+/**
+ * The site's list of words a name may not contain (js/common/blocklist.js),
+ * loaded here where the page has not done so. Answers undefined when it does
+ * not arrive: a name is then not shown.
+ */
+function wordList(doc) {
+  const have = () => (typeof offensiveWords !== "undefined" ? offensiveWords : undefined); // eslint-disable-line no-undef
+  if (have()) return Promise.resolve(have());
+  let script = doc.querySelector('script[src*="common/blocklist.js"]');
+  if (!script) {
+    script = Object.assign(doc.createElement("script"), { src: "/js/common/blocklist.js", async: true });
+    doc.head.append(script);
+  }
+  return new Promise((resolve) => {
+    const done = () => resolve(have());
+    script.addEventListener("load", done, { once: true });
+    script.addEventListener("error", done, { once: true });
+    setTimeout(done, 3000);
+  });
+}
 
 /**
  * Sets the sign up on an edition's page. Runs by itself when this file is
@@ -469,6 +680,18 @@ export function start({ doc = document, device = createDevice() } = {}) {
   const first = device.open(edition.here) && !!key;
   count([visitOf(visit), first && ["open", key], first && edition.versions.some((version) => others.includes(version.path)) && ["second", key]]);
   const playing = () => device.play(edition.here) && key && count([["play", key]]);
+  layer.onSend = () => key && count([["dare", key]]);
+
+  // Someone who arrives on a dare is dealt the number to beat. The name in the link is only shown
+  // once the site's list of words is there to check it against.
+  if (layer.board && new URLSearchParams(location.search).has("beat")) {
+    wordList(doc).then((blocklist) => {
+      const dare = readDare(location.search, layer.board, blocklist);
+      if (!dare) return;
+      if (first) count([["dared", key]]);
+      layer.challenge(dare);
+    });
+  }
 
   // Whatever is pressed outside the sign is the edition's: the first press
   // means it is being played, and any press puts the next card away.
@@ -492,7 +715,8 @@ export function start({ doc = document, device = createDevice() } = {}) {
     if (event.detail?.day) device.daily(event.detail.day);
     for (const sign of doc.querySelectorAll(`${SIGN}[fallback]`)) sign.removeAttribute("quiet");
     clearTimeout(waiting);
-    waiting = setTimeout(() => layer.deal(), DEAL_AFTER);
+    const record = layer.board ? (device.records(layer.board.id).find((entry) => entry.id === event.detail?.id) ?? null) : null;
+    waiting = setTimeout(() => layer.deal(record), DEAL_AFTER);
   });
   return layer;
 }

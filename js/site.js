@@ -82,7 +82,7 @@
       const title = item.querySelector(".game-title a");
       const seen = new Set();
       const cards = [...item.querySelectorAll(".take a[href]")]
-        .map((a) => ({ href: a.getAttribute("href"), src: a.querySelector("img")?.getAttribute("src"), model: a.querySelector(".who")?.textContent ?? "" }))
+        .map((a) => ({ href: a.getAttribute("href"), src: a.querySelector("img")?.getAttribute("src"), clip: a.querySelector("[data-clip]")?.dataset.clip, model: a.querySelector(".who")?.textContent ?? "" }))
         .filter((card) => card.src && !seen.has(card.src) && seen.add(card.src))
         .reverse(); // the first-listed version ends up in front
       return { name: title?.textContent ?? "", hub: title?.getAttribute("href") ?? "/", color: item.style.getPropertyValue("--c"), ink: item.style.getPropertyValue("--on-c"), cards };
@@ -114,6 +114,7 @@
         item.style.setProperty("--i", String(i));
         link.href = card.href;
         link.setAttribute("aria-label", `${game.name} by ${card.model}`);
+        if (card.clip) link.dataset.clip = card.clip; // its moving picture (js/moving.js)
         img.alt = "";
         img.decoding = "async";
         img.src = card.src;

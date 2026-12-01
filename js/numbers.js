@@ -9,6 +9,8 @@ import { ask, isLiveSite } from "./common/api.js?v=1";
 
 const figure = new Intl.NumberFormat("en-US");
 const DAYS = 28;
+/** What the table of editions shows per edition. Dares are few, and are only added up for the whole site. */
+const EDITION = { opened: 0, played: 0, second: 0 };
 
 /** "62%", or an empty text where there is nothing to take a share of. */
 export const share = (part, whole) => (whole > 0 ? `${Math.round((100 * part) / whole)}%` : "");
@@ -19,7 +21,7 @@ export const share = (part, whole) => (whole > 0 ? `${Math.round((100 * part) / 
  * Every day of the span is there, newest first, also one on which nothing was counted.
  */
 export function addUp({ from, to, rows = [] }) {
-  const empty = () => ({ visits: 0, back: 0, opened: 0, played: 0, second: 0 });
+  const empty = () => ({ visits: 0, back: 0, opened: 0, played: 0, second: 0, dares: 0, dared: 0 });
   const days = new Map();
   for (let ms = Date.parse(`${to}T00:00:00Z`); ms >= Date.parse(`${from}T00:00:00Z`); ms -= 864e5) days.set(new Date(ms).toISOString().slice(0, 10), empty());
   const editions = {};
@@ -30,7 +32,7 @@ export function addUp({ from, to, rows = [] }) {
     const add = (field) => {
       line[field] += n;
       total[field] += n;
-      if (what !== "visit") (editions[place] ??= { opened: 0, played: 0, second: 0 })[field] += n;
+      if (what !== "visit" && field in EDITION) (editions[place] ??= { ...EDITION })[field] += n;
     };
     if (what === "visit") {
       line.visits += n;
@@ -39,6 +41,8 @@ export function addUp({ from, to, rows = [] }) {
     } else if (what === "open") add("opened");
     else if (what === "play") add("played");
     else if (what === "second") add("second");
+    else if (what === "dare") add("dares");
+    else if (what === "dared") add("dared");
   }
   return { days: [...days].map(([day, line]) => ({ day, ...line })), editions, total };
 }
@@ -56,6 +60,8 @@ export function show(root, answer) {
     opened: n(total.opened),
     played: total.opened ? `${n(total.played)} (${share(total.played, total.opened)})` : "–",
     second: total.opened ? `${n(total.second)} (${share(total.second, total.opened)})` : "–",
+    dares: n(total.dares),
+    dared: n(total.dared),
   })) {
     const place = root.querySelector(`[data-total="${name}"]`);
     if (place) place.textContent = value;

@@ -6,7 +6,7 @@ The homepage, the guides, the model comparison and the About page are generated 
 
 Tests: `node --test tests/*.test.mjs` and `python tests/seo_test.py`.
 
-Two more scripts keep what the generator cannot know in order: `python scripts/bump-versions.py` raises the version numbers of changed shared files wherever they are named, and `node scripts/share-images.cjs` draws the picture a shared link to an edition or a guide shows.
+Three more scripts keep what the generator cannot know in order: `python scripts/bump-versions.py` raises the version numbers of changed shared files wherever they are named, `node scripts/share-images.cjs` draws the picture a shared link to an edition or a guide shows, and `node scripts/moving-pictures.cjs` records three seconds of an edition being played for the picture that moves on its tile.
 
 ## Rankings
 
@@ -22,6 +22,13 @@ The site has no accounts, so "you" is a browser. It keeps a short note in its ow
 
 - On the homepage and the guides, `js/mine.js` ticks off what was played, writes the visitor's best result under it, shows how much of the collection that is, marks what was added since the last visit as "New", and fills in the row of daily runs: the time until the next one, the best result of the day and the days in a row the visitor has finished one.
 - In every edition, the site's sign (`<whattheai-sign>`, `js/sign/sign.js`) stands where the edition's own link back to the site used to be: the wordmark leads home, and the model's name opens the line-up of every version of that game, with a tick on the ones already played. When a game ends, the next version that was not played yet is dealt as a card at the top of the screen. The page generator writes what the sign needs into each edition's head.
+- **A dare** is a result sent to a friend as a link: "Beat my 1,240 in Cosmic Dodge by Claude" (`js/common/dare.js`). The sign offers it after a personal best and beside the visitor's best in the line-up. The link carries the number and the name and nothing else, so nothing is stored for it; whoever opens it is told what to beat, and after a game whether that worked, with a dare to send back. A name in a link is checked against the site's list of words before it is shown. Boards whose result is more than one number have no dares.
+
+## What the pages show of a game
+
+- **Pictures that move.** A tile, a card of the pile and a picture in a guide's list of versions show three seconds of that edition being played (`js/moving.js`, recordings in `images/clips/`): while pointed at or reached with the keyboard, on the card in front of the pile when the page opens, and on a touch screen on the picture nearest the middle once scrolling stops. Never more than one at a time, and not at all for a visitor who asked for less movement or less data.
+- **The builds in order.** Every guide lists its versions from the first build to the latest with the time between them, from the day each joined the collection (`added` in the catalogue). Where the catalogue has the `prompt` a title or a version was built from, it is shown there.
+- **Side by side.** `/side-by-side.html` opens two versions of one title next to each other, each as it is, in a frame (`js/side.js`). Guides link to it on a screen wide enough for two.
 
 ## What visitors share
 
@@ -35,4 +42,4 @@ The rankings, the board of Yes! I Said It., what visitors pick and a few numbers
 
 ### How the site is used
 
-Pages tell the service when a visit begins, when an edition is opened or played, and when a second version of the same title follows (`js/common/count.js`). The service adds one to that day's number and keeps nothing else, so the numbers answer what the rankings cannot: whether people who open an edition play it, try another version, or come back. `/numbers.html` shows the last four weeks. It is not linked from anywhere and not indexed, but anyone who knows the address can read it: these are counts, and nothing in them is about a visitor.
+Pages tell the service when a visit begins, when an edition is opened or played, when a second version of the same title follows, and when a dare is sent or followed (`js/common/count.js`). The service adds one to that day's number and keeps nothing else, so the numbers answer what the rankings cannot: whether people who open an edition play it, try another version, or come back. `/numbers.html` shows the last four weeks. It is not linked from anywhere and not indexed, but anyone who knows the address can read it: these are counts, and nothing in them is about a visitor.

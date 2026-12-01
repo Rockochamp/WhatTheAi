@@ -29,6 +29,7 @@ edition of every game, and every edition has a board:
 | `shortlist.js` | The list on a start screen, a custom element. Filled by `rankings.shortlist()`. |
 | `boards.js` | Every board on the site. The pages and the service both read it. |
 | `names.js` | What a player's name is. The pages and the service both use it. |
+| `result.js` | A result in words ("1,240", "level 14"), for the pages that quote one outside a game: the homepage, last week's champions, a dare. |
 
 ## Using it in an edition
 

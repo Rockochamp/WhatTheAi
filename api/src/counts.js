@@ -13,6 +13,8 @@
 //   play    something was pressed in it or a game was finished, once per visit
 //   second  it was opened in a visit that had already opened another version
 //           of the same title
+//   dare    a result in it was sent to someone as a dare ("Beat my 1,240")
+//   dared   it was opened through such a link
 //
 // Whether a browser has been here before is something only that browser
 // knows (js/common/device.js); it tells the service "new" or "back" and
@@ -30,6 +32,8 @@ const KINDS = {
   open: anEdition,
   play: anEdition,
   second: anEdition,
+  dare: anEdition,
+  dared: anEdition,
 };
 
 /**
