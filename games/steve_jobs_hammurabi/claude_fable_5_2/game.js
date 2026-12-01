@@ -3,7 +3,7 @@ import { clamp, prefs, dayKey, formatInt, runId, share } from "../../../js/fable
 import { RULES, fate, dailySeed, initialState, forecast, limits, resolve, advise, reign, mood, epithet, chronicle } from "./engine.js?v=1";
 import { Frieze } from "./frieze.js?v=1";
 import { Lyre } from "./audio.js?v=1";
-import { rankings, makeRecord, player, bindNameField } from "./records.js?v=5";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=6";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("hm_fable_"),
@@ -12,8 +12,11 @@ const store = prefs("hm_fable_"),
   PAGE = "https://whatthe.ai/games/steve_jobs_hammurabi/claude_fable_5_2/game.html",
   COUNSELS = 3;
 
+/** The homepage's row of daily runs links here with "?today": that opens today's fate, whatever was ruled last. */
+const TODAY = new URLSearchParams(location.search).has("today");
+
 let muted = store.get("muted", "false") === "true",
-  mode = store.get("mode", "daily") === "free" ? "free" : "daily",
+  mode = !TODAY && store.get("mode", "daily") === "free" ? "free" : "daily",
   day = dayKey(),
   f = null,
   state = null,

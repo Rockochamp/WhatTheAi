@@ -7,8 +7,8 @@
     <style>
         /* Base Styles */
         body { background: #1a1a1a; color: #fff; font-family: Arial, sans-serif; margin: 0; padding: 0; text-align: center; }
-        .breadcrumb { position: absolute; top: 10px; left: 10px; z-index: 10; background-color: rgba(255, 255, 255, 0.7); padding: 5px 10px; border-radius: 5px; font-family: Arial, sans-serif; }
-        .breadcrumb a { text-decoration: none; color: #333; font-size: 1em; }
+        .breadcrumb { position: absolute; top: 8px; left: 8px; z-index: 10; } /* The way back is the site's sign now (js/sign/sign.js); it brings its own look. */
+                @media (max-width: 600px) { #titleBanner { padding-top: 58px; } } /* the title stands under the sign and the model's name */
         .version-indicator { position: absolute; top: 10px; right: 10px; z-index: 10; background-color: rgba(255, 255, 255, 0.7); padding: 5px 10px; border-radius: 5px; font-family: Arial, sans-serif; color: #333; font-size: 0.9em; }
         #titleBanner { background: #333; padding: 20px; font-size: 2em; margin-bottom: 10px; transition: transform 0.1s ease, color 0.1s ease; }
 
@@ -104,12 +104,16 @@
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Cosmic Dodge — ChatGPT o3-mini-high | What the Ai" />
 <meta name="twitter:description" content="Try the ChatGPT o3-mini-high Cosmic Dodge: a free asteroid-dodging browser game with one-life runs, rising levels and high scores." />
-<meta property="og:image" content="https://whatthe.ai/images/cosmic-astra.webp" />
-<meta name="twitter:image" content="https://whatthe.ai/images/cosmic-astra.webp" />
-<script type="application/ld+json" id="page-structured-data">{"@context": "https://schema.org", "@graph": [{"@type": "VideoGame", "name": "Cosmic Dodge — ChatGPT o3-mini-high", "url": "https://whatthe.ai/games/cosmic_dodge/cosmic_dodge_chatgpt_o3_mini_high.html", "description": "Try the ChatGPT o3-mini-high Cosmic Dodge: a free asteroid-dodging browser game with one-life runs, rising levels and high scores.", "image": "https://whatthe.ai/images/cosmic-astra.webp", "inLanguage": "en", "isAccessibleForFree": true, "applicationCategory": "GameApplication", "operatingSystem": "Any (web browser)", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "publisher": {"@id": "https://whatthe.ai/#publisher"}, "genre": "Arcade", "gamePlatform": "Web browser", "playMode": "SinglePlayer", "isPartOf": {"@type": "CollectionPage", "@id": "https://whatthe.ai/games/cosmic_dodge/index.html#page", "name": "Cosmic Dodge", "url": "https://whatthe.ai/games/cosmic_dodge/index.html"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "What the Ai", "item": "https://whatthe.ai/"}, {"@type": "ListItem", "position": 2, "name": "Cosmic Dodge", "item": "https://whatthe.ai/games/cosmic_dodge/index.html"}, {"@type": "ListItem", "position": 3, "name": "ChatGPT o3-mini-high", "item": "https://whatthe.ai/games/cosmic_dodge/cosmic_dodge_chatgpt_o3_mini_high.html"}]}]}</script>
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image" content="https://whatthe.ai/images/share/CosmicDodge.jpg" />
+<meta name="twitter:image" content="https://whatthe.ai/images/share/CosmicDodge.jpg" />
+<script type="application/ld+json" id="page-structured-data">{"@context": "https://schema.org", "@graph": [{"@type": "VideoGame", "name": "Cosmic Dodge — ChatGPT o3-mini-high", "url": "https://whatthe.ai/games/cosmic_dodge/cosmic_dodge_chatgpt_o3_mini_high.html", "description": "Try the ChatGPT o3-mini-high Cosmic Dodge: a free asteroid-dodging browser game with one-life runs, rising levels and high scores.", "image": "https://whatthe.ai/images/thumbs/CosmicDodge.webp", "inLanguage": "en", "isAccessibleForFree": true, "applicationCategory": "GameApplication", "operatingSystem": "Any (web browser)", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "publisher": {"@id": "https://whatthe.ai/#publisher"}, "genre": "Arcade", "gamePlatform": "Web browser", "playMode": "SinglePlayer", "isPartOf": {"@type": "CollectionPage", "@id": "https://whatthe.ai/games/cosmic_dodge/index.html#page", "name": "Cosmic Dodge", "url": "https://whatthe.ai/games/cosmic_dodge/index.html"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "What the Ai", "item": "https://whatthe.ai/"}, {"@type": "ListItem", "position": 2, "name": "Cosmic Dodge", "item": "https://whatthe.ai/games/cosmic_dodge/index.html"}, {"@type": "ListItem", "position": 3, "name": "ChatGPT o3-mini-high", "item": "https://whatthe.ai/games/cosmic_dodge/cosmic_dodge_chatgpt_o3_mini_high.html"}]}]}</script>
+<script type="application/json" id="whattheai-edition">{"title":"Cosmic Dodge","hub":"/games/cosmic_dodge/index.html","color":"#6a4dff","app":false,"here":"/games/cosmic_dodge/cosmic_dodge_chatgpt_o3_mini_high.html","versions":[{"model":"Claude Fable 5.2","path":"/games/cosmic_dodge/cosmic_dodge_claude_fable_5_2.html","thumb":"/images/thumbs/cosmic-fable.webp","board":"cosmic_dodge/claude_fable_5_2"},{"model":"GPT-6 Astra","path":"/games/cosmic_dodge/cosmic_dodge_gpt6_astra.html","thumb":"/images/thumbs/cosmic-astra.webp","board":"cosmic_dodge/gpt6_astra"},{"model":"Grok 4.6","path":"/games/cosmic_dodge/cosmic_dodge_grok_4_6.html","thumb":"/images/thumbs/cosmic-grok.webp","board":"cosmic_dodge/grok_4_6"},{"model":"Gemini 3.5 Flash (High)","path":"/games/cosmic_dodge/cosmic_dodge_gemini_3_5_flash.html","thumb":"/images/thumbs/cosmic-gemini.webp","board":"cosmic_dodge/gemini_3_5_flash"},{"model":"ChatGPT o3-mini-high","path":"/games/cosmic_dodge/cosmic_dodge_chatgpt_o3_mini_high.html","thumb":"/images/thumbs/CosmicDodge.webp","board":"cosmic_dodge/chatgpt_o3_mini_high"}]}</script>
+<script type="module" src="/js/sign/sign.js?v=1"></script>
 </head>
 <body>
-    <div class="breadcrumb"> <a href="/index.html">Back to Games</a> </div>
+    <div class="breadcrumb"> <whattheai-sign></whattheai-sign> </div>
     <div class="version-indicator" id="versionIndicator"> ChatGPT o3-mini-high </div>
     <h1 id="titleBanner">Cosmic Dodge</h1>
 
@@ -167,7 +171,7 @@
         // rankings panel are the site's (js/rankings). This page keeps its two small lists
         // and fills them from there. Should the module fail to load, the game still plays.
         let site = null;
-        const siteReady = Promise.all([import('/js/rankings/rankings.js?v=4'), import('/js/rankings/boards.js?v=2')])
+        const siteReady = Promise.all([import('/js/rankings/rankings.js?v=5'), import('/js/rankings/boards.js?v=2')])
             .then(([{ createRankings, bindNameField, player, displayName, autoId }, { BOARDS }]) => {
                 const rankings = createRankings(BOARDS['cosmic_dodge/chatgpt_o3_mini_high'], {
                     // A row is a name and the level reached, as this edition has always stored it.

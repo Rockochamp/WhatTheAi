@@ -178,7 +178,11 @@ new one the first time that player comes back.
 
 - Every import of these modules carries a version (`rankings.js?v=2`). When a file here changes after
   it has been live, raise the number in **every** importer, and in everything that imports those, so
-  a browser can never run a new file next to a cached old one.
+  a browser can never run a new file next to a cached old one. `python scripts/bump-versions.py`
+  does the whole walk; `tests/rankings_wiring.test.mjs` names the current number of `rankings.js`.
+- `finish()` tells the page that a game ended: a `whattheai:finish` event on `window`, with the
+  board, the result's id and, for a daily run, its day. The site's sign (`js/sign/sign.js`) listens
+  to it to offer the next version and to keep the daily streak. Nothing else may depend on it.
 - The panel keeps key presses, clicks and touches to itself, so a game never reacts to what happens
   in it. Key releases pass through, so a key held when the panel opened is let go in the game.
 - Names in a list are always set as text, never as markup.

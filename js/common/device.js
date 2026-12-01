@@ -1,0 +1,179 @@
+// What this device remembers about its own visits.
+//
+// The site has no accounts, so "you" is a browser. It keeps a short note in
+// its own storage: which editions were opened and played, when the last visit
+// was, and on which days a shared daily run was finished. The homepage reads
+// the note to tick off what was played and to mark what is new since last
+// time; an edition reads it to offer a version that has not been tried yet.
+//
+// Nothing here leaves the device. No imports and no browser APIs outside the
+// functions that are handed a storage, so the tests run it as it is.
+
+const KEY = "whattheai.device";
+/** Where the rankings keep a board's records on the device (js/rankings/rankings.js). */
+const RECORDS = (board) => `whattheai.rankings.${board}`;
+/** A visit ends after this long without a page of the site being opened. */
+export const VISIT_GAP = 30 * 60_000;
+/** Daily runs remembered, newest last. */
+const DAYS_KEPT = 60;
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** The day of a moment, as the daily runs name it: "2026-12-01" (UTC). */
+export const dayKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+const dayBefore = (day) => dayKey(Date.parse(`${day}T00:00:00Z`) - 864e5);
+
+/** An edition's address as the catalogue spells it: no host, no query, no "index.html" guesswork. */
+export const pathOf = (place) => String(place?.pathname ?? place ?? "").replace(/\/{2,}/g, "/");
+
+function browserStorage() {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null; // Storage can be switched off. Nothing is remembered then, and nothing breaks.
+  }
+}
+
+/**
+ * The note, read and written through one object.
+ * @param {object} [options]  { storage, now } for tests.
+ */
+export function createDevice({ storage = browserStorage(), now = () => Date.now() } = {}) {
+  const blank = () => ({ v: 1, visit: null, opened: {}, played: {}, days: [] });
+
+  function read() {
+    try {
+      const note = JSON.parse(storage?.getItem(KEY) ?? "null");
+      if (!note || typeof note !== "object") return blank();
+      return {
+        v: 1,
+        visit: note.visit && Number.isFinite(note.visit.started) ? note.visit : null,
+        opened: note.opened && typeof note.opened === "object" ? note.opened : {},
+        played: note.played && typeof note.played === "object" ? note.played : {},
+        days: Array.isArray(note.days) ? note.days.filter((day) => DAY.test(day)) : [],
+      };
+    } catch {
+      return blank();
+    }
+  }
+  function write(note) {
+    try {
+      storage?.setItem(KEY, JSON.stringify(note));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  /** Reads the note, changes it and keeps it. Answers with what `change` returned. */
+  function update(change) {
+    const note = read();
+    const result = change(note);
+    write(note);
+    return result;
+  }
+
+  /**
+   * Call once when a page of the site opens. A page opened within half an hour
+   * of the last one belongs to the same visit. Answers with
+   * { fresh, before, count }: whether a new visit began with this page, when
+   * the visit before it began (null on a first visit), and which visit this is.
+   */
+  function arrive() {
+    return update((note) => {
+      const at = now();
+      const last = note.visit;
+      const fresh = !last || at - last.last > VISIT_GAP || at < last.started;
+      if (fresh) note.visit = { started: at, last: at, before: last?.started ?? null, count: (last?.count ?? 0) + 1 };
+      else last.last = at;
+      return { fresh, before: note.visit.before, count: note.visit.count };
+    });
+  }
+
+  /** The records the rankings keep for a board on this device, best first within each of its parts. */
+  function records(board) {
+    try {
+      const kept = JSON.parse(storage?.getItem(RECORDS(board)) ?? "null");
+      return Array.isArray(kept?.records) ? kept.records : [];
+    } catch {
+      return [];
+    }
+  }
+
+  return {
+    arrive,
+    /** When the visit before this one began, or null on a first visit. */
+    get before() {
+      return read().visit?.before ?? null;
+    },
+    /** An edition was opened. */
+    open(path) {
+      update((note) => {
+        note.opened[path] ??= now();
+      });
+    },
+    /** Was this edition opened on this device? */
+    opened(path) {
+      return !!read().opened[path];
+    },
+    /** An edition was played: something was pressed in it, or a game was finished. */
+    play(path) {
+      return update((note) => {
+        const first = !note.played[path];
+        note.opened[path] ??= now();
+        note.played[path] ??= now();
+        return first;
+      });
+    },
+    /** Was this edition played on this device? A finished game on its board counts as well. */
+    played(path, board) {
+      return !!read().played[path] || (!!board && records(board).length > 0);
+    },
+    /** Every edition that was played, as a set of addresses. `boards` maps an address to its board, for games finished before this note existed. */
+    playedAll(boards = {}) {
+      const all = new Set(Object.keys(read().played));
+      for (const [path, board] of Object.entries(boards)) if (board && records(board).length) all.add(path);
+      return all;
+    },
+    records,
+    /** A shared daily run was finished on this day. */
+    daily(day = dayKey(now())) {
+      if (!DAY.test(day)) return;
+      update((note) => {
+        if (!note.days.includes(day)) note.days = [...note.days, day].sort().slice(-DAYS_KEPT);
+      });
+    },
+    /** The days on which a daily run was finished, oldest first. */
+    get days() {
+      return read().days;
+    },
+    /**
+     * Days in a row with a finished daily run, counted back from today. A streak
+     * is still alive on a day that has no run yet, as long as yesterday had one.
+     * Answers with { days, today }: the length, and whether today is already in it.
+     */
+    streak(today = dayKey(now())) {
+      const done = new Set(read().days);
+      const playedToday = done.has(today);
+      let day = playedToday ? today : dayBefore(today);
+      let days = 0;
+      while (done.has(day)) {
+        days += 1;
+        day = dayBefore(day);
+      }
+      return { days, today: playedToday };
+    },
+  };
+}
+
+/**
+ * Which version to offer after this one: the next one in the catalogue's
+ * order that was not played yet, and when all were, simply the next one.
+ * @param {Array<{path: string}>} versions  A title's editions, newest first.
+ * @param {string} here  The address of the edition the visitor is in.
+ * @param {(version: object) => boolean} played
+ */
+export function nextVersion(versions, here, played = () => false) {
+  const at = versions.findIndex((version) => version.path === here);
+  if (at < 0 || versions.length < 2) return null;
+  const others = [...versions.slice(at + 1), ...versions.slice(0, at)];
+  return others.find((version) => !played(version)) ?? others[0];
+}

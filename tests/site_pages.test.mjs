@@ -36,7 +36,7 @@ test("the homepage shows every game as a line-up: all its versions, in the catal
   assert.equal(items.length, catalog.length);
   items.forEach((item, i) => {
     const game = catalog[i];
-    const takes = [...item.matchAll(/<li class="take"><a href="([^"]+)"[^>]*><span class="screen"><img src="([^"]+)" alt="" width="480" height="480"[^>]*\/><\/span><span class="visually-hidden">([^<]+), <\/span><span class="who">([^<]+)<\/span>/g)];
+    const takes = [...item.matchAll(/<li class="take"><a href="([^"]+)"[^>]*><span class="screen"><img src="([^"]+)" alt="" width="480" height="480"[^>]*\/>(?:<span class="tongue" lang="[^"]+">[^<]+<\/span>)?<\/span><span class="visually-hidden">([^<]+), <\/span><span class="who">([^<]+)<\/span>/g)];
     assert.deepEqual(takes.map(([, href]) => href), game.versions.map((version) => version.path), game.name);
     assert.deepEqual(takes.map(([, , src]) => unescape(src)), game.versions.map((version) => version.thumb), game.name);
     assert.deepEqual(takes.map(([, , , , model]) => unescape(model)), game.versions.map((version) => version.model), game.name);

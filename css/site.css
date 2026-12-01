@@ -2,7 +2,9 @@
    About. Each game owns a colour (--c) that sits behind its artwork as a
    solid block, with the ink that reads on it (--on-c); everything else is ink
    on a cool, pale page. A game is shown as a line-up: its versions side by
-   side, each a screenshot with the name of the model that built it. */
+   side, each a screenshot with the name of the model that built it. What the
+   visitor's own browser remembers (js/mine.js) is drawn on top of that: a tick
+   on a version that was played, their best under it, and "New". */
 @font-face {
   font-family: "Bricolage Grotesque";
   src: url("/fonts/bricolage-grotesque-latin-wght-normal.woff2") format("woff2");
@@ -639,6 +641,179 @@ main > section > h2 + p,
   white-space: nowrap;
   vertical-align: 1px;
 }
+/* What this device knows about a version (js/mine.js). A version that was played wears a tick where the others say "play". */
+.done .screen::after,
+.done > .shot::after {
+  background: #fff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%2314162b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M2.6 6.4l2.3 2.3 4.6-5.2'/%3E%3C/svg%3E")
+    center / 14px no-repeat;
+  box-shadow: 0 0 0 1.5px rgba(12, 14, 28, 0.88);
+}
+.mine {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 750;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.mine:empty {
+  display: none;
+}
+/* "New" is the site speaking about the visitor, like the tick: white, whatever the game's colour. */
+.screen .flag.new {
+  left: auto;
+  right: 7px;
+  background: #fff;
+  color: #14162b;
+}
+/* an edition in another language says so in that language */
+.tongue {
+  padding: 0 7px;
+  border-radius: 99px;
+  background: rgba(12, 14, 28, 0.88);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.55;
+  white-space: nowrap;
+}
+.screen .tongue {
+  position: absolute;
+  left: 7px;
+  bottom: 7px;
+}
+h3 .tongue {
+  margin-left: 8px;
+  font-family: var(--body);
+  letter-spacing: 0;
+  vertical-align: 3px;
+}
+/* The collection as thirty marks, a group per game in its colour: the ones this device has played are filled in. */
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 16px 0 0;
+  max-width: none;
+  color: var(--ink) !important;
+  font-weight: 650;
+}
+/* The marks share one line and get narrower on a phone; a game's group only sets its colour and the wider gap before it. */
+.marks {
+  display: flex;
+  gap: 2px;
+  flex: 0 1 430px;
+  min-width: 0;
+}
+.marks span {
+  display: contents;
+}
+.marks i {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 11px;
+  height: 16px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--c) 26%, var(--page));
+}
+.marks span + span i:first-child {
+  margin-left: 5px;
+}
+.marks i.on {
+  background: var(--c);
+}
+
+/* ---------- today: the shared daily runs, laid out like a line-up ---------- */
+.today {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: 16px clamp(20px, 3vw, 40px);
+  align-items: center;
+}
+.today .about p {
+  margin: 10px 0 0;
+}
+.tickets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.tickets li {
+  max-width: none;
+  display: grid;
+}
+.ticket {
+  display: grid;
+  grid-template-columns: clamp(84px, 9vw, 112px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding: 14px;
+  border-radius: 26px;
+  background: var(--c);
+  color: var(--on-c);
+  text-decoration: none;
+}
+.ticket:focus-visible {
+  outline-color: var(--ink);
+}
+.ticket strong {
+  display: block;
+  font: 800 clamp(1.25rem, 1.9vw, 1.55rem) / 1.05 var(--display);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.ticket .line {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.93rem;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+/* the best result of the day so far; its room is kept, so nothing moves when it arrives */
+.ticket .best {
+  display: block;
+  min-height: 1.5em;
+  margin-top: 4px;
+  font-size: 0.86rem;
+  font-weight: 750;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.ticket:hover .screen img {
+  scale: 1.07;
+}
+.ticket:hover .screen::after {
+  scale: 1.25;
+}
+/* the last seven days, today on the right: a filled square is a day with a finished daily run */
+.streak {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-weight: 650;
+}
+.week {
+  display: flex;
+  gap: 3px;
+}
+.week i {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.week i.on {
+  background: var(--ink);
+}
+.week i.open {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
 
 /* ---------- compare by model ---------- */
 .families ul {
@@ -800,8 +975,23 @@ main > section > h2 + p,
 .version-list li:hover .shot img {
   translate: 0 0;
 }
+.version-list .done > .shot {
+  position: relative;
+}
+.version-list .done > .shot::after {
+  content: "";
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
 .version-list h3 a {
   color: var(--ink);
+}
+.version-list .mine {
+  margin: 2px 0 0;
 }
 .version-list p {
   margin: 6px 0 0;
@@ -1065,7 +1255,8 @@ code {
 /* ---------- narrower screens ---------- */
 @media (max-width: 1099px) {
   /* a line-up under its game's name, the block as wide as the page */
-  .game-item {
+  .game-item,
+  .today {
     grid-template-columns: minmax(0, 1fr);
   }
   .take {
@@ -1193,6 +1384,36 @@ code {
 @media (max-width: 720px) {
   .hero {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* On a phone the homepage shows its cards right under the headline: the first thing to play is on the first screen. */
+  .home-hero {
+    gap: 0;
+  }
+  .home-hero .hero-text {
+    display: contents;
+  }
+  .home-hero .hand {
+    order: 1;
+    margin-top: 18px;
+  }
+  .home-hero .lead,
+  .home-hero .facts,
+  .home-hero .hero-links {
+    order: 2;
+  }
+  .tickets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* text links get a finger's height */
+  .guide-link,
+  .hero-links a:not(.button),
+  .hand figcaption a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .guide-link {
+    margin-top: 0;
   }
   /* the colour runs from edge to edge, and the versions scroll sideways in it */
   .takes {

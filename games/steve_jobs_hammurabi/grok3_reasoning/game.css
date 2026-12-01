@@ -1,7 +1,7 @@
 /* Base styles */
 body { background: #1a1a1a; color: #fff; font-family: Arial, sans-serif; margin: 0; padding: 0; }
-.breadcrumb { position: absolute; top: 10px; left: 10px; z-index: 10; background-color: rgba(255, 255, 255, 0.7); padding: 5px 10px; border-radius: 5px; font-family: Arial, sans-serif; }
-.breadcrumb a { text-decoration: none; color: #333; font-size: 1em; }
+.breadcrumb { position: absolute; top: 8px; left: 8px; z-index: 10; } /* The way back is the site's sign now (js/sign/sign.js); it brings its own look. */
+@media (max-width: 600px) { #titleBanner { margin-top: 0; padding-top: 58px; } } /* the title stands under the sign and the model's name */
 .version-indicator { position: absolute; top: 10px; right: 10px; z-index: 10; background-color: rgba(255, 255, 255, 0.7); padding: 5px 10px; border-radius: 5px; font-family: Arial, sans-serif; color: #333; font-size: 0.9em; }
 #titleBanner { background: #333; padding: 20px; font-size: 2em; margin-bottom: 10px; text-align: center; margin-top: 30px; /* Add margin to push the title further down */ }
 

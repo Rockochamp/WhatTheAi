@@ -702,6 +702,20 @@ export function createRankings(board, rules, env = {}) {
 
   let last = null;
   /**
+   * Tells the page that a game has ended. The site's sign listens for it
+   * (js/sign/sign.js) and offers the next version of the same game; a shared
+   * daily run comes with its day, which the device keeps for the streak.
+   */
+  function announce(record) {
+    if (typeof dispatchEvent !== "function" || typeof CustomEvent !== "function") return;
+    const day = isDaily(record) ? record[board.daily.field] : null;
+    try {
+      dispatchEvent(new CustomEvent("whattheai:finish", { detail: { board: board.id, id: record.id, day } }));
+    } catch {
+      /* Nobody has to hear it. */
+    }
+  }
+  /**
    * Call once when a game ends. Keeps the result on this device and, on the
    * live site, sends it to its board. `onStatus(message, state)` receives the
    * line for the result screen, in the same words in every game.
@@ -732,6 +746,7 @@ export function createRankings(board, rules, env = {}) {
     result.improved = !!before && compare(record, before) < 0;
     result.persisted = addDevice(record);
     last = result;
+    announce(record);
     const local = result.persisted ? text.savedDevice : text.notStored;
     if (!live()) return idle("preview", `${local} ${text.previewShort}`);
 

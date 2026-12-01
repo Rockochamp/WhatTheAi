@@ -3,7 +3,7 @@ import { clamp, prefs, dayKey, formatInt, formatTime, runId, share } from "../..
 import { Run, autopilot, STEP, fieldWidth, dailySeed } from "./engine.js?v=1";
 import { Renderer } from "./renderer.js?v=1";
 import { Score } from "./audio.js?v=1";
-import { rankings, makeRecord, player, bindNameField } from "./records.js?v=5";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=6";
 
 const $ = (id) => document.getElementById(id);
 const game = $("game"),
@@ -16,9 +16,12 @@ const game = $("game"),
 const PAGE = "https://whatthe.ai/games/cosmic_dodge/cosmic_dodge_claude_fable_5_2.html";
 const ROMAN = ["", " II", " III", " IV", " V", " VI", " VII", " VIII", " IX", " X"];
 
+/** The homepage's row of daily runs links here with "?today": that opens today's run, whatever was flown last. */
+const TODAY = new URLSearchParams(location.search).has("today");
+
 let reduced = store.get("reduced", String(motion.matches)) === "true",
   muted = store.get("muted", "false") === "true",
-  mode = store.get("mode", "endless") === "daily" ? "daily" : "endless";
+  mode = TODAY || store.get("mode", "endless") === "daily" ? "daily" : "endless";
 score.sound.muted = muted;
 score.sound.musicVolume = clamp(Number(store.get("music", "0.6")) || 0, 0, 1);
 

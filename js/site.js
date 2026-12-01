@@ -47,16 +47,28 @@
   }
   document.querySelectorAll(".screen img, .hand img, .shot img, .ed img").forEach(watch);
 
-  // "Surprise me" leads to a version picked at random, a different one every time the page is shown.
+  // "Surprise me" leads to a version picked at random, a different one every
+  // time the page is shown. A first impression should be a good one, so it
+  // picks among the two newest versions of each game, in a language the
+  // visitor reads, and among those first from what this device has not played
+  // yet (js/mine.js ticks those off and says when it has).
   const surprise = document.getElementById("surprise");
-  const editions = [...new Set([...document.querySelectorAll(".takes a[href]")].map((a) => a.getAttribute("href")))];
+  const reads = (link) => !link.dataset.lang || (navigator.languages ?? [navigator.language]).some((lang) => String(lang).slice(0, 2) === link.dataset.lang.slice(0, 2));
   function pick() {
-    const others = editions.filter((href) => href !== surprise.getAttribute("href"));
-    if (others.length) surprise.setAttribute("href", others[Math.floor(Math.random() * others.length)]);
+    const lineups = [...document.querySelectorAll(".game-item .takes")].map((row) => [...row.querySelectorAll("a[href]")].filter(reads));
+    const fresh = (link) => !link.closest(".done");
+    const pools = [lineups.flatMap((row) => row.slice(0, 2)).filter(fresh), lineups.flat().filter(fresh), lineups.flat()];
+    for (const pool of pools) {
+      const others = [...new Set(pool.map((link) => link.getAttribute("href")))].filter((href) => href !== surprise.getAttribute("href"));
+      if (!others.length) continue;
+      surprise.setAttribute("href", others[Math.floor(Math.random() * others.length)]);
+      return;
+    }
   }
   if (surprise) {
     pick();
     addEventListener("pageshow", (event) => event.persisted && pick());
+    document.addEventListener("whattheai:marked", pick);
   }
 
   // The pile on the homepage: one game as each model built it, a card per
@@ -136,7 +148,8 @@
 
   // The brand asks its question in a different language every few seconds.
   const title = document.getElementById("dynamic-title");
-  const titles = ["What the Ai", "¿Qué la IA?", "Quoi l’IA ?", "Was die KI?", "Cosa l’IA?", "O que a IA?", "Что за ИИ?", "何だAI？", "什么AI？", "뭐야 AI?", "ما ال IA؟", "क्या एआई?", "Wat de AI?", "Vad AI?", "Hva AI?", "Hvad AI?", "Mitä tekoäly?", "Co AI?", "Ne AI?", "Τι το AI;", "מה ה-AI?"];
+  // Only languages the brand's typeface has letters for, so the brand never changes face while it types.
+  const titles = ["What the Ai", "¿Qué la IA?", "Quoi l’IA ?", "Was die KI?", "Cosa l’IA?", "O que a IA?", "Wat de AI?", "Vad AI?", "Hva AI?", "Hvad AI?", "Mitä tekoäly?", "Co AI?", "Ne AI?"];
   const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
   const letters = (text) => (segmenter ? [...segmenter.segment(text)].map((x) => x.segment) : Array.from(text));
   let index = 0,
@@ -173,8 +186,9 @@
     document.addEventListener("visibilitychange", scheduleTitle);
     scheduleTitle();
   }
+  // On the homepage the logo has nowhere to lead, so a press spins it. On every other page it leads home, like the words beside it.
   const logo = document.getElementById("spin-emoji");
-  if (logo) {
+  if (logo && ["/", "/index.html"].includes(location.pathname)) {
     logo.addEventListener("click", (event) => {
       if (motion.matches) return;
       event.preventDefault();

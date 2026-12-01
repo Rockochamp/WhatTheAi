@@ -2,7 +2,7 @@
 // device, the shared board and the rankings panel are the site's
 // (js/rankings). Only the list of this browser tab's rounds, which numbers
 // the runs, is kept here.
-import { createRankings, player, bindNameField, isLiveSite } from "../../../js/rankings/rankings.js?v=4";
+import { createRankings, player, bindNameField, isLiveSite } from "../../../js/rankings/rankings.js?v=5";
 import { BOARDS } from "../../../js/rankings/boards.js?v=2";
 
 export const BOARD = BOARDS["banana_survivors/grok_4_6"];
