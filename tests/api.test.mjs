@@ -886,6 +886,22 @@ test("what happens on the site is counted per day, and nothing else about it is 
   assert.deepEqual(service.sqlite.prepare("PRAGMA table_info(counts)").all().map((column) => column.name), ["day", "what", "place", "n"], "a day, a kind, a place and a number");
 });
 
+test("the screen a visit began on is counted as a phone's or a wider one, and as a number of its own", async () => {
+  const service = fakeService();
+  service.now = at("2026-12-01T22:00:00Z");
+  const first = await service.call("POST", "/v1/counts", { counts: [["visit", "new"], ["screen", "phone"], ["open", "kenai/grokbot"]] });
+  assert.deepEqual([first.status, first.body], [200, { counted: 3 }]);
+  await service.call("POST", "/v1/counts", { counts: [["visit", "back"], ["screen", "phone"]] });
+  await service.call("POST", "/v1/counts", { counts: [["visit", "back"], ["screen", "wide"]] });
+  const { rows } = (await service.call("GET", "/v1/counts")).body;
+  assert.deepEqual(rows.filter((row) => row.what === "screen"), [
+    { day: "2026-12-01", what: "screen", place: "phone", n: 2 },
+    { day: "2026-12-01", what: "screen", place: "wide", n: 1 },
+  ]);
+  // nothing in a row says which visit a screen came with
+  assert.deepEqual(rows.filter((row) => row.what === "visit").map(({ place, n }) => [place, n]), [["back", 2], ["new", 1]]);
+});
+
 test("only what the site has can be counted", async () => {
   const service = fakeService();
   const turnedDown = [
@@ -893,6 +909,8 @@ test("only what the site has can be counted", async () => {
     { counts: [] },
     { counts: "visit" },
     { counts: [["visit", "sometimes"]] },
+    { counts: [["screen", "tablet"]] },
+    { counts: [["screen", "390x844"]] },
     { counts: [["open", "nowhere/nothing"]] },
     { counts: [["open", "__proto__"]] },
     { counts: [["constructor", "new"]] },

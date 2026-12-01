@@ -9,10 +9,15 @@
 //
 //   visit   a visit to the site began: "new" for a browser's first, "back"
 //           for one that has been here before
+//   screen  the page that visit began on was as narrow as a phone's ("phone")
+//           or wider ("wide"). Counted by itself, so it cannot be put
+//           together with "new" or "back".
 //   open    an edition was opened, once per visit
 //   play    something was pressed in it or a game was finished, once per visit
 //   second  it was opened in a visit that had already opened another version
 //           of the same title
+//   dare    a result in it was sent to someone as a dare ("Beat my 1,240")
+//   dared   it was opened through such a link
 //
 // Whether a browser has been here before is something only that browser
 // knows (js/common/device.js); it tells the service "new" or "back" and
@@ -27,9 +32,12 @@ const anEdition = (place) => Object.hasOwn(EDITIONS, place);
 /** What can be counted, and where. */
 const KINDS = {
   visit: (place) => place === "new" || place === "back",
+  screen: (place) => place === "phone" || place === "wide",
   open: anEdition,
   play: anEdition,
   second: anEdition,
+  dare: anEdition,
+  dared: anEdition,
 };
 
 /**

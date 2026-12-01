@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { VISIT_GAP, createDevice, dayKey, nextVersion, pathOf } from "../js/common/device.js";
+import { VISIT_GAP, createDevice, dayKey, nextVersion, pathOf, readsVersion } from "../js/common/device.js";
 import { bestLine, bestToday, streakLine, untilNextDay } from "../js/mine.js";
 import { readEdition } from "../js/sign/sign.js";
 import { createRankings, createPlayer } from "../js/rankings/rankings.js";
@@ -290,6 +290,23 @@ test("the next version offered is one that was not played yet, in the catalogue'
   assert.equal(nextVersion(versions, "/b", played("/a", "/c", "/d")).path, "/c", "when all were played, simply the next");
   assert.equal(nextVersion(versions, "/nowhere"), null);
   assert.equal(nextVersion([{ path: "/a" }], "/a"), null, "a game with one version offers nothing");
+});
+
+test("a version in a language the visitor does not read is offered after the ones they do", () => {
+  const versions = [{ path: "/a" }, { path: "/b" }, { path: "/c", lang: "de" }, { path: "/d" }, { path: "/e", lang: "de-CH" }];
+  const played = (...paths) => (version) => paths.includes(version.path);
+  const english = (version) => readsVersion(version, ["en-GB", "fr"]);
+  const german = (version) => readsVersion(version, ["de-CH", "en"]);
+  assert.equal(readsVersion({ path: "/a" }, []), true, "English is read by everyone who found the site");
+  assert.equal(readsVersion({ path: "/a", lang: "en-US" }, ["ja"]), true);
+  assert.equal(readsVersion({ path: "/c", lang: "de" }, ["en-GB", "fr"]), false);
+  assert.equal(readsVersion({ path: "/c", lang: "de-CH" }, ["fr", "de"]), true);
+  assert.equal(readsVersion({ path: "/c", lang: "de" }), false, "a browser that says nothing is taken to read English");
+  assert.equal(nextVersion(versions, "/b", undefined, english).path, "/d", "the German one is passed over");
+  assert.equal(nextVersion(versions, "/b", undefined, german).path, "/c", "but not for someone who reads German");
+  assert.equal(nextVersion(versions, "/b", played("/d", "/a"), english).path, "/c", "when it is all that is left to play, it is offered");
+  assert.equal(nextVersion(versions, "/b", played("/a", "/c", "/d", "/e"), english).path, "/d", "when all were played, the next one they read");
+  assert.equal(nextVersion([{ path: "/a" }, { path: "/c", lang: "de" }], "/a", played("/c"), english).path, "/c", "and the only other version is still better than none");
 });
 
 test("the editions of a game made for small children load nothing from another site", () => {

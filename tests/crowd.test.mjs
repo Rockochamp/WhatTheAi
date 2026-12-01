@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PICKS_ENOUGH, asked, champion, leader, picked, weekSpan } from "../js/crowd.js";
 import { addUp, share } from "../js/numbers.js";
-import { count, visitOf } from "../js/common/count.js";
+import { PHONE, count, screenOf, visitOf } from "../js/common/count.js";
 import { EDITIONS, FAMILIES } from "../js/common/editions.js";
 import { ANONYMOUS } from "../js/rankings/names.js";
 import { BOARDS } from "../js/rankings/boards.js";
@@ -175,6 +175,22 @@ test("a visit is counted as a browser's first or as a return, and only when it b
   assert.equal(visitOf({ fresh: false, before: 1, count: 2 }), false);
 });
 
+test("with a visit that begins, a page says whether it is as narrow as a phone's, and nothing more about the screen", () => {
+  const asked = [];
+  const win = (matches) => ({ matchMedia: (query) => (asked.push(query), { matches }) });
+  assert.deepEqual(screenOf({ fresh: true }, win(true)), ["screen", "phone"]);
+  assert.deepEqual(screenOf({ fresh: true }, win(false)), ["screen", "wide"]);
+  assert.equal(screenOf({ fresh: false }, win(true)), false, "only when the visit begins");
+  assert.equal(screenOf({ fresh: true }, {}), false, "a browser that cannot say counts nothing");
+  assert.deepEqual([...new Set(asked)], [PHONE]);
+  // the stylesheet changes to its narrow layout at the same width
+  assert.equal(PHONE, "(max-width: 640px)");
+  assert.ok(page("css/site.css").includes("@media (max-width: 640px)"));
+  // both kinds of page say it together with the visit
+  assert.match(page("js/mine.js"), /count\(\[visitOf\(visit\), screenOf\(visit\)\]\)/);
+  assert.match(page("js/sign/sign.js"), /count\(\[visitOf\(visit\), screenOf\(visit\), first && \["open", key\]/);
+});
+
 test("a page tells the service what happened in one request, and a copy of the page tells it nothing", async () => {
   const service = fakeService();
   assert.equal(await count([["visit", "new"]], { live: false, fetch: service.fetch }), false);
@@ -221,16 +237,37 @@ test("the counts add up day by day and edition by edition, with every day of the
     ],
   });
   assert.deepEqual(days, [
-    { day: "2026-12-01", visits: 1, back: 1, opened: 2, played: 0, second: 1 },
-    { day: "2026-11-30", visits: 0, back: 0, opened: 0, played: 0, second: 0 },
-    { day: "2026-11-29", visits: 0, back: 0, opened: 0, played: 0, second: 0 },
-    { day: "2026-11-28", visits: 7, back: 2, opened: 4, played: 3, second: 0 },
+    { day: "2026-12-01", visits: 1, back: 1, opened: 2, played: 0, second: 1, dares: 0, dared: 0 },
+    { day: "2026-11-30", visits: 0, back: 0, opened: 0, played: 0, second: 0, dares: 0, dared: 0 },
+    { day: "2026-11-29", visits: 0, back: 0, opened: 0, played: 0, second: 0, dares: 0, dared: 0 },
+    { day: "2026-11-28", visits: 7, back: 2, opened: 4, played: 3, second: 0, dares: 0, dared: 0 },
   ]);
   assert.deepEqual(editions, {
     "kenai/grokbot": { opened: 5, played: 3, second: 0 },
     "kenai/claude_fable_5_2": { opened: 1, played: 0, second: 1 },
   });
-  assert.deepEqual(total, { visits: 8, back: 3, opened: 6, played: 3, second: 1 });
+  assert.deepEqual(total, { visits: 8, back: 3, opened: 6, played: 3, second: 1, dares: 0, dared: 0 });
+});
+
+test("the share of phones is taken of the visits whose screen was counted", () => {
+  const { total, screens, days } = addUp({
+    from: "2026-11-30",
+    to: "2026-12-02",
+    rows: [
+      { day: "2026-11-30", what: "visit", place: "new", n: 40 }, // before screens were counted
+      { day: "2026-12-01", what: "visit", place: "new", n: 6 },
+      { day: "2026-12-01", what: "visit", place: "back", n: 4 },
+      { day: "2026-12-01", what: "screen", place: "phone", n: 7 },
+      { day: "2026-12-01", what: "screen", place: "wide", n: 3 },
+      { day: "2026-12-02", what: "screen", place: "phone", n: 2 },
+      { day: "2026-11-01", what: "screen", place: "phone", n: 50 }, // before the span
+    ],
+  });
+  assert.equal(total.visits, 50);
+  assert.deepEqual(screens, { phone: 9, counted: 12 });
+  assert.equal(share(screens.phone, screens.counted), "75%");
+  assert.ok(days.every((line) => !("phone" in line)), "the days keep their columns");
+  assert.deepEqual(addUp({ from: "2026-12-01", to: "2026-12-01", rows: [] }).screens, { phone: 0, counted: 0 });
 });
 
 test("the page of numbers lists every edition, and search engines are not sent to it", () => {
@@ -240,6 +277,6 @@ test("the page of numbers lists every edition, and search engines are not sent t
   assert.match(numbers, /<meta name="robots" content="noindex" \/>/);
   assert.ok(!page("sitemap.xml").includes("numbers.html"), "it is not in the sitemap");
   assert.match(numbers, /<script type="module" src="\/js\/numbers\.js\?v=\d+"><\/script>/);
-  for (const name of ["visits", "back", "opened", "played", "second"]) assert.ok(numbers.includes(`data-total="${name}"`), name);
+  for (const name of ["visits", "back", "phone", "opened", "played", "second"]) assert.ok(numbers.includes(`data-total="${name}"`), name);
   assert.match(numbers, /<tbody data-days><\/tbody>/);
 });

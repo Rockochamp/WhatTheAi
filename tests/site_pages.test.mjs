@@ -36,7 +36,7 @@ test("the homepage shows every game as a line-up: all its versions, in the catal
   assert.equal(items.length, catalog.length);
   items.forEach((item, i) => {
     const game = catalog[i];
-    const takes = [...item.matchAll(/<li class="take"><a href="([^"]+)"[^>]*><span class="screen"><img src="([^"]+)" alt="" width="480" height="480"[^>]*\/>(?:<span class="tongue" lang="[^"]+">[^<]+<\/span>)?<\/span><span class="visually-hidden">([^<]+), <\/span><span class="who">([^<]+)<\/span>/g)];
+    const takes = [...item.matchAll(/<li class="take"><a href="([^"]+)"[^>]*><span class="screen"(?: data-clip="[^"]+")?><img src="([^"]+)" alt="" width="480" height="480"[^>]*\/>(?:<span class="tongue" lang="[^"]+">[^<]+<\/span>)?<\/span><span class="visually-hidden">([^<]+), <\/span><span class="who">([^<]+)<\/span>/g)];
     assert.deepEqual(takes.map(([, href]) => href), game.versions.map((version) => version.path), game.name);
     assert.deepEqual(takes.map(([, , src]) => unescape(src)), game.versions.map((version) => version.thumb), game.name);
     assert.deepEqual(takes.map(([, , , , model]) => unescape(model)), game.versions.map((version) => version.model), game.name);
@@ -54,7 +54,7 @@ test("the pile on the homepage is one game as each model built it, the first-lis
   const game = catalog.find((entry) => entry.hub === hub);
   assert.ok(game, "its caption names a game of the catalog");
   assert.equal(color, game.color);
-  const cards = [...list.matchAll(/<li style="--i: (\d+)"><a href="([^"]+)" aria-label="([^"]+)"><span>[^<]+<\/span><img src="([^"]+)"[^>]*?( fetchpriority="high")? \/><\/a><\/li>/g)];
+  const cards = [...list.matchAll(/<li style="--i: (\d+)"><a href="([^"]+)" aria-label="([^"]+)"(?: data-clip="[^"]+")?><span>[^<]+<\/span><img src="([^"]+)"[^>]*?( fetchpriority="high")? \/><\/a><\/li>/g)];
   assert.equal(cards.length, Number(n));
   assert.deepEqual(cards.map(([, i]) => Number(i)), cards.map((_, i) => i));
   assert.deepEqual(cards.map(([, , href]) => href), game.versions.map((version) => version.path).reverse(), "the last card in the list lies in front, and that is the game's first version");
@@ -75,7 +75,7 @@ test("every guide opens with the pile of its own versions", () => {
     assert.ok(figure, game.name);
     assert.equal(Number(figure[1]), game.versions.length);
     assert.equal(figure[2], figure[1]);
-    assert.deepEqual([...figure[3].matchAll(/<a href="([^"]+)" aria-label="[^"]+"><span>([^<]+)<\/span>/g)].map(([, href]) => href), game.versions.map((version) => version.path).reverse());
+    assert.deepEqual([...figure[3].matchAll(/<a href="([^"]+)" aria-label="[^"]+"(?: data-clip="[^"]+")?><span>([^<]+)<\/span>/g)].map(([, href]) => href), game.versions.map((version) => version.path).reverse());
     assert.match(guide, new RegExp(`<section class="hero guide-hero" style="--c: ${game.color}; --on-c: #[0-9a-f]{6}">`));
   }
 });

@@ -18,8 +18,10 @@ the list): `/js/rankings/rankings.js`, `/js/said/board.js`, `/js/played.js`, `/j
 - A number per choice of a poll: how often a version was picked as the one that did it best, and
   how often a version that does not exist yet was asked for.
 - A number per day for a few things that happen on the site: a visit that began (a browser's first,
-  or one of a browser that was here before), an edition opened, an edition played, a second version
-  of the same title opened in one visit. There is no visitor in these rows, no moment and no order,
+  or one of a browser that was here before), whether the page it began on was as narrow as a
+  phone's, an edition opened, an edition played, a second version
+  of the same title opened in one visit, a dare sent ("Beat my 1,240") and an edition opened
+  through one. There is no visitor in these rows, no moment and no order,
   so they cannot be put together into what one person did.
 
 Nothing about who sent it. There are no accounts and no cookies, and no address is written to the
@@ -40,7 +42,7 @@ Answers are JSON. A request that is turned down gets `{ "error": { "code", "mess
 | `GET /v1/plays` | How often every board was played, in one answer: `{ boards, total, since, uncounted }`. |
 | `GET /v1/champions` | Last week's best on every board, in one answer: `{ week, boards: { id: { name, score, at } } }`. |
 | `GET /v1/counts` | How the site is used, per day: `{ from, to, rows: [{ day, what, place, n }] }`. `days` (1 to 92, default 28). |
-| `POST /v1/counts` | Adds one to today's numbers: `{ counts: [["visit", "new"\|"back"], ["open"\|"play"\|"second", "<title>/<edition>"]] }`, at most six at once. |
+| `POST /v1/counts` | Adds one to today's numbers: `{ counts: [["visit", "new"\|"back"], ["screen", "phone"\|"wide"], ["open"\|"play"\|"second"\|"dare"\|"dared", "<title>/<edition>"]] }`, at most six at once. |
 | `GET /v1/votes` | Every poll in one answer: `{ polls: { "best/<title>": { "<title>/<edition>": n }, "next": { "<title>/<family>": n } } }`. |
 | `POST /v1/votes/best/:title` | Moves a pick: `{ from, to }`, each one of the title's editions or `null`. Answers the poll as it then stands. |
 | `POST /v1/votes/next` | Asks for a version that does not exist yet, or takes that back: `{ from, to }`, each `"<title>/<family>"` or `null`. |

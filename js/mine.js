@@ -11,16 +11,14 @@
 // Everything but the best result of the day comes from the browser's own
 // storage and stays there. Every link works without this file.
 import { ask, isLiveSite } from "./common/api.js?v=1";
-import { createDevice, dayKey } from "./common/device.js?v=2";
-import { count, visitOf } from "./common/count.js?v=1";
+import { createDevice, dayKey } from "./common/device.js?v=3";
+import { count, screenOf, visitOf } from "./common/count.js?v=2";
 import { BOARDS } from "./rankings/boards.js?v=2";
+import { hasOneBest, orderOf, resultOf } from "./rankings/result.js?v=1";
 
 const figure = new Intl.NumberFormat("en-US");
 
 /* ------------------------------------------------------------ one's best */
-
-/** What a board's ordering number counts, where that is not simply points. */
-const UNITS = { level: (n) => `level ${n}`, finalPawns: (n) => `${n} people`, kills: (n) => `${n} kills` };
 
 /**
  * The visitor's best result on a board, as a tile says it: "Your best 1,240".
@@ -30,13 +28,9 @@ const UNITS = { level: (n) => `level ${n}`, finalPawns: (n) => `${n} people`, ki
  */
 export function bestLine(boardId, records, boards = BOARDS) {
   const board = boards[boardId];
-  if (!board || board.parts || board.run || !records.length) return "";
-  const order = board.order ?? "score";
-  if (order !== "score" && !UNITS[order]) return "";
-  const value = records[0]?.[order];
-  if (!Number.isFinite(value) || value < 0) return "";
-  const n = figure.format(Math.floor(value));
-  return `Your best ${UNITS[order] ? UNITS[order](n) : n}`;
+  if (!hasOneBest(board) || !records.length) return "";
+  const result = resultOf(board, records[0]?.[orderOf(board)]);
+  return result ? `Your best ${result}` : "";
 }
 
 /* ------------------------------------------------------- ticks and marks */
@@ -136,9 +130,7 @@ export function bestToday(boardId, answer, boards = BOARDS) {
   const score = answer?.rows?.[0]?.score;
   if (!board) return "";
   if (!Number.isFinite(score)) return "Nobody has finished today’s yet. Be the first.";
-  const order = board.order ?? "score";
-  const n = figure.format(Math.floor(score));
-  return `Best today: ${UNITS[order] ? UNITS[order](n) : n}`;
+  return `Best today: ${resultOf(board, score) ?? figure.format(Math.floor(score))}`;
 }
 
 async function showBestToday(root) {
@@ -162,7 +154,7 @@ function start() {
   const device = createDevice();
   const visit = device.arrive();
   const { before } = visit;
-  count([visitOf(visit)]); // A visit that begins on one of the site's own pages is counted as one, like one that begins in an edition.
+  count([visitOf(visit), screenOf(visit)]); // A visit that begins on one of the site's own pages is counted as one, like one that begins in an edition.
   const played = showPlayed(document, device, before);
   showProgress(document, played);
   // "Surprise me" picks among what was not played yet (js/site.js).

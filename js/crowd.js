@@ -12,17 +12,15 @@
 // only moves a number. A preview or a copy of a page asks nothing and sends
 // nothing. Every link works without this file.
 import { ask, isLiveSite } from "./common/api.js?v=1";
-import { createDevice } from "./common/device.js?v=2";
+import { createDevice } from "./common/device.js?v=3";
 import { BOARDS } from "./rankings/boards.js?v=2";
 import { ANONYMOUS, cleanName, nameAllowed } from "./rankings/names.js?v=2";
+import { resultOf } from "./rankings/result.js?v=1";
 
 const figure = new Intl.NumberFormat("en-US");
 const make = (root, tag, className, text) => Object.assign((root.ownerDocument ?? root).createElement(tag), { className, textContent: text ?? "" });
 
 /* ------------------------------------------------- last week's champions */
-
-/** What a board's ordering number counts, where that is not simply points. */
-const UNITS = { level: (n) => `level ${n}`, finalPawns: (n) => `${n} people`, kills: (n) => `${n} kills` };
 
 /** "23 to 29 November", "30 November to 6 December": the week that began on this Monday. */
 export function weekSpan(monday) {
@@ -42,12 +40,10 @@ export function weekSpan(monday) {
  */
 export function champion(boardId, row, blocklist, boards = BOARDS) {
   const board = boards[boardId];
-  if (!board || !row || !Number.isFinite(row.score) || row.score < 0 || !Array.isArray(blocklist)) return null;
-  const order = board.order ?? "score";
-  if (order !== "score" && !UNITS[order]) return null;
-  const n = figure.format(Math.floor(row.score));
+  const result = board && row && Array.isArray(blocklist) ? resultOf(board, row.score) : null;
+  if (!result) return null;
   const name = cleanName(row.name);
-  return { name: name && name !== ANONYMOUS && nameAllowed(name, blocklist) ? name : ANONYMOUS, result: UNITS[order] ? UNITS[order](n) : n };
+  return { name: name && name !== ANONYMOUS && nameAllowed(name, blocklist) ? name : ANONYMOUS, result };
 }
 
 /**

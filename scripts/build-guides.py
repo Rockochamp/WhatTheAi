@@ -12,20 +12,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ORIGIN = 'https://whatthe.ai'
 CATALOG = json.loads((ROOT / 'seo/catalog.json').read_text())
-ASSETS = '8'  # bump when css/site.css or js/site.js change
+ASSETS = '9'  # bump when css/site.css or js/site.js change
 # What gets played: fills in the play counts on the pages that leave room for them (js/played.js).
 PLAYED = '<script type="module" src="/js/played.js?v=2"></script>'
 # What this device played: ticks, the visitor's own best and what is new since the last visit, read from the browser's storage (js/mine.js).
-MINE = '<script type="module" src="/js/mine.js?v=2"></script>'
+MINE = '<script type="module" src="/js/mine.js?v=3"></script>'
 # The site's sign in every edition: the way home, the other versions of the same game, and the next one when a game ends (js/sign/sign.js).
 # Bump the number when that file, or anything it imports, changes.
-SIGN = '<script type="module" src="/js/sign/sign.js?v=2"></script>'
+SIGN = '<script type="module" src="/js/sign/sign.js?v=3"></script>'
 # What all visitors did and picked: last week's champions, the best version of a game, the versions asked for.
-CROWD = '<script type="module" src="/js/crowd.js?v=1"></script>'
+CROWD = '<script type="module" src="/js/crowd.js?v=2"></script>'
 # The site's list of words no name may contain. A page that shows names loads it before the script that shows them.
 BLOCKLIST = '<script defer src="/js/common/blocklist.js"></script>'
 # The page that shows how the site is used.
-COUNTS = '<script type="module" src="/js/numbers.js?v=1"></script>'
+COUNTS = '<script type="module" src="/js/numbers.js?v=2"></script>'
+# Two versions of one title next to each other (side-by-side.html).
+SIDE = '<script type="module" src="/js/side.js?v=1"></script>'
+# The moving pictures: three seconds of an edition being played, in place of its still picture.
+MOVING = '<script type="module" src="/js/moving.js?v=1"></script>'
 INK = '#14162b'
 SHARE = '/images/whattheai-share.jpg'
 REPO = 'https://github.com/Rockochamp/WhatTheAi'
@@ -222,13 +226,20 @@ def tongue(v):
     lang = language(v)
     return '<span class="tongue" lang="%s">%s</span>' % (lang, names[lang[:2]]) if lang[:2] in names else ''
 
+def clip(v):
+    """Where an edition's moving picture lies, for the pictures js/moving.js brings to life: three seconds of it
+    being played, recorded by scripts/moving-pictures.cjs under the name of its tile picture. An edition
+    without a recording keeps its still."""
+    path = 'images/clips/%s.mp4' % Path(v['thumb']).stem
+    return ' data-clip="/%s"' % path if (ROOT / path).is_file() else ''
+
 def take(g, v, eager=False):
     """One edition as a tile: its screenshot, the model that built it, room for how often it was played,
     and for what this device knows about it (js/mine.js): a tick, the visitor's best, "New"."""
     count = '<span class="count" data-count></span>' if v.get('board') else ''
-    return ('<li class="take"><a href="%s"%s data-added="%s"%s><span class="screen"><img src="%s" alt="" width="480" height="480" decoding="async" loading="%s" />%s</span>'
+    return ('<li class="take"><a href="%s"%s data-added="%s"%s><span class="screen"%s><img src="%s" alt="" width="480" height="480" decoding="async" loading="%s" />%s</span>'
             '<span class="visually-hidden">%s, </span><span class="who">%s</span>%s<span class="mine" data-mine></span></a></li>') % (
-        v['path'], board(v), v['added'], ' data-lang="%s"' % language(v) if language(v) != 'en' else '', e(v['thumb'], quote=True),
+        v['path'], board(v), v['added'], ' data-lang="%s"' % language(v) if language(v) != 'en' else '', clip(v), e(v['thumb'], quote=True),
         'eager' if eager else 'lazy', tongue(v), e(g['name']), e(v['model']), count)
 
 def today():
@@ -265,8 +276,8 @@ def pile(g):
     They overlap, the first-listed version in front, so the largest picture is the last one in the list."""
     cards = distinct(g)[::-1]
     # A card shows only the model's name; its link also names the game, for someone who hears the page.
-    items = ''.join('<li style="--i: %d"><a href="%s" aria-label="%s by %s"><span>%s</span><img src="%s" alt="" width="480" height="480" decoding="async"%s /></a></li>' % (
-        i, v['path'], e(g['name'], quote=True), e(v['model'], quote=True), e(v['model']), e(v['thumb'], quote=True), ' fetchpriority="high"' if i == len(cards) - 1 else '') for i, v in enumerate(cards))
+    items = ''.join('<li style="--i: %d"><a href="%s" aria-label="%s by %s"%s><span>%s</span><img src="%s" alt="" width="480" height="480" decoding="async"%s /></a></li>' % (
+        i, v['path'], e(g['name'], quote=True), e(v['model'], quote=True), clip(v), e(v['model']), e(v['thumb'], quote=True), ' fetchpriority="high"' if i == len(cards) - 1 else '') for i, v in enumerate(cards))
     return items, len(cards)
 
 def heading(name):
@@ -276,8 +287,47 @@ def heading(name):
 def times(n):
     return 'once' if n == 1 else 'twice' if n == 2 else number(n) + ' times'
 
+def built(v):
+    """The day a version joined the collection."""
+    return datetime.strptime(v['added'], '%Y-%m-%d').date()
+
+def between(a, b):
+    """The time from one build to the next, as the line between them says it: "14 months"."""
+    days = (b - a).days
+    if days == 0: return 'The same day'
+    if days < 14: return plural(days, 'day', capital=True)
+    if days < 56: return plural(round(days / 7), 'week', capital=True)
+    months = round(days / 30.44)
+    return plural(months, 'month', capital=True) if months < 24 else plural(round(months / 12), 'year', capital=True)
+
+def prompt(text, label):
+    """The prompt a title or a version was built from, where the catalogue has it."""
+    if not text: return ''
+    return '<details class="prompt"><summary>%s</summary><blockquote>%s</blockquote></details>' % (label, ''.join('<p>%s</p>' % e(part.strip()) for part in text.split('\n\n') if part.strip()))
+
+def timeline(g):
+    """A title's versions in the order they were built, oldest first, with the time between them."""
+    stops = sorted(reversed(g['versions']), key=built)
+    if len(stops) < 2: return ''
+    first, last = stops[0], stops[-1]
+    month = lambda v: f'{built(v):%B %Y}'
+    span = between(built(first), built(last))
+    lead = 'All %s on the same day' % number(len(stops)) if span == 'The same day' else '%s lie between the first and the latest' % span
+    items = ''
+    for i, v in enumerate(stops):
+        since = '<span class="since">%s<span class="visually-hidden"> later</span></span>' % between(built(stops[i - 1]), built(v)) if i else ''
+        items += '<li>%s<a href="%s"><span class="shot"><img src="%s" alt="" width="480" height="480" loading="lazy" decoding="async" /></span><span class="what"><strong>%s</strong><time datetime="%s">%d %s</time></span></a>%s</li>' % (
+            since, v['path'], e(v['thumb'], quote=True), e(v['model']), v['added'], built(v).day, month(v), prompt(v.get('prompt'), 'The prompt for this version'))
+    return f"""<section class="timeline" id="timeline" style="{tone(g)}"><h2>From the first build to the latest</h2><p>{e(g['name'])} was built {times(len(stops))}: first by {e(first['model'])} in {month(first)}, most recently by {e(last['model'])} in {month(last)}. {lead}. A date is the day a version joined the collection.</p>{prompt(g.get('prompt'), 'The prompt every version started from')}<ol class="builds" style="--n: {len(stops)}">{items}</ol></section>
+"""
+
+def pair(g):
+    """Where a title's two newest versions open next to each other (js/side.js)."""
+    a, b = g['versions'][:2]
+    return '/side-by-side.html?left=%s&amp;right=%s' % (key(a), key(b))
+
 def shot(v):
-    return '<a class="shot" href="%s" tabindex="-1" aria-hidden="true"><img src="%s" alt="" width="480" height="480" loading="lazy" decoding="async" /></a>' % (v['path'], e(v['thumb'], quote=True))
+    return '<a class="shot" href="%s" tabindex="-1" aria-hidden="true"%s><img src="%s" alt="" width="480" height="480" loading="lazy" decoding="async" /></a>' % (v['path'], clip(v), e(v['thumb'], quote=True))
 
 def family_groups():
     groups = [(key, label, maker, [(g, v) for g, v in VERSIONS if family(v['model']) == key]) for key, label, maker in FAMILIES]
@@ -353,7 +403,7 @@ def home():
     head = meta(title, description, '/index.html', share=SHARE)
     # scripts/update-seo.py fills this in from the line-ups above
     head += '\n<script type="application/ld+json" id="site-structured-data">{}</script>'
-    (ROOT/'index.html').write_text(shell(head, body, current='/', footer_more=False, scripts=PLAYED + MINE + BLOCKLIST + CROWD))
+    (ROOT/'index.html').write_text(shell(head, body, current='/', footer_more=False, scripts=PLAYED + MINE + BLOCKLIST + CROWD + MOVING))
 
 def guide(g):
     versions = g['versions']
@@ -364,6 +414,8 @@ def guide(g):
         shot(v), v['path'], board(v), v['added'], key(v), e(v['model']), tongue(v), e(v['detail']), '<p class="count" data-count></p>' if v.get('board') else '') for v in versions)
     # Whoever has played two versions can say which did it best (js/crowd.js). Hidden until then.
     poll = f'''<div class="pick" id="pick" data-poll="best/{title_key(g)}" hidden><h3>Which one did it best?</h3><p>You have played more than one version. Pick the one you liked most. It is one pick per browser, and you can change it.</p><p class="choices" data-choices></p><p class="pick-note" data-pick-note role="status"></p></div>''' if n > 1 else ''
+    # Two versions next to each other (js/side.js), offered where the screen has room for two.
+    side = f'<p class="side-link"><a href="{pair(g)}">Open two versions side by side</a></p>' if n > 1 else ''
     built_by = [label for key, label, _ in FAMILIES if any(family(v['model']) == key for v in versions)]
     glance = [('Type', e(g['category'])), ('Versions', '%d, by %s' % (n, e(', '.join(built_by[:-1]) + ' and ' + built_by[-1] if len(built_by) > 1 else built_by[0])))]
     glance.append(('Rankings', 'One shared board per version' if counted else 'None'))
@@ -374,13 +426,13 @@ def guide(g):
     hand, dealt = pile(g)
     body = f"""<section class="hero guide-hero" style="{tone(g)}"><div class="hero-text"><p class="kind">{e(g['category'])}, built {times(n)}</p><h1>{heading(g['name'])}</h1><p class="lead">{e(g['summary'])}</p><p class="hero-links"><a class="button" href="{versions[0]['path']}">{PLAY_ICON}{verb(g)} the {e(versions[0]['model'])} edition</a><a href="#versions">Compare all versions</a></p></div><figure class="hand" style="--n: {dealt}; --most: {dealt}"><ol>{hand}</ol><figcaption>Every card is a version. Pick one to {'open' if app else 'play'} it.</figcaption></figure></section>
 <section class="overview"><div><h2>What is {e(g['name'])}?</h2><p>{e(g['intro'])}</p></div><dl class="glance" style="{tone(g)}" aria-label="{e(g['name'], quote=True)} at a glance">{glance}</dl></section>
-<section id="versions" style="{tone(g)}" data-lineup><h2>Choose a version</h2><p>Each one opens that edition directly. These describe the implementations in this collection; they are not rankings of the underlying AI models.</p>{poll}<ol class="version-list">{rows}</ol></section>
-<div class="columns"><section><h2>{'How to use it' if app else 'How to play'}</h2><ol>{''.join('<li>'+e(x)+'</li>' for x in g['controls'])}</ol></section><section><h2>{'Before you begin' if app else 'A few useful tips'}</h2>{''.join('<p>'+e(x)+'</p>' for x in g['tips'])}</section></div>
+<section id="versions" style="{tone(g)}" data-lineup><h2>Choose a version</h2><p>Each one opens that edition directly. These describe the implementations in this collection; they are not rankings of the underlying AI models.</p>{side}{poll}<ol class="version-list">{rows}</ol></section>
+{timeline(g)}<div class="columns"><section><h2>{'How to use it' if app else 'How to play'}</h2><ol>{''.join('<li>'+e(x)+'</li>' for x in g['controls'])}</ol></section><section><h2>{'Before you begin' if app else 'A few useful tips'}</h2>{''.join('<p>'+e(x)+'</p>' for x in g['tips'])}</section></div>
 {methodology}
 <section><h2>Free to try in your browser</h2><p>No installation or account is needed. The interactive {'board needs JavaScript and an internet connection' if g['id']==4 else 'experience needs JavaScript'}. Browser storage and network access may be used for preferences, records or shared features. <a href="/about.html">Read about the project and its data use</a>.</p><p class="byline">Guide maintained by <a href="https://github.com/Rockochamp">Rockochamp</a>. Updated {e(g.get('updated', 'October 2, 2026'))}. <a href="{REPO}/tree/main{g['hub'].rsplit('/',1)[0]}">View this title’s source</a>.</p></section>"""
     extra = {'about': software(g, g['name'], g['hub'], g['summary'], g['image']),
              'mainEntity': {'@type':'ItemList','numberOfItems':n,'itemListElement':[{'@type':'ListItem','position':i+1,'name':g['name']+' — '+v['model'],'url':ORIGIN+v['path']} for i,v in enumerate(versions)]}}
-    (ROOT/g['hub'].lstrip('/')).write_text(page(g['name']+' Guide & Versions | What the Ai', g['summary']+' Learn the controls and choose a model version.', g['hub'], body, g['image'], extra, crumb=g['name'], scripts=(PLAYED if counted else '') + MINE + CROWD, share=shared('guide-' + Path(g['hub']).parent.name)))
+    (ROOT/g['hub'].lstrip('/')).write_text(page(g['name']+' Guide & Versions | What the Ai', g['summary']+' Learn the controls and choose a model version.', g['hub'], body, g['image'], extra, crumb=g['name'], scripts=(PLAYED if counted else '') + MINE + CROWD + MOVING, share=shared('guide-' + Path(g['hub']).parent.name)))
 
 def edition_note(g, v):
     """What the site's sign needs to know inside an edition: the game, its colour and every version of it."""
@@ -447,7 +499,7 @@ def models():
 <p class="note">The model names are the labels each edition carries in this collection. Editions can include later edits and follow different rules, so this is not a controlled same-prompt test, a benchmark or an endorsement by any model provider. <a href="/about.html">How to compare fairly</a>.</p></section>
 {sections}"""
     extra = {'mainEntity': {'@type':'ItemList','numberOfItems':len(VERSIONS),'itemListElement':[{'@type':'ListItem','position':i+1,'name':g['name']+' — '+v['model'],'url':ORIGIN+v['path']} for i,(g,v) in enumerate(VERSIONS)]}}
-    (ROOT/'models.html').write_text(page('Compare AI Models by the Games They Built | What the Ai', f'See what {listed} each made of the same game ideas: {len(VERSIONS)} free, playable browser editions listed by model family.', '/models.html', body, SHARE, extra, current='/models.html', crumb='Compare models', scripts=PLAYED + MINE + CROWD))
+    (ROOT/'models.html').write_text(page('Compare AI Models by the Games They Built | What the Ai', f'See what {listed} each made of the same game ideas: {len(VERSIONS)} free, playable browser editions listed by model family.', '/models.html', body, SHARE, extra, current='/models.html', crumb='Compare models', scripts=PLAYED + MINE + CROWD + MOVING))
 
 def about():
     by_id = {g['id']: g for g in CATALOG}
@@ -455,7 +507,7 @@ def about():
     body = f"""<section class="hero plain"><div class="hero-text"><h1>Small ideas, different AI takes</h1><p class="lead">What the Ai is a free collection of AI-built browser games and apps, maintained by Rockochamp. It exists to make one thing easy: playing what different models built from the same idea.</p><p class="hero-links"><a class="button" href="/#games">Browse the collection</a><a href="/models.html">Compare by model</a></p></div></section>
 <section><h2>What you can try</h2><p>The collection holds {number(len(CATALOG))} titles in {len(VERSIONS)} editions: arcade, rhythm, strategy, survival, racing and adventure games, a life simulation, an anonymous discussion board and an experimental dashboard. Choose a model name to open its edition, or read a guide to compare controls and features first.</p><p>The model names describe the editions as labelled in this repository. They are not independent benchmark scores, endorsements by model providers or evidence that one model is universally better. Versions can include later edits and different rules; do not assume a controlled same-prompt comparison.</p></section>
 <section><h2>Who is behind it?</h2><p><a href="https://github.com/Rockochamp">Rockochamp</a> maintains the project and its public <a href="{REPO}">GitHub repository</a>. You can inspect the code, read the history and <a href="{REPO}/issues">report a bug or suggest an improvement</a>. The guides describe features present in the code and are updated alongside the collection.</p><p>AI-generated artwork and music are part of the experiments too. Several game folders document their artwork, sound and implementation in their README files.</p></section>
-<section><h2>Playing, storage and public contributions</h2><p>The games and apps are free to open without an account. JavaScript powers their interactive features. Browser storage can retain preferences, drafts, votes, scores or the name you play under on your device; clearing it can reset those features.</p><p>Shared rankings and the opinion board are kept by the site’s own service, which runs on Cloudflare. A name you enter in one game is the name the others use. The service keeps what you send it (a name with a result, a post, a reply or a vote) and does not store who sent it: there is no account and no cookie, and your address is only used to limit how fast one visitor can write and, on the opinion board, for the check that a person is writing. Nicknames, scores and contributions can be visible to other visitors. Avoid posting private or identifying information. When you write on the opinion board, Cloudflare Turnstile checks that a person is writing: mostly unnoticed, now and then with a box to tick. For that your browser talks to Cloudflare; a visitor who only reads is not checked. Every page except the editions of the two games made for small children includes Cloudflare Web Analytics, which counts visits without cookies and without identifying anyone, and some editions load fonts or libraries from external services. The homepage also reads what your own browser has stored (which versions you opened, your best results, the days you finished a daily run) to tick off what you have played. That note never leaves your device.</p><p>The site counts how it is used, and only that. When a visit begins, when an edition is opened or played, and when a second version of the same game follows, your browser tells the site’s service, and the service adds one to that day’s number. Nothing else is kept with it: no visitor, no address and no order of events, so the numbers cannot be put together into what one person did. Whether a visit is a first one or a return is something only the note in your browser knows. The same goes for a pick: when you say which version of a game did it best, or ask for a version nobody has built yet, the service moves a number, and which one you chose is remembered on your device.</p><p>Scoreboards are casual, client-driven features. They are not verified competition results. The <a href="/apps/agi_barometer/index.html#methodology">AGI Barometer’s fixed inputs and assumptions</a> should be read before interpreting its gauges.</p></section>
+<section><h2>Playing, storage and public contributions</h2><p>The games and apps are free to open without an account. JavaScript powers their interactive features. Browser storage can retain preferences, drafts, votes, scores or the name you play under on your device; clearing it can reset those features.</p><p>Shared rankings and the opinion board are kept by the site’s own service, which runs on Cloudflare. A name you enter in one game is the name the others use. The service keeps what you send it (a name with a result, a post, a reply or a vote) and does not store who sent it: there is no account and no cookie, and your address is only used to limit how fast one visitor can write and, on the opinion board, for the check that a person is writing. Nicknames, scores and contributions can be visible to other visitors. Avoid posting private or identifying information. When you write on the opinion board, Cloudflare Turnstile checks that a person is writing: mostly unnoticed, now and then with a box to tick. For that your browser talks to Cloudflare; a visitor who only reads is not checked. Every page except the editions of the two games made for small children includes Cloudflare Web Analytics, which counts visits without cookies and without identifying anyone, and some editions load fonts or libraries from external services. The homepage also reads what your own browser has stored (which versions you opened, your best results, the days you finished a daily run) to tick off what you have played. That note never leaves your device.</p><p>The site counts how it is used, and only that. When a visit begins (and whether that page was as narrow as a phone’s), when an edition is opened or played, when a second version of the same game follows, and when a dare (“Beat my 1,240”) is sent or followed, your browser tells the site’s service, and the service adds one to that day’s number. Nothing else is kept with it: no visitor, no address and no order of events, so the numbers cannot be put together into what one person did. Whether a visit is a first one or a return is something only the note in your browser knows. The same goes for a pick: when you say which version of a game did it best, or ask for a version nobody has built yet, the service moves a number, and which one you chose is remembered on your device.</p><p>Scoreboards are casual, client-driven features. They are not verified competition results. The <a href="/apps/agi_barometer/index.html#methodology">AGI Barometer’s fixed inputs and assumptions</a> should be read before interpreting its gauges.</p></section>
 <section><h2>How to compare fairly</h2><p>Try the same type of task in each edition: a short survival run, a ten-year reign or a conversation thread. Compare the clarity of controls, feedback and recovery from mistakes. Different mechanics and separate leaderboards mean raw scores are often not directly comparable.</p><p>For concrete differences, start with {eg(1, 'Cosmic Dodge editions')}, {eg(5, 'combat styles of Banana Survivors')} or {eg(4, 'interfaces for Yes! I Said It.')} The <a href="/models.html">model comparison</a> lists every edition by model family.</p></section>"""
     (ROOT/'about.html').write_text(page('About What the Ai | AI Games & Browser Experiments', 'Meet the What the Ai project: free AI-built games and apps maintained by Rockochamp. Learn how versions differ, inspect the source and understand shared features.', '/about.html', body, SHARE, kind='AboutPage', current='/about.html', crumb='About', scripts=MINE))
 
@@ -464,12 +516,27 @@ def numbers():
     rows = ''.join('<tr data-edition="%s"><th scope="row"><a href="%s">%s</a> <span>%s</span></th><td>–</td><td>–</td><td>–</td><td>–</td></tr>' % (key(v), v['path'], e(g['name']), e(v['model'])) for g, v in VERSIONS)
     body = f"""<section class="hero plain"><div class="hero-text"><h1>How the site is used</h1><p class="lead">The last four weeks in numbers: who came, what was opened, what was played, and how often a second version of the same game followed.</p></div></section>
 <section class="numbers" aria-labelledby="numbers-total"><h2 id="numbers-total">The last 28 days</h2><p class="note" data-numbers-state role="status">Reading the numbers.</p>
-<dl class="glance"><div><dt>Visits</dt><dd data-total="visits">–</dd></div><div><dt>Of them from a browser that was here before</dt><dd data-total="back">–</dd></div><div><dt>Editions opened</dt><dd data-total="opened">–</dd></div><div><dt>Of them played</dt><dd data-total="played">–</dd></div><div><dt>Of them a second version of the same game</dt><dd data-total="second">–</dd></div></dl>
-<p class="note">A visit ends after half an hour without a page being opened. An edition is counted once per visit as opened, and as played when something in it was pressed or a game was finished. The service keeps these numbers per day and nothing else: no visitor, no address and no order of events, so they cannot be traced back to anyone. The editions of the two games for small children count like the others; it is the site’s own service that counts.</p></section>
+<dl class="glance"><div><dt>Visits</dt><dd data-total="visits">–</dd></div><div><dt>Of them from a browser that was here before</dt><dd data-total="back">–</dd></div><div><dt>Visits that began on a phone</dt><dd data-total="phone">–</dd></div><div><dt>Editions opened</dt><dd data-total="opened">–</dd></div><div><dt>Of them played</dt><dd data-total="played">–</dd></div><div><dt>Of them a second version of the same game</dt><dd data-total="second">–</dd></div><div><dt>Dares sent</dt><dd data-total="dares">–</dd></div><div><dt>Editions opened through a dare</dt><dd data-total="dared">–</dd></div></dl>
+<p class="note">A visit ends after half an hour without a page being opened. It counts as begun on a phone when its first page was no wider than 640 pixels, which is where the site changes to its narrow layout; that has been counted for a shorter time than visits, so it says of how many. An edition is counted once per visit as opened, and as played when something in it was pressed or a game was finished. A dare is a link that says “Beat my 1,240”: it is counted when someone sends one, and again when an edition is opened through one. The service keeps these numbers per day and nothing else: no visitor, no address and no order of events, so they cannot be traced back to anyone. The editions of the two games for small children count like the others; it is the site’s own service that counts.</p></section>
 <section class="numbers" aria-labelledby="numbers-days"><h2 id="numbers-days">Day by day</h2><div class="table-wrap"><table class="figures"><thead><tr><th scope="col">Day (UTC)</th><th scope="col">Visits</th><th scope="col">Came back</th><th scope="col">Opened</th><th scope="col">Played</th><th scope="col">Second version</th></tr></thead><tbody data-days></tbody></table></div></section>
 <section class="numbers" aria-labelledby="numbers-editions"><h2 id="numbers-editions">Edition by edition</h2><p>The one opened most stands first. “Played” next to “Opened” says how many of those who opened an edition did something in it.</p><div class="table-wrap"><table class="figures"><thead><tr><th scope="col">Edition</th><th scope="col">Opened</th><th scope="col">Played</th><th scope="col">Share played</th><th scope="col">As a second version</th></tr></thead><tbody data-editions>{rows}</tbody></table></div></section>"""
     head = '<title>How the site is used | What the Ai</title>\n<meta name="robots" content="noindex" />'
     (ROOT/'numbers.html').write_text(shell(head, body, footer_more=False, scripts=COUNTS))
+
+def side_by_side():
+    """Two versions of one title in two frames (js/side.js). Without an address that names a pair, the page lists a pair per title."""
+    titles = [{'name': g['name'], 'hub': g['hub'], 'color': g['color'], 'on': ink_on(g['color']),
+               'versions': [{'key': key(v), 'model': v['model'], 'path': v['path']} for v in g['versions']]} for g in CATALOG if len(g['versions']) > 1]
+    picks = ''.join('<li style="%s"><a href="%s"><strong>%s</strong><span>%s next to %s</span></a></li>' % (
+        tone(g), pair(g), e(g['name']), e(g['versions'][0]['model']), e(g['versions'][1]['model'])) for g in CATALOG if len(g['versions']) > 1)
+    pane = lambda side, label: f'<div class="pane" data-pane="{side}"><header><label><span class="visually-hidden">{label} version</span><select></select></label><a data-alone>Open on its own</a></header><iframe allow="fullscreen; gamepad; autoplay"></iframe></div>'
+    body = f"""<div class="side-bar"><h1 data-side-title>Side by side</h1><p class="side-tools"><button type="button" data-swap>Swap sides</button><a data-side-guide href="/">How the versions differ</a></p></div>
+<p class="side-narrow">Two versions next to each other need a wider screen than this one. <span data-side-alone hidden>Open one on its own: <a data-alone-left></a> or <a data-alone-right></a>.</span></p>
+<section class="side" data-side hidden aria-label="Two versions">{pane('left', 'Left')}{pane('right', 'Right')}</section>
+<section class="side-pick"><p class="lead">Two versions of one game or app, next to each other, each as its model built it. Pick a title to begin; either side can change to another version.</p><ul>{picks}</ul></section>
+<script type="application/json" id="whattheai-titles">{json.dumps(titles, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')}</script>"""
+    head = '<title>Two versions side by side | What the Ai</title>\n<meta name="robots" content="noindex" />'
+    (ROOT/'side-by-side.html').write_text(shell(head, body, footer_more=False, scripts=SIDE))
 
 def not_found():
     picks = ''.join('<li><a href="%s">%s</a></li>' % (g['hub'], e(g['name'])) for g in CATALOG)
@@ -486,7 +553,8 @@ def build():
     models()
     about()
     numbers()
+    side_by_side()
     not_found()
-    print(f'Built the homepage, {len(CATALOG)} guides, model comparison, About, the numbers page, 404 and metadata for {len(VERSIONS)} versions.')
+    print(f'Built the homepage, {len(CATALOG)} guides, model comparison, About, the numbers page, side by side, 404 and metadata for {len(VERSIONS)} versions.')
 
 if __name__=='__main__': build()

@@ -1366,6 +1366,333 @@ thead th {
   color: var(--soft);
   font-weight: 500;
 }
+/* A title's versions in the order they were built, oldest first, the time between them written on the line. */
+.builds {
+  --pic: clamp(72px, 9vw, 112px);
+  list-style: none;
+  margin: 30px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+}
+.builds li {
+  position: relative;
+  max-width: none;
+  padding-right: 18px;
+}
+.builds a {
+  display: block;
+  color: var(--ink);
+  text-decoration: none;
+}
+.builds .shot {
+  width: var(--pic);
+}
+.builds a:hover .shot img {
+  translate: 0 0;
+}
+.builds strong {
+  display: block;
+  margin-top: 14px;
+  font: 800 1.08rem/1.15 var(--display);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.builds a:hover strong {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.builds time {
+  display: block;
+  margin-top: 4px;
+  color: var(--soft);
+  font-size: 0.92rem;
+}
+/* From the picture before to this one: the line, and how long it took. */
+.builds li + li::before,
+.builds .since {
+  position: absolute;
+  left: calc(-100% + var(--pic) + 20px);
+  right: calc(100% + 10px);
+}
+.builds li + li::before {
+  content: "";
+  top: calc(var(--pic) / 2 + 2px);
+  height: 2px;
+  background: var(--ink);
+}
+.builds .since {
+  top: calc(var(--pic) / 2 - 5px);
+  translate: 0 -100%;
+  color: var(--soft);
+  font-size: 0.82rem;
+  font-weight: 650;
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+}
+.prompt {
+  max-width: 720px;
+  margin-top: 16px;
+}
+.prompt summary {
+  width: fit-content;
+  min-height: 32px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.prompt blockquote {
+  margin: 8px 0 0;
+  padding: 2px 0 2px 16px;
+  border-left: 3px solid var(--c, var(--ink));
+  color: var(--soft);
+}
+.builds .prompt {
+  margin-top: 10px;
+  font-size: 0.92rem;
+}
+@media (max-width: 780px) {
+  /* On a narrow screen the line runs down the page. */
+  .builds {
+    --pic: 72px;
+    display: block;
+  }
+  .builds li {
+    padding: 0;
+  }
+  .builds a {
+    display: grid;
+    grid-template-columns: var(--pic) minmax(0, 1fr);
+    column-gap: 18px;
+    align-items: center;
+  }
+  .builds strong {
+    margin-top: 0;
+  }
+  .builds li + li::before {
+    position: static;
+    display: inline-block;
+    width: 2px;
+    height: 30px;
+    margin: 8px 0 8px calc(var(--pic) / 2 - 1px);
+    vertical-align: middle;
+  }
+  .builds .since {
+    position: static;
+    display: inline-block;
+    translate: none;
+    margin-left: calc(var(--pic) / 2 + 17px);
+    vertical-align: middle;
+  }
+  .builds .prompt {
+    margin: 8px 0 0 calc(var(--pic) + 18px);
+  }
+}
+
+/* ---------- two versions side by side ---------- */
+.side-link {
+  display: none;
+}
+.side-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin-top: 8px;
+}
+.side-bar h1 {
+  margin: 0 auto 0 0;
+  font-size: clamp(1.6rem, 2.6vw, 2.3rem);
+}
+.side-tools {
+  display: none;
+  align-items: center;
+  gap: 20px;
+  margin: 0;
+  font-weight: 650;
+}
+.side-tools button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1.5px solid var(--ink);
+  border-radius: 99px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.side-tools button:hover {
+  background: var(--ink);
+  color: var(--page);
+}
+.side-narrow {
+  max-width: 60ch;
+  margin: 18px 0 0;
+}
+main > .side-pick {
+  margin-top: 18px;
+}
+.side-pick ul {
+  list-style: none;
+  margin: 26px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+}
+.side-pick li {
+  max-width: none;
+}
+.side-pick a {
+  display: block;
+  height: 100%;
+  padding: 18px 20px 20px;
+  border-radius: 20px;
+  background: var(--c);
+  color: var(--on-c);
+  text-decoration: none;
+}
+.side-pick strong {
+  display: block;
+  font: 800 1.35rem/1.1 var(--display);
+  letter-spacing: -0.02em;
+}
+.side-pick span {
+  display: block;
+  margin-top: 6px;
+  font-weight: 550;
+}
+.side-pick a:hover strong {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.side-pick a:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+.side {
+  display: none;
+}
+@media (min-width: 900px) {
+  .side-link {
+    display: block;
+    margin: 14px 0 0;
+    font-weight: 650;
+  }
+  .side-narrow {
+    display: none;
+  }
+  /* Two frames fill what the screen has left under the header. */
+  .side-on main {
+    width: min(100% - 28px, 2600px);
+    padding-bottom: 14px;
+  }
+  .side-on .site-footer,
+  .side-on .side-pick {
+    display: none;
+  }
+  .side-on .side-tools {
+    display: flex;
+  }
+  .side:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 14px;
+    height: calc(100vh - 176px);
+    height: calc(100dvh - 176px);
+    min-height: 440px;
+    margin-top: 14px;
+  }
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border-radius: 20px;
+    overflow: hidden;
+    background: var(--c);
+    box-shadow: 0 0 0 2px var(--ink);
+  }
+  .pane header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 8px 18px 8px 10px;
+    color: var(--on-c);
+    font-weight: 650;
+  }
+  .pane select {
+    max-width: 100%;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 1.5px solid var(--on-c);
+    border-radius: 99px;
+    background: var(--c);
+    color: var(--on-c);
+    font: 800 1.05rem var(--display);
+    letter-spacing: -0.01em;
+    cursor: pointer;
+  }
+  .pane a {
+    color: inherit;
+    white-space: nowrap;
+  }
+  .pane select:focus-visible,
+  .pane a:focus-visible {
+    outline: 3px solid var(--on-c);
+    outline-offset: 2px;
+  }
+  .pane iframe {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+    border: 0;
+    background: #0c0e1c;
+  }
+}
+
+/* A moving picture (js/moving.js): three seconds of the edition being played, laid over its still picture and
+   uncovered once there is a frame to show. What a picture is marked with (the play sign, "New", the tick)
+   stays on top of it. */
+.clip {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    scale 0.3s ease,
+    translate 0.2s ease;
+}
+.moving > .clip {
+  opacity: 1;
+}
+.take a:hover .screen .clip {
+  scale: 1.07;
+}
+.shot {
+  position: relative;
+}
+.shot > .clip {
+  translate: 6px 6px;
+}
+.version-list li:hover .shot > .clip {
+  translate: 0 0;
+}
+.hand ol a > .clip {
+  inset: var(--tab) auto auto var(--frame);
+  width: calc(100% - 2 * var(--frame));
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 10px;
+}
 code {
   font-size: 0.92em;
   padding: 2px 6px;

@@ -95,4 +95,30 @@ class DiscoveryTests(unittest.TestCase):
         page=Page((ROOT/'404.html').read_text())
         self.assertIn('noindex',' '.join(page.meta.get('robots',[])));self.assertNotIn(ORIGIN+'/404.html',self.urls);self.assertEqual(page.h1,1)
         for name in ('css/site.css','js/site.js','images/whattheai-share.jpg'):self.assertTrue((ROOT/name).is_file(),name)
+class TimelineTests(unittest.TestCase):
+    """The builds of a title in order: what the page generator says about the time between two, and about a prompt."""
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('build_guides',ROOT/'scripts/build-guides.py')
+        cls.build=importlib.util.module_from_spec(spec);spec.loader.exec_module(cls.build)
+    def test_time_between_two_builds_in_words(self):
+        from datetime import date,timedelta
+        first=date(2026,1,1)
+        for days,words in ((0,'The same day'),(1,'One day'),(3,'Three days'),(13,'13 days'),(14,'Two weeks'),(40,'Six weeks'),(55,'Eight weeks'),(56,'Two months'),(90,'Three months'),(426,'14 months'),(700,'23 months'),(760,'Two years')):
+            self.assertEqual(self.build.between(first,first+timedelta(days=days)),words,days)
+    def test_a_prompt_is_shown_as_it_was_written_and_only_where_there_is_one(self):
+        self.assertEqual(self.build.prompt(None,'The prompt for this version'),'')
+        self.assertEqual(self.build.prompt('','The prompt for this version'),'')
+        shown=self.build.prompt('Build a game.\n\nMake it <fun> & "fast".','The prompt for this version')
+        self.assertEqual(shown,'<details class="prompt"><summary>The prompt for this version</summary><blockquote><p>Build a game.</p><p>Make it &lt;fun&gt; &amp; &quot;fast&quot;.</p></blockquote></details>')
+    def test_a_title_with_a_prompt_shows_it_above_its_builds(self):
+        game=dict(self.build.CATALOG[0],prompt='One prompt for all of them.')
+        game['versions']=[dict(v) for v in game['versions']]
+        game['versions'][0]['prompt']='And this one was asked for more.'
+        timeline=self.build.timeline(game)
+        self.assertEqual(timeline.count('<details class="prompt">'),2)
+        self.assertIn('<summary>The prompt every version started from</summary><blockquote><p>One prompt for all of them.</p>',timeline)
+        self.assertIn('<summary>The prompt for this version</summary><blockquote><p>And this one was asked for more.</p>',timeline)
+        self.assertLess(timeline.index('The prompt every version started from'),timeline.index('<ol class="builds"'))
 if __name__=='__main__':unittest.main()
