@@ -11,7 +11,7 @@ import {
   player as identity,
   bindNameField,
   displayName,
-} from "./records.js?v=7";
+} from "./records.js?v=8";
 import { createMusic } from "./music.js?v=1";
 import { createKingdomScene } from "./scene.js?v=2";
 const $ = (id) => document.getElementById(id);

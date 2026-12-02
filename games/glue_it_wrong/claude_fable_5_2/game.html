@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1c2340" />
+    <link rel="icon" href="/images/favicon.ico" />
+    <link rel="preload" href="/fonts/fredoka-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="game.css?v=1" />
+    <script type="module" src="game.js?v=1"></script>
+<title>Glue It Wrong — Claude Fable 5.2 | What the Ai</title>
+<meta name="description" content="Play Glue It Wrong by Claude Fable 5.2: glue a toy motorcycle’s wheel on wrong and ride a helicopter and a pogo bike. One finger, for small children." />
+<link rel="canonical" href="https://whatthe.ai/games/glue_it_wrong/claude_fable_5_2/game.html" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="What the Ai" />
+<meta property="og:title" content="Glue It Wrong — Claude Fable 5.2 | What the Ai" />
+<meta property="og:description" content="Play Glue It Wrong by Claude Fable 5.2: glue a toy motorcycle’s wheel on wrong and ride a helicopter and a pogo bike. One finger, for small children." />
+<meta property="og:url" content="https://whatthe.ai/games/glue_it_wrong/claude_fable_5_2/game.html" />
+<meta property="og:locale" content="en_US" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Glue It Wrong — Claude Fable 5.2 | What the Ai" />
+<meta name="twitter:description" content="Play Glue It Wrong by Claude Fable 5.2: glue a toy motorcycle’s wheel on wrong and ride a helicopter and a pogo bike. One finger, for small children." />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image" content="https://whatthe.ai/images/share/glue-it-wrong-fable.jpg" />
+<meta name="twitter:image" content="https://whatthe.ai/images/share/glue-it-wrong-fable.jpg" />
+<script type="application/ld+json" id="page-structured-data">{"@context": "https://schema.org", "@graph": [{"@type": "VideoGame", "name": "Glue It Wrong — Claude Fable 5.2", "url": "https://whatthe.ai/games/glue_it_wrong/claude_fable_5_2/game.html", "description": "Play Glue It Wrong by Claude Fable 5.2: glue a toy motorcycle’s wheel on wrong and ride a helicopter and a pogo bike. One finger, for small children.", "image": "https://whatthe.ai/images/glue-it-wrong-fable.webp", "inLanguage": "en", "isAccessibleForFree": true, "applicationCategory": "GameApplication", "operatingSystem": "Any (web browser)", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "publisher": {"@id": "https://whatthe.ai/#publisher"}, "genre": "Arcade", "gamePlatform": "Web browser", "playMode": "SinglePlayer", "isPartOf": {"@type": "CollectionPage", "@id": "https://whatthe.ai/games/glue_it_wrong/index.html#page", "name": "Glue It Wrong", "url": "https://whatthe.ai/games/glue_it_wrong/index.html"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "What the Ai", "item": "https://whatthe.ai/"}, {"@type": "ListItem", "position": 2, "name": "Glue It Wrong", "item": "https://whatthe.ai/games/glue_it_wrong/index.html"}, {"@type": "ListItem", "position": 3, "name": "Claude Fable 5.2", "item": "https://whatthe.ai/games/glue_it_wrong/claude_fable_5_2/game.html"}]}]}</script>
+<script type="application/json" id="whattheai-edition">{"title":"Glue It Wrong","hub":"/games/glue_it_wrong/index.html","color":"#7aa5c9","app":false,"here":"/games/glue_it_wrong/claude_fable_5_2/game.html","versions":[{"key":"glue_it_wrong/claude_fable_5_2","model":"Claude Fable 5.2","path":"/games/glue_it_wrong/claude_fable_5_2/game.html","thumb":"/images/thumbs/glue-it-wrong-fable.webp","board":"glue_it_wrong/claude_fable_5_2"}]}</script>
+<script type="module" src="/js/sign/sign.js?v=4"></script>
+</head>
+  <body>
+    <main class="game" id="game" data-state="start">
+      <canvas id="scene" aria-label="Workbench and playroom">Glue It Wrong needs a browser with canvas support.</canvas>
+
+      <header class="bar">
+        <whattheai-sign></whattheai-sign>
+        <nav aria-label="Game options">
+          <button class="chip" id="btn-ranks" type="button" data-t="ranks">Rankings</button>
+          <button class="chip" id="btn-lang" type="button" aria-label="Sprache wechseln: Deutsch">DE</button>
+          <button class="chip icon" id="btn-sound" type="button" aria-pressed="true" aria-label="Sound"></button>
+        </nav>
+      </header>
+
+      <section class="start" id="start" aria-labelledby="title">
+        <div class="s-a">
+          <h1 id="title">Glue It <span>Wrong</span></h1>
+          <p class="by" data-t="by">The front wheel of Leo's toy motorcycle snapped off. Glue it back on, in the wrong place first.</p>
+          <ol class="how" aria-label="The three bikes">
+            <li><canvas id="how-heli" width="220" height="180"></canvas><span data-t="howTop">Wheel on top</span></li>
+            <li><canvas id="how-pogo" width="220" height="180"></canvas><span data-t="howBelly">Wheel under the belly</span></li>
+            <li><canvas id="how-moto" width="220" height="180"></canvas><span data-t="howFront">Where it belongs</span></li>
+          </ol>
+        </div>
+        <div class="s-b">
+          <label class="helper"><input type="checkbox" id="assist" checked /> <span data-t="helper">Helper on: stars are easier to catch and the glue waits when it is just enough</span></label>
+          <div class="alias">
+            <button id="btn-name" type="button"></button>
+          </div>
+          <div class="go-row">
+            <button class="primary" id="btn-play" type="button" data-t="play">Play</button>
+          </div>
+          <p class="fine" data-t="keys">One finger does everything: tap a glowing spot and keep holding to squeeze the glue, then hold and let go to ride. On a keyboard, Space.</p>
+        </div>
+        <whattheai-shortlist class="shortlist" id="shortlist" tone="light"></whattheai-shortlist>
+      </section>
+
+      <div class="hud" id="hud" hidden>
+        <div class="tally"><span aria-hidden="true">★</span><strong id="score">0</strong><em id="flow" hidden></em></div>
+        <ol class="rides" id="rides" aria-label="Rides">
+          <li id="ride-top"><i></i><i></i><i></i></li>
+          <li id="ride-belly"><i></i><i></i><i></i></li>
+          <li id="ride-front"><i></i><i></i><i></i></li>
+        </ol>
+        <button class="chip icon" id="btn-quit" type="button" aria-label="Back to the start">×</button>
+      </div>
+      <div class="way" id="way" hidden><i id="progress"></i></div>
+      <div class="spots" id="spots" hidden>
+        <button class="spot" id="spot-top" type="button" aria-label="Glue the wheel on top"></button>
+        <button class="spot" id="spot-belly" type="button" aria-label="Glue the wheel under the belly"></button>
+        <button class="spot" id="spot-front" type="button" aria-label="Glue the wheel on the front"></button>
+      </div>
+      <p class="sr" id="say" role="status"></p>
+
+      <section class="card" id="finish" hidden aria-labelledby="finish-title">
+        <h2 id="finish-title">Fixed!</h2>
+        <ol class="built" aria-label="Rides">
+          <li><canvas id="pic-heli" width="200" height="160"></canvas><p class="stars" id="stars-top" role="img"><span>★</span><span>★</span><span>★</span></p></li>
+          <li><canvas id="pic-pogo" width="200" height="160"></canvas><p class="stars" id="stars-belly" role="img"><span>★</span><span>★</span><span>★</span></p></li>
+          <li><canvas id="pic-moto" width="200" height="160"></canvas><p class="stars" id="stars-front" role="img"><span>★</span><span>★</span><span>★</span></p></li>
+        </ol>
+        <p class="final"><strong id="final-score">0</strong> <span data-t="points">points</span></p>
+        <p class="detail" id="detail"></p>
+        <p class="status" id="save-status" role="status"></p>
+        <div class="go-row">
+          <button class="primary" id="btn-again" type="button" data-t="again">Again</button>
+          <button class="ghost" id="btn-home" type="button" data-t="home">Start</button>
+        </div>
+      </section>
+      <p class="credit">Made with Claude Fable 5.2</p>
+    </main>
+
+    <noscript>Glue It Wrong needs JavaScript. The <a href="/games/glue_it_wrong/index.html">guide</a> explains the game.</noscript>
+  </body>
+</html>

@@ -523,5 +523,41 @@
     "updated": "November 21, 2026",
     "card": "Help a lion cub with a small flame relight ten dark places and grow his fire through ten forms. Two takes: a walk by firelight and a pixel-art trail.",
     "color": "#f08c1a"
+  },
+  {
+    "id": 10,
+    "name": "Glue It Wrong",
+    "hub": "/games/glue_it_wrong/index.html",
+    "category": "Arcade game",
+    "audience": "children",
+    "summary": "Glue the front wheel of Leo’s toy motorcycle on in the wrong place, then ride whatever that makes.",
+    "intro": "Leo is four, and the front wheel of his toy motorcycle snapped off. Before the wheel goes back where it belongs, this game glues it on wrong. On top it turns the bike into a helicopter, under the belly into a pogo bike, and each one rides through Leo’s playroom collecting stars until the wheel pops off with a boing. Only then comes the proper fix: the real motorcycle, a turbo ride straight through towers of building blocks. Claude Fable 5.2 built the first edition for a four-year-old. One finger does everything, nothing has to be read, nobody can lose, and a run nobody touches still reaches its end. Grown-ups get a score to chase, made by how much glue they squeeze and the line they take through the stars. The gold letters on the bike’s checker stripe stand for Stick Wheels Anywhere Team. In English and German.",
+    "controls": [
+      "Claude: on the workbench, tap a glowing spot on the bike and the wheel flies there. Keep your finger down to squeeze the glue, and let go when there is enough. On a keyboard, hold Space, or 1, 2 and 3 for the three spots.",
+      "Claude: every ride uses the same input, hold anywhere and let go. The helicopter rises while you hold and sinks when you let go. The pogo bike crouches while you hold and springs when you let go. The motorcycle burns turbo while you hold.",
+      "Claude: the front, where the wheel belongs, starts to glow once both wrong builds have been tried. A run is those two, in either order, and the proper fix."
+    ],
+    "tips": [
+      "Claude: any amount of glue works. With a drop the wheel pops off early; just enough, the star on the gauge, doubles everything; far too much and toys stick to the bike, which makes it heavy but adds 100 points for each one that reaches the gate.",
+      "Claude: stars taken one after the other build a line that counts up to three times with the helper and up to five times without it. In the finale the tank holds about three seconds of turbo and every smashed tower fills it a little: blocks count double at turbo speed, so keep some for the great tower at the end.",
+      "Claude: every finished run goes to the rankings by itself, under the name you play with across the site; the start card also offers a few names to tap. Add ?demo to the edition’s address and a whole run plays itself, which is not saved."
+    ],
+    "versions": [
+      {
+        "model": "Claude Fable 5.2",
+        "path": "/games/glue_it_wrong/claude_fable_5_2/game.html",
+        "added": "2026-12-02",
+        "board": "glue_it_wrong/claude_fable_5_2",
+        "detail": "A workbench with three glowing spots and three rides through Leo’s playroom: a helicopter, a pogo bike and, last, the real motorcycle through towers of blocks. One finger does everything and nobody can lose; the amount of glue and the line through the stars make the score. Everything is drawn in code, the sound is synthesised. In English and German.",
+        "description": "Play Glue It Wrong by Claude Fable 5.2: glue a toy motorcycle’s wheel on wrong and ride a helicopter and a pogo bike. One finger, for small children.",
+        "image": "/images/glue-it-wrong-fable.webp",
+        "thumb": "/images/thumbs/glue-it-wrong-fable.webp"
+      }
+    ],
+    "image": "/images/glue-it-wrong-fable.webp",
+    "updated": "December 2, 2026",
+    "card": "Wheel on top makes a helicopter, under the belly a pogo bike. One finger, nobody can lose, and the proper fix comes last.",
+    "color": "#7aa5c9",
+    "prompt": "Leo is four. The front wheel of his toy motorcycle snapped off: the whole front end, a silver spoked wheel on a silver fork under a shiny black mudguard. The bike is a sport bike with a grey-blue fairing, a black frame and seat, gold letters on a black-and-white checker stripe, two mirrors and a rear wheel with a light-blue rim. Dad is about to glue the wheel back on with super glue. Make a browser game about gluing it on in the WRONG place first. The bike stands on a workbench with glowing spots. Tap a spot and the wheel flies there; keep your finger down to squeeze the glue. Then the bike turns into whatever that makes it and rides through Leo's playroom collecting stars: wheel on top is a helicopter (hold to rise, let go to sink), wheel under the belly is a pogo bike (hold to crouch, let go to spring), and wheel on the front, where it belongs, comes last and is the big finish, a two-wheel turbo ride that smashes through block towers. After each ride the wheel pops off with a boing. One finger does everything. Nobody can lose, doing nothing still reaches the end, and no reading is needed. Any amount of glue is right: too little and the wheel pops off early, far too much and the bike drags a chain of stuck toys behind it. Each build must look different at a glance. A run is both wrong builds and the proper fix, scored by stars, with something for grown-ups to chase. One page, phone and desktop, graphics drawn in code, sound synthesised, no weapons, no brands. Everything else is yours to decide."
   }
 ]

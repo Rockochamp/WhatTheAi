@@ -2,7 +2,7 @@
 // them on this device, the shared board and the rankings panel are the
 // site's (js/rankings).
 import { createRankings, player } from "../../../js/rankings/rankings.js?v=6";
-import { BOARDS } from "../../../js/rankings/boards.js?v=2";
+import { BOARDS } from "../../../js/rankings/boards.js?v=3";
 import { RULESET, PLACES, buildWorld, maxScore } from "./world.js?v=1";
 
 export const BOARD = BOARDS["leo_fire_evolution/claude_fable_5_2"];

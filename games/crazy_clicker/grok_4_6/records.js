@@ -3,7 +3,7 @@
 // (js/rankings). Only the list of this browser tab's rounds, which the result
 // screen quotes, is kept here.
 import { createRankings, player, bindNameField, isLiveSite } from "../../../js/rankings/rankings.js?v=6";
-import { BOARDS } from "../../../js/rankings/boards.js?v=2";
+import { BOARDS } from "../../../js/rankings/boards.js?v=3";
 import { bpmOf } from "./engine.js";
 
 export const BOARD = BOARDS["crazy_clicker/grok_4_6"];

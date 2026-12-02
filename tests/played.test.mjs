@@ -85,7 +85,7 @@ test("the homepage marks every edition that has rankings, once, with its board a
   assert.deepEqual(editions.map(([board]) => board).sort(), Object.keys(BOARDS).sort());
   for (const [board, family] of editions) assert.ok(FAMILIES.includes(family), `${board}: ${family}`);
   const cards = home.split('<article class="game-item"').slice(1);
-  assert.equal(cards.length, 9);
+  assert.equal(cards.length, 10);
   for (const card of cards) {
     assert.equal(card.includes("data-played"), card.includes("data-board"), "a game with rankings has a line for its plays, an app has none");
     assert.match(card, /^ data-game-id="\d+" data-lineup /, "a game is a line-up: its versions are counted together");
