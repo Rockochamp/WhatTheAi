@@ -25,7 +25,7 @@ import {
   rankings,
   player as identity,
   bindNameField,
-} from "./records.js?v=11";
+} from "./records.js?v=12";
 const $ = (id) => document.getElementById(id),
   all = (selector) => [...document.querySelectorAll(selector)],
   format = (n) => Math.floor(n).toLocaleString(),

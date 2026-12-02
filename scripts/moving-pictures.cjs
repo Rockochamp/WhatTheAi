@@ -123,6 +123,21 @@ const turns = (steps, pause = 550) =>
     }
   };
 
+/** One finger: a key is held for a while first (a long press that does something of its own), then held and let go in turns. */
+const holds = ({ first = "1", long = 1900, key = " ", hold = 420, rest = 260 } = {}) =>
+  async function play(page, ms) {
+    const began = Date.now();
+    await page.keyboard.down(first);
+    await wait(long);
+    await page.keyboard.up(first);
+    while (Date.now() - began < ms) {
+      await page.keyboard.down(key);
+      await wait(hold);
+      await page.keyboard.up(key).catch(() => {});
+      await wait(rest);
+    }
+  };
+
 /** Presses whichever of these buttons is there. */
 const any = (...names) => async (page) => {
   for (const name of names) {
@@ -169,6 +184,8 @@ const RECIPES = {
   leo_smash_race: { start: [press("#bPlay"), press("#bRaceNow")], play: steer({ pointer: false, keys: ["ArrowUp", "ArrowDown"], fire: "Space" }), from: 4.5 },
   "leo-fire-evolution-fable": { start: [press("#btn-start")], play: steer({ keys: ["ArrowRight", "ArrowUp", "ArrowRight", "ArrowDown"], hold: 400 }), from: 2 },
   "leo-fire-evolution": { start: [press("#start"), top], play: both(steer({ pointer: false, keys: ["ArrowRight", "ArrowUp", "ArrowRight", "ArrowDown"], hold: 400 }), turns([quietly("#cast")], 800)), from: 1.5 },
+  // Glue It Wrong: the wheel is glued on top with just enough glue, the bike turns into a helicopter and flies off.
+  "glue-it-wrong-fable": { start: [press("#btn-play")], play: holds(), from: 3 },
   /* The apps: looked over, as a reader would */
   // Yes! I Said It. by Claude has a room of sample statements for a visitor who is not on whatthe.ai. The other
   // two boards are empty off the site, so they keep their still pictures.

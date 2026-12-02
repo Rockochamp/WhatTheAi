@@ -2,7 +2,7 @@
 // on this device, the shared boards and the rankings panel are the site's
 // (js/rankings).
 import { createRankings, player, bindNameField } from "../../../js/rankings/rankings.js?v=6";
-import { BOARDS } from "../../../js/rankings/boards.js?v=2";
+import { BOARDS } from "../../../js/rankings/boards.js?v=3";
 import { RULESET, RULES } from "./engine.js?v=1";
 
 export const BOARD = BOARDS["steve_jobs_hammurabi/claude_fable_5_2"];

@@ -7,7 +7,7 @@
 // rankings panel are the site's (js/rankings). This page keeps its own small
 // lists and fills them from there. Should the module fail to load, the game still plays.
 let site = null;
-const siteReady = Promise.all([import('/js/rankings/rankings.js?v=6'), import('/js/rankings/boards.js?v=2')])
+const siteReady = Promise.all([import('/js/rankings/rankings.js?v=6'), import('/js/rankings/boards.js?v=3')])
     .then(([{ createRankings, bindNameField, player, displayName, autoId }, { BOARDS }]) => {
         // 100 pawns to begin with and at most 50 arrivals a year: no reign ends with more.
         const mostPawns = 100 + 50 * maxYears;
