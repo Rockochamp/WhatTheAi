@@ -123,13 +123,14 @@ const turns = (steps, pause = 550) =>
     }
   };
 
-/** One finger: a key is held for a while first (a long press that does something of its own), then held and let go in turns. */
-const holds = ({ first = "1", long = 1900, key = " ", hold = 420, rest = 260 } = {}) =>
+/** One finger: a key is held for a while first (a long press that does something of its own) and let go, then held and let go in turns. */
+const holds = ({ first = "1", long = 2320, key = " ", hold = 420, rest = 260 } = {}) =>
   async function play(page, ms) {
     const began = Date.now();
     await page.keyboard.down(first);
     await wait(long);
     await page.keyboard.up(first);
+    await wait(rest); // the finger is off before it comes down again: a key that takes over in the same moment is a second press on top of the first
     while (Date.now() - began < ms) {
       await page.keyboard.down(key);
       await wait(hold);

@@ -9,8 +9,12 @@ four-year-old to play alone on a phone, and for a grown-up to chase a score.
 
 - **The workbench.** The bike stands there without its front end, the wheel
   and a small yellow-and-black tube of super glue beside it. Tap a glowing
-  spot and the wheel flies there by itself. Keep the finger down to squeeze
-  the glue, let go, and the bike turns into whatever that makes it.
+  spot and the wheel flies there by itself, and the tube with it. Then the
+  tube waits to be squeezed: every tap is a squirt, a finger that stays down
+  pours, and the glue sets a moment after the last finger has lifted. A
+  finger that never left the spot squeezes as soon as the wheel has arrived,
+  and for it the glue sets the moment it lifts. Then the bike turns into
+  whatever that makes it.
 - **Wheel on top: a helicopter.** Hold to rise, let go to sink. Towers of
   blocks to fly over, lamps to dive under, balloons up high.
 - **Wheel under the belly: a pogo bike.** The fork is a spring. Hold to
@@ -27,15 +31,20 @@ four-year-old to play alone on a phone, and for a grown-up to chase a score.
 
 ## The rules it keeps
 
-- **One finger.** Every ride has the same input: hold anywhere, let go. On a
-  keyboard that is Space; 1, 2 and 3 are the three spots.
+- **One finger.** Every ride has the same input: hold anywhere, let go. The
+  glue takes a tap as well as a hold, anywhere on the picture. On a keyboard
+  that is Space; 1, 2 and 3 are the three spots.
 - **Nobody can lose.** Nothing stops the bike, every ride reaches its end, and
   a run nobody touches still finishes: after twelve seconds at the workbench
-  the wheel picks a spot by itself.
+  the wheel picks a spot by itself, and a tube that has waited eight seconds
+  for a finger squeezes by itself.
 - **Nothing has to be read.** A hand shows where to tap, a finger shows what
-  holding does, the headlight looks at the spot that is next. A tap in the
-  wrong place does something silly instead of nothing: the duck squeaks, the
-  bike honks, the tube burps.
+  holding does, the headlight looks at the spot that is next. At the waiting
+  tube a hand presses it, again and again, until a finger has done the same;
+  from then on a ring around the glue runs down to the moment it sets, so it
+  is plain that another squirt still fits in. A tap in the wrong place does
+  something silly instead of nothing: the duck squeaks, the bike honks, the
+  tube burps.
 - **Any amount of glue is right.** A drop, and the wheel pops off early with a
   laugh. Far too much, and toys stick to the bike and trail behind it on a
   string of glue.
@@ -49,7 +58,10 @@ A star is 10 points, a golden one 50, a balloon 20, a smashed block 5.
 - **Glue.** Just enough (the star on the gauge, 100 to 115 percent) doubles
   everything. Less and the wheel lets go before the gate; more and each stuck
   toy makes the bike heavier, though every toy that reaches the gate adds 100
-  and the chain sweeps up stars the bike missed.
+  and the chain sweeps up stars the bike missed. A squirt is 16 percent and a
+  held finger pours 75 percent a second, so six of the shortest taps are just
+  enough, and so is a hold of about a second. After a tap on the spot the
+  glue sets 0.8 seconds after the last finger lifted.
 - **The line.** Stars taken one after the other build a line that counts up
   to three times with the helper and up to five times without it. The stars
   hang where a well-ridden bike flies; a bike left alone gets a quarter of
@@ -66,8 +78,9 @@ A star is 10 points, a golden one 50, a balloon 20, a smashed block 5.
 
 Add `?demo` to the address and a whole run plays hands-free, the same way
 every time: wheel on top with just enough glue, wheel under the belly with far
-too much, then the proper fix. It takes about 76 seconds and is not saved to
-the rankings.
+too much, then the proper fix. Its finger stays on the spot until there is as
+much glue as the plan says, so the tube never waits for it. It takes about 76
+seconds and is not saved to the rankings.
 
 - `?demo=belly:30,top:170` sets the order and the glue, in percent of just
   enough. Whatever is left out is filled in, and the front always comes last.

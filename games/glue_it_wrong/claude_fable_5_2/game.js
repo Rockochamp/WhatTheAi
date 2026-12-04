@@ -1,9 +1,9 @@
 // Glue It Wrong — Claude Fable 5.2 edition. The page around the run: the
 // start card, one finger, the sounds, and the board at the end.
 import { prefs, formatInt, runId, clamp, Sound, Sequencer, midi } from "../../../js/fable/kit.js?v=1";
-import { Run, STEP, SPOTS, BUILDS, autoplay, readPlan, DEMO_PLAN } from "./sim.js?v=1";
-import { Renderer } from "./render.js?v=1";
-import { rankings, rules, makeRecord, player, ALL } from "./records.js?v=1";
+import { Run, STEP, SPOTS, BUILDS, autoplay, readPlan, DEMO_PLAN } from "./sim.js?v=2";
+import { Renderer } from "./render.js?v=2";
+import { rankings, rules, makeRecord, player, ALL } from "./records.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("glueItWrongFable.");
@@ -20,7 +20,7 @@ const TEXT = {
     howFront: "Where it belongs",
     helper: "Helper on: stars are easier to catch and the glue waits when it is just enough",
     play: "Play",
-    keys: "One finger does everything: tap a glowing spot and keep holding to squeeze the glue, then hold and let go to ride. On a keyboard, Space.",
+    keys: "One finger does everything: tap a glowing spot, then squeeze the glue (tap for a squirt, hold for more). Hold and let go to ride. On a keyboard, Space.",
     ranks: "Rankings",
     points: "points",
     again: "Again",
@@ -31,7 +31,8 @@ const TEXT = {
     itself: "This run played itself. It is not saved.",
     spots: ["Glue the wheel on top", "Glue the wheel under the belly", "Glue the wheel on the front"],
     quit: "Back to the start",
-    sayBench: "The workbench. Tap a glowing spot and hold to squeeze the glue.",
+    sayBench: "The workbench. Tap a glowing spot.",
+    sayGlue: "The glue. Tap for a squirt or hold for more. It sets when you stop.",
     sayRide: ["Helicopter. Hold to rise, let go to sink.", "Pogo bike. Hold to crouch, let go to spring.", "Motorcycle. Hold for turbo."],
     sayPop: "Boing. The wheel popped off.",
     langLabel: "Sprache wechseln: Deutsch",
@@ -45,7 +46,7 @@ const TEXT = {
     howFront: "Wo es hingehört",
     helper: "Hilfe an: Sterne sind leichter zu fangen, und der Leim wartet, wenn es genau genug ist",
     play: "Spielen",
-    keys: "Ein Finger macht alles: Tippe auf eine leuchtende Stelle und halte, um Leim zu drücken. Dann halten und loslassen zum Fahren. Auf der Tastatur die Leertaste.",
+    keys: "Ein Finger macht alles: Tippe auf eine leuchtende Stelle, dann drücke den Leim heraus (tippen für einen Spritzer, halten für mehr). Dann halten und loslassen zum Fahren. Auf der Tastatur die Leertaste.",
     ranks: "Bestenliste",
     points: "Punkte",
     again: "Nochmal",
@@ -56,7 +57,8 @@ const TEXT = {
     itself: "Diese Runde hat sich selbst gespielt. Sie wird nicht gespeichert.",
     spots: ["Rad obendrauf kleben", "Rad unter den Bauch kleben", "Rad vorne ankleben"],
     quit: "Zurück zum Start",
-    sayBench: "Die Werkbank. Tippe auf eine leuchtende Stelle und halte, um Leim zu drücken.",
+    sayBench: "Die Werkbank. Tippe auf eine leuchtende Stelle.",
+    sayGlue: "Der Leim. Tippen für einen Spritzer oder halten für mehr. Er wird fest, wenn du aufhörst.",
     sayRide: ["Helikopter. Halten zum Steigen, loslassen zum Sinken.", "Hüpfmotorrad. Halten zum Ducken, loslassen zum Springen.", "Motorrad. Halten für Turbo."],
     sayPop: "Boing. Das Rad ist abgefallen.",
     langLabel: "Switch language: English",
@@ -98,6 +100,7 @@ let state = "start",
   waiting = false,
   record = null,
   tap = null,
+  pressed = false, // a finger or key came down since the last step, however briefly
   shown = { score: -1, flow: 0, rides: "", spots: "" };
 const fingers = new Set(),
   keys = new Set();
@@ -272,6 +275,7 @@ function startRun(byItself = false) {
   waiting = byItself && !!demo?.wait;
   record = null;
   tap = null;
+  pressed = false;
   fingers.clear();
   keys.clear();
   run = new Run({ helper: byItself ? demo.helper : $("assist").checked });
@@ -293,6 +297,9 @@ function handle(e) {
   switch (e.type) {
     case "pick":
       sfx.pick();
+      break;
+    case "squeeze":
+      say(t("sayGlue"));
       break;
     case "nope":
       sfx.nope();
@@ -476,6 +483,7 @@ function press(e, what) {
   e.preventDefault();
   wake();
   fingers.add(e.pointerId);
+  pressed = true;
   if (run.phase === "bench") tap = what ?? renderer.hit(e.clientX, e.clientY);
 }
 canvas.addEventListener("pointerdown", (e) => press(e));
@@ -505,6 +513,7 @@ addEventListener("keydown", (e) => {
   if (e.repeat) return;
   wake();
   keys.add(e.key);
+  pressed = true;
   if (run.phase === "bench") tap = number >= 0 ? SPOTS[number] : (focused ?? run.suggest);
 });
 addEventListener("keyup", (e) => keys.delete(e.key));
@@ -554,8 +563,9 @@ function frame(now) {
   bank = still ? 0 : bank + dt;
   while (bank >= STEP && !run.done) {
     bank -= STEP;
-    const input = attract ? autoplay(run, DEMO_PLAN) : itself ? autoplay(run, demo.plan) : { hold: holding(), tap };
+    const input = attract ? autoplay(run, DEMO_PLAN) : itself ? autoplay(run, demo.plan) : { hold: holding(), tap, press: pressed };
     tap = null;
+    pressed = false;
     held = !!input.hold;
     run.update(STEP, input);
     for (const e of run.drainEvents()) handle(e);
