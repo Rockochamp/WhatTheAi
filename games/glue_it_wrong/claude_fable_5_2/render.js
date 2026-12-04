@@ -2,7 +2,7 @@
 // motorcycle in its four shapes, the workbench and Leo's playroom. All of it
 // is canvas paths; there are no picture files.
 import { clamp, lerp, TAU, rng } from "../../../js/fable/kit.js?v=1";
-import { SPOTS, BUILDS, GLUE, PHASE, IMPATIENT, glueToys } from "./sim.js?v=1";
+import { SPOTS, BUILDS, GLUE, PHASE, IMPATIENT, glueToys } from "./sim.js?v=3";
 
 const INK = "#1c2340",
   BLOCKS = ["#ff5a4d", "#ffd23b", "#3d7bff", "#4fd06a", "#ff9a3d", "#b46bff"],
@@ -930,7 +930,7 @@ export class Renderer {
     // the tube, and the glue it has squeezed out
     if (!morph) {
       const joint = to && busy ? [to.at[0], to.at[1] + lift] : null,
-        squeezing = phase === "glue",
+        squeezing = phase === "glue" && run.pouring, // after a tap the tube waits; it only works while glue comes out
         hop = this.silly?.what === "tube" && t - this.silly.t < 0.4 ? Math.sin(((t - this.silly.t) / 0.4) * Math.PI) * 7 : 0;
       if (joint && u >= 1) {
         const r = 1.6 + 4.4 * Math.sqrt(glue);
@@ -971,6 +971,27 @@ export class Renderer {
       tube(g, squeezing ? 0.5 + 0.5 * Math.sin(t * 14) : 0);
       g.restore();
       if (busy && phase !== "fly") this.gauge(B, glue);
+      // After a tap the tube waits to be squeezed. Until a finger has been there, a hand shows
+      // how: it presses the tube, again and again. Once one has, a ring runs down to the moment
+      // the glue sets, so it is plain that another squirt still fits in.
+      if (joint && phase === "glue" && !run.auto && !run.through) {
+        if (!run.touched) {
+          if (this.hints) {
+            const press = this.calm ? 1 : Math.sin(Math.PI * ((t * 1.5) % 1));
+            g.save();
+            g.translate(joint[0] + 16.4 + 4 * (1 - press), joint[1] + 10.7 - 4 * (1 - press));
+            g.rotate(0.6);
+            g.scale(1.25, 1.25);
+            hand(g);
+            g.restore();
+          }
+        } else if (!run.pouring) {
+          g.beginPath();
+          g.arc(joint[0], joint[1], 12, Math.PI / 2, Math.PI / 2 - TAU * clamp(1 - run.rest / GLUE.rest, 0, 1), true);
+          paint(g, null, 3.2, INK);
+          paint(g, null, 1.8, "#fff");
+        }
+      }
     }
 
     // the glowing spots

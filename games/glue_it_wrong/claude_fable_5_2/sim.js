@@ -31,7 +31,9 @@ export const REACH = { helper: 11, solo: 8, toy: 5.5 };
 // A squeeze runs from a drop to an empty tube. How much there is decides
 // three things: how long the wheel holds, what a star is worth, and how many
 // toys stick to the bike.
-export const GLUE = { min: 0.1, max: 2, perSecond: 0.75, perfect: [1, 1.15], pause: 0.35, toyFrom: 1.15, toyStep: 0.17, toysMax: 5 };
+// After a tap on a spot the tube waits to be squeezed: every new press is a squirt, holding pours,
+// and the glue sets `rest` seconds after the last finger lifted.
+export const GLUE = { min: 0.1, max: 2, perSecond: 0.75, perfect: [1, 1.15], pause: 0.35, toyFrom: 1.15, toyStep: 0.17, toysMax: 5, squirt: 0.16, rest: 0.8 };
 /** The part of a ride the wheel holds for. On the front, where it belongs, it always holds. */
 export const glueHold = (glue, spot) => (spot === "front" ? 1 : clamp(0.25 + 0.75 * glue, 0.3, 1));
 /** Toys that stick to the bike when there is far too much. */
@@ -610,7 +612,11 @@ export function pilot(ride) {
 //   bench   the bike waits for a spot to be tapped
 //   nope    the front was tapped too early: the wheel hops there and back
 //   fly     the wheel flies to the spot
-//   glue    the tube squeezes for as long as the finger stays down
+//   glue    the tube is at the wheel. A finger that stayed down since the spot was picked
+//           squeezes until it lifts. After a tap the tube waits: every press is a squirt,
+//           holding pours, and the glue sets a moment after the last finger lifted. A finger
+//           that stayed down and lifts with less glue than a tube left alone gives itself was
+//           only slow to leave the spot: that is a tap as well, and the tube waits for it
 //   set     the glue sets
 //   morph   the bike becomes what the spot makes it
 //   ride    the ride
@@ -618,8 +624,13 @@ export function pilot(ride) {
 //   cheer   after the last ride, where the wheel holds
 //   done    the run is over
 export const PHASE = { nope: 1, fly: 0.5, set: 0.5, morph: 1.3, pop: 1.9, cheer: 2.8 };
-/** Left alone at the workbench, the wheel goes by itself after this long, with this much glue. */
-export const IMPATIENT = { hint: 5, go: 12, glue: 0.72 };
+/**
+ * Left alone at the workbench, the wheel goes by itself after this long, with this much glue.
+ * A tube that waits to be squeezed and is left alone squeezes by itself after `squeeze` seconds,
+ * to the same amount. That amount is also where a squeeze begins for a finger kept down from the
+ * spot: lifted with less, it was a slow tap, so no single press ends with less than a tap does.
+ */
+export const IMPATIENT = { hint: 5, go: 12, glue: 0.72, squeeze: 8 };
 
 export class Run {
   constructor({ helper = true } = {}) {
@@ -632,7 +643,11 @@ export class Run {
     this.glue = 0;
     this.pause = 0;
     this.paused = false;
-    this.pressed = false;
+    this.through = false; // the finger that picked the spot has stayed down ever since
+    this.touched = false; // a finger has squeezed the tube
+    this.down = false; // a finger was down in the last step
+    this.rest = 0; // how long the tube has been left alone: since the last finger lifted from it, or since it began to wait for one
+    this.pouring = false; // glue is coming out right now
     this.auto = false;
     this.ride = null;
     this.results = {};
@@ -673,7 +688,11 @@ export class Run {
     this.glue = GLUE.min;
     this.pause = 0;
     this.paused = false;
-    this.pressed = true;
+    this.through = true;
+    this.touched = false;
+    this.down = false;
+    this.rest = 0;
+    this.pouring = false;
     this.auto = auto;
     this.events.push({ type: "pick", spot, auto });
     this.go("fly");
@@ -682,12 +701,19 @@ export class Run {
   /**
    * `input.tap` is what was tapped since the last step, once: a spot, or
    * "bike", "wheel", "tube", "duck", "air". `input.hold` is whether a finger
-   * (or Space) is down right now.
+   * (or Space) is down right now. `input.press` says that a finger came down
+   * since the last step, however briefly: a quick tap can begin and end
+   * between two steps, and must still count. `input.sure` says that the finger
+   * lifts exactly where it means to, however early: only the stand-in says so,
+   * whose plan may ask for less glue than a finger can choose. The page never
+   * says it for a real finger.
    */
   update(dt, input = {}) {
     if (!(dt > 0) || this.phase === "done") return;
     dt = Math.min(dt, 0.05);
     const hold = !!input?.hold,
+      press = !!input?.press,
+      sure = !!input?.sure,
       tap = typeof input?.tap === "string" ? input.tap : null;
     this.t += dt;
     this.time += dt;
@@ -710,18 +736,49 @@ export class Run {
         }
         break;
       case "fly":
-        if (!hold && !this.auto) this.pressed = false; // a tap and no more: a drop of glue
+        if (!hold) this.through = false; // the finger lifted on the way: a tap, so the tube will wait
         if (this.t >= PHASE.fly) {
-          if (this.pressed) this.events.push({ type: "squeeze" });
-          this.go(this.pressed ? "glue" : "set");
+          this.touched = this.through && !this.auto;
+          this.down = hold && this.through; // a finger that came back down on the way presses the tube as it arrives: a squirt, like every new press
+          this.rest = 0;
+          this.events.push({ type: "squeeze", waiting: !this.through && !this.auto });
+          this.go("glue");
         }
         break;
       case "glue": {
-        const keep = this.auto ? this.glue < IMPATIENT.glue : hold;
-        if (keep && this.pause > 0) this.pause -= dt;
-        else if (keep) {
-          const before = this.glue;
-          this.glue = Math.min(GLUE.max, this.glue + GLUE.perSecond * dt);
+        const before = this.glue;
+        let pour = false;
+        if (!this.auto) {
+          // A finger kept down from the spot that lifts before there is as much glue as a tube left
+          // alone gives itself has not squeezed, it was slow to leave the spot (small children press
+          // slowly, and a finger may rest there to watch the wheel fly). That is a tap: the tube
+          // keeps what has come out and waits, as it does after any tap.
+          if (this.through && !hold && !sure && this.glue < IMPATIENT.glue) {
+            this.through = false;
+            this.touched = false; // `rest` is at nought under a finger that was down until now: the wait begins here
+            this.events.push({ type: "wait" });
+          }
+          const fresh = press || (hold && !this.down); // a finger has just come down
+          if (fresh) {
+            this.glue = Math.min(GLUE.max, this.glue + GLUE.squirt); // every new press is a squirt
+            this.touched = true;
+            this.rest = 0;
+          }
+          if (hold) {
+            this.touched = true;
+            this.rest = 0;
+            pour = true;
+          } else if (!fresh) {
+            this.rest += dt;
+            if (!this.touched && this.rest >= IMPATIENT.squeeze) this.auto = true; // left alone, the tube squeezes by itself
+          }
+          this.down = hold;
+        }
+        if (this.auto) pour = this.glue < IMPATIENT.glue; // after the lines above: a tube that has just given up waiting pours in this very step
+        if (pour && this.pause > 0) this.pause -= dt;
+        else if (pour) this.glue = Math.min(GLUE.max, this.glue + GLUE.perSecond * dt);
+        this.pouring = pour;
+        if (this.glue > before) {
           if (before < GLUE.perfect[0] && this.glue >= GLUE.perfect[0]) {
             this.events.push({ type: "perfect" });
             // with the helper the tube waits a moment when it is just enough
@@ -733,7 +790,12 @@ export class Run {
           if (glueToys(this.glue) > glueToys(before)) this.events.push({ type: "stuck", toys: glueToys(this.glue) });
           if (Math.floor(this.glue * 8) > Math.floor(before * 8)) this.events.push({ type: "drip", glue: this.glue });
         }
-        if (!keep || this.glue >= GLUE.max) {
+        // A finger that never lifted since the spot was picked ends it by lifting (one that lifted too
+        // early for that is no longer `through`). After a tap the glue sets a moment after the last
+        // finger lifted, so that one tap can follow another.
+        const set = this.auto ? !pour : this.touched && !hold && (this.through || this.rest >= GLUE.rest);
+        if (set || this.glue >= GLUE.max) {
+          this.pouring = false;
           this.events.push({ type: "glued", glue: this.glue, perfect: gluePerfect(this.glue), toys: glueToys(this.glue), empty: this.glue >= GLUE.max });
           this.go("set");
         }
@@ -807,7 +869,9 @@ export function readPlan(text) {
 /**
  * Plays a run by a plan, hands-free: taps the spot, keeps the finger down
  * until there is as much glue as the plan says, rides with the stand-in
- * rider. Returns the input for the run's next step.
+ * rider. Returns the input for the run's next step. Its finger is `sure`:
+ * it lifts where the plan says, so a plan can ask for as little as a drop,
+ * which a real finger cannot choose.
  */
 export function autoplay(run, plan = DEMO_PLAN) {
   const step = plan.find((own) => run.open(own.spot)) ?? plan.find((own) => own.spot === run.spot);
@@ -815,9 +879,9 @@ export function autoplay(run, plan = DEMO_PLAN) {
     case "bench":
       return run.t >= 1.1 && step ? { tap: step.spot, hold: true } : {};
     case "fly":
-      return { hold: step ? step.glue > GLUE.min + 0.02 : false };
+      return { hold: !!step }; // the finger stays down, so the glue is the plan's, down to a drop
     case "glue":
-      return { hold: !!step && run.glue < step.glue };
+      return { hold: !!step && run.glue < step.glue, sure: true };
     case "ride":
       return { hold: pilot(run.ride) };
     default:
