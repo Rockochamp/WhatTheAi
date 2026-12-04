@@ -11,21 +11,22 @@ import { fakeService } from "./helpers/service.mjs";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const live = () => {
   const service = fakeService();
-  return { service, board: openBoard({ fetch: service.fetch, live: true }) };
+  return { service, board: openBoard({ fetch: service.fetch, live: true }), now: () => service.now };
 };
 const FIELDS = ["branches", "depth", "downvotes", "id", "parentId", "replies", "score", "text", "timestamp", "upvotes"];
 
+// Each comes with the clock that dates what is said there: the service's own, which these tests set, or the page's.
 for (const [where, make] of [
-  ["on the site", () => live().board],
-  ["in a preview", () => openBoard({ live: false })],
+  ["on the site", live],
+  ["in a preview", () => ({ board: openBoard({ live: false }), now: () => Date.now() })],
 ]) {
   test(`${where}: saying, replying, voting and reading back`, async () => {
-    const board = make();
+    const { board, now } = make();
     assert.deepEqual(await board.list(), { posts: [], next: null });
     const a = await board.post("  First.  ");
     assert.deepEqual(Object.keys(a).sort(), FIELDS);
     assert.deepEqual({ ...a, id: "", timestamp: 0 }, { id: "", text: "First.", parentId: null, upvotes: 0, downvotes: 0, score: 0, replies: 0, depth: 0, branches: 0, timestamp: 0 });
-    assert.ok(Math.abs(a.timestamp - Date.now()) < 5 * 864e5, "a time in milliseconds");
+    assert.ok(Math.abs(a.timestamp - now()) < 5 * 864e5, "a time in milliseconds");
     const b = await board.post("Reply.", a.id);
     const c = await board.post("Reply to the reply.", b.id);
     await board.post("Another reply.", a.id);
