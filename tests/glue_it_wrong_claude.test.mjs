@@ -6,8 +6,8 @@ import { SITE_BLOCKLIST } from "./helpers/blocklist.mjs";
 
 globalThis.offensiveWords = SITE_BLOCKLIST; // names are checked against the site's real list
 const dir = "../games/glue_it_wrong/claude_fable_5_2/";
-const { Run, Ride, buildCourse, pilot, autoplay, readPlan, glueHold, glueToys, glueWorth, gluePerfect, maxPoints, SPOTS, BUILDS, GLUE, STEP, PHASE, IMPATIENT, DEMO_PLAN, MAX_SCORE, RULESET, GATE_BONUS, TOY_BONUS, FLOW_MAX } = await import(dir + "sim.js?v=2");
-const { validRecord, makeRecord, compareRecords, NAMES, ALL, BOARD, rules } = await import(dir + "records.js?v=2");
+const { Run, Ride, buildCourse, pilot, autoplay, readPlan, glueHold, glueToys, glueWorth, gluePerfect, maxPoints, SPOTS, BUILDS, GLUE, STEP, PHASE, IMPATIENT, DEMO_PLAN, MAX_SCORE, RULESET, GATE_BONUS, TOY_BONUS, FLOW_MAX } = await import(dir + "sim.js?v=3");
+const { validRecord, makeRecord, compareRecords, NAMES, ALL, BOARD, rules } = await import(dir + "records.js?v=3");
 const { createRankings, displayName } = await import("../js/rankings/rankings.js");
 const { rng } = await import("../js/fable/kit.js?v=1");
 
@@ -60,6 +60,31 @@ function squeeze(run, events, finger, limit = 60 * 30) {
 }
 /** The amounts a squeeze went through, one after the other. */
 const levels = (amounts) => [...new Set(amounts.map((glue) => Math.round(glue * 1e4) / 1e4))];
+/** How many steps pass from the press on a spot until the wheel is there: the press itself and the flight. */
+const FLIGHT = (() => {
+  const run = new Run();
+  let steps = 0;
+  do run.update(STEP, { tap: steps++ ? null : "top", hold: true });
+  while (run.phase === "fly");
+  return steps;
+})();
+/**
+ * One press on a spot that lasts `steps` steps, long enough for the wheel to arrive under the finger. `then(j)` says
+ * what the finger does from the step on in which it is up (j is 0 in that step), `stop` after how many of those steps
+ * to stop (otherwise when the glue has set). `lift` is how many steps the finger squeezed at the tube.
+ */
+function slow(steps, { then = () => ({}), stop = Infinity, ...how } = {}) {
+  const lift = steps - FLIGHT,
+    { run, events } = arrive((i) => ({ hold: i < steps, press: i === 0 }), how),
+    amounts = squeeze(run, events, (k) => (k < lift ? { hold: true } : then(k - lift)), Math.min(60 * 30, lift + stop));
+  return { run, events, amounts, lift };
+}
+/** A tap on a spot that is then left alone: how much glue the tube gives by itself, and after how many steps it has set. */
+const ALONE = (() => {
+  const { run, events } = arrive(TAP),
+    amounts = squeeze(run, events, () => ({}));
+  return { glue: run.glue, steps: amounts.length };
+})();
 
 test("the three rides are laid out the same way every time, each with things of its own", () => {
   for (const spot of SPOTS) {
@@ -305,6 +330,31 @@ test("the workbench: a finger kept down from the spot squeezes until it lifts, a
   };
   assert.ok(window(false) >= 10, "without the helper there is a fifth of a second");
   assert.ok(window(true) >= window(false) + Math.floor(GLUE.pause / STEP) - 2, "with it the tube pauses there");
+  // From when on does a lifting finger set the glue? From the step in which there is as much as a tube that is left
+  // alone gives itself, with the helper and without. One step sooner the finger has not squeezed, it was slow to leave
+  // the spot, and the tube waits for it (the next test).
+  assert.ok(ALONE.glue >= IMPATIENT.glue && ALONE.glue - GLUE.perSecond * STEP < IMPATIENT.glue, `left alone the tube gives ${ALONE.glue}`);
+  for (const helper of [true, false]) {
+    const lifted = (lift) => slow(FLIGHT + lift, { stop: 1, helper }),
+      first = Array.from({ length: 120 }, (_, lift) => lift).find((lift) => lifted(lift).run.phase === "set"),
+      label = `helper=${helper}`;
+    assert.equal(lifted(first).run.glue, ALONE.glue, `${label}: the least a finger kept down can set is what the tube gives by itself`);
+    assert.ok(Math.abs(ALONE.glue - (GLUE.min + first * GLUE.perSecond * STEP)) < 1e-9, `${label}: that takes ${first} steps at the tube`);
+    for (let lift = 0; lift < 120; lift++) {
+      const { run, events } = lifted(lift);
+      assert.deepEqual([run.phase, run.through, events.at(-1).type], lift < first ? ["glue", false, "wait"] : ["set", true, "glued"], `${label}: lifted after ${lift} steps at the tube`);
+      assert.equal(count(events, "wait") + count(events, "glued"), 1, `${label}: one or the other, once`);
+    }
+    assert.deepEqual(lifted(first).events.at(-1), { type: "glued", glue: ALONE.glue, perfect: false, toys: 0, empty: false });
+  }
+  // So one press on a spot, however long, with nothing after it, never ends with less glue than a tap does. A press that
+  // lasted until the wheel had just arrived used to end with a drop, one of a second with less than half of just enough.
+  for (const helper of [true, false])
+    for (let steps = 0; steps <= 60 * 4; steps++) {
+      const run = new Run({ helper });
+      for (let i = 0; i < 60 * 30 && run.phase !== "set"; i++) run.update(STEP, { tap: i === 0 ? "top" : null, hold: i < steps, press: i === 0 });
+      assert.ok(run.phase === "set" && run.glue >= ALONE.glue, `helper=${helper}: a press of ${steps} steps ends with ${run.glue}`);
+    }
 });
 
 test("the workbench: after a tap the tube waits to be squeezed, and one that is left alone squeezes by itself", () => {
@@ -336,6 +386,62 @@ test("the workbench: after a tap the tube waits to be squeezed, and one that is 
     assert.ok(run.phase === "ride" && run.ride.spot === "top" && run.ride.glue === run.glue, `${name}: and the ride begins`);
   }
   assert.ok(IMPATIENT.squeeze >= IMPATIENT.hint, "the hand at the tube is given at least as long as the hand at the workbench takes to appear");
+  // A slow tap is a tap as well. The finger is still down when the wheel arrives, so the tube begins to squeeze under it;
+  // it lifts before there is as much glue as the tube would give by itself, and from there on the tube waits as above,
+  // with what has come out. Small children press like this, and so does a finger that rests there to watch the wheel fly.
+  const slowTaps = {
+    "up in the step after the wheel arrived": 0,
+    "a tenth of a second after it": Math.round(0.1 / STEP),
+    "half a second after it, a press of a whole second": Math.round(0.5 / STEP),
+    "one step before it would have squeezed enough": Math.ceil((IMPATIENT.glue - GLUE.min) / (GLUE.perSecond * STEP)) - 1,
+  };
+  for (const [name, lift] of Object.entries(slowTaps)) {
+    const { run, events } = slow(FLIGHT + lift, { stop: 1 }),
+      out = GLUE.min + lift * GLUE.perSecond * STEP; // what came out while the finger was down
+    assert.ok(out < IMPATIENT.glue, name);
+    assert.deepEqual(events.filter((e) => e.type !== "drip"), [{ type: "pick", spot: "top", auto: false }, { type: "squeeze", waiting: false }, { type: "wait" }], name);
+    assert.equal(count(events, "drip"), Math.floor(out * 8 + 1e-9) - Math.floor(GLUE.min * 8), `${name}: what came out could be heard`);
+    const waits = (when) => {
+      assert.deepEqual([run.phase, run.through, run.touched, run.auto, run.pouring], ["glue", false, false, false, false], `${name}, ${when}`);
+      assert.ok(Math.abs(run.glue - out) < 1e-9, `${name}, ${when}: ${run.glue} is on the wheel`);
+    };
+    waits("when the finger is up"); // the glue has not set: this used to be the whole squeeze
+    const patience = Math.round((IMPATIENT.squeeze - 0.2) / STEP);
+    for (let k = 0; k < patience; k++) run.update(STEP, {});
+    waits("nearly eight seconds later");
+    assert.deepEqual(run.drainEvents(), [], "and nothing has happened in between");
+    // Left alone, it ends as a quick tap does: the tube squeezes by itself eight seconds after the finger lifted, to the
+    // same amount, and the glue has set in the very step in which it would have after a quick tap.
+    const amounts = squeeze(run, events, () => ({})),
+      drop = amounts.findIndex((glue) => glue > out + 1e-9),
+      after = (1 + patience + drop + 1) * STEP;
+    assert.ok(Math.abs(after - IMPATIENT.squeeze) < 2 * STEP, `${name}: the first drop comes ${after.toFixed(2)}s after the finger lifted`);
+    assert.ok(run.auto && !run.touched && run.phase === "set", name);
+    assert.equal(run.glue, ALONE.glue, `${name}: as much as after a quick tap`);
+    assert.equal(lift + 1 + patience + amounts.length, ALONE.steps, `${name}: and at the same moment`);
+    assert.deepEqual(events.at(-1), { type: "glued", glue: run.glue, perfect: false, toys: 0, empty: false });
+    for (let n = 0; n < 60 * 4 && run.phase !== "ride"; n++) run.update(STEP, {});
+    assert.ok(run.phase === "ride" && run.ride.spot === "top" && run.ride.glue === run.glue, `${name}: and the ride begins`);
+    assert.ok(run.ride.end > new Ride("top", out).end, `${name}: the wheel holds for longer than it would have with what the finger had squeezed`);
+  }
+  // The shortest of them: the drop it used to end with let the wheel go after a third of the way. Now it holds for more than three quarters.
+  assert.ok(glueHold(GLUE.min, "top") < 0.34 && glueHold(ALONE.glue, "top") > 0.75);
+  // The rule asks neither for the helper nor for a certain spot.
+  for (const helper of [true, false])
+    for (const spot of ["top", "belly"]) {
+      const { run, events } = slow(FLIGHT + Math.round(0.1 / STEP), { stop: 1, helper, spot });
+      assert.deepEqual([run.phase, run.spot, run.through, run.touched, events.at(-1)], ["glue", spot, false, false, { type: "wait" }], `helper=${helper}, ${spot}`);
+    }
+  // A wheel that went by itself is nobody's tap, slow or quick: a finger that lay on the picture all the while and
+  // lifts as the tube squeezes by itself changes nothing.
+  const lain = new Run(),
+    heard = [];
+  for (let i = 0; i < 60 * 30 && lain.phase !== "set"; i++) {
+    lain.update(STEP, { hold: lain.phase !== "glue" || lain.t < 0.1 });
+    heard.push(...lain.drainEvents());
+  }
+  assert.deepEqual(heard.filter((e) => e.type !== "drip"), [{ type: "pick", spot: "top", auto: true }, { type: "squeeze", waiting: false }, { type: "glued", glue: ALONE.glue, perfect: false, toys: 0, empty: false }]);
+  assert.ok(lain.auto && !lain.touched && lain.phase === "set");
 });
 
 test("the workbench: every press on the waiting tube is a squirt, even one that is over before the next step", () => {
@@ -382,10 +488,24 @@ test("the workbench: every press on the waiting tube is a squirt, even one that 
     assert.ok(Math.abs(amounts[29] - (GLUE.min + GLUE.squirt + 30 * GLUE.perSecond * STEP)) < 1e-9, `one squirt and half a second of pouring: ${amounts[29]}`);
   }
   // A second finger is a press of its own, also on top of one that has stayed down since the spot, and the glue still sets when the last one lifts.
-  const kept = arrive(() => ({ hold: true })),
-    poured = squeeze(kept.run, kept.events, (k) => ({ hold: true, press: k === 20 }), 30);
+  const both = () => {
+    const one = arrive(() => ({ hold: true }));
+    return { ...one, poured: squeeze(one.run, one.events, (k) => ({ hold: true, press: k === 20 }), 30) };
+  };
+  const kept = both(),
+    poured = kept.poured;
   assert.ok(Math.abs(poured[19] - (GLUE.min + 20 * GLUE.perSecond * STEP)) < 1e-9, `one finger pours: ${poured[19]}`);
   assert.ok(Math.abs(poured[20] - (poured[19] + GLUE.squirt + GLUE.perSecond * STEP)) < 1e-9, `the second one adds a squirt: ${poured[20]}`);
+  assert.ok(kept.run.phase === "glue" && kept.run.through && kept.run.pouring);
+  // The fingers used to lift here, with 63.5 percent, and the glue set. That is less than a tube left alone gives
+  // itself: they were slow to leave the spot, and the tube waits for them now, with the squirt of the second one on the
+  // wheel. What this asks for, that the glue sets when the last finger lifts, holds from that amount on: ten steps later.
+  const early = both();
+  early.run.update(STEP, { hold: false });
+  assert.deepEqual([early.run.phase, early.run.through, early.run.touched, early.run.pouring, Math.round(early.run.glue * 1e4) / 1e4], ["glue", false, false, false, 0.635]);
+  assert.deepEqual(early.run.drainEvents(), [{ type: "wait" }]);
+  const more = squeeze(kept.run, kept.events, () => ({ hold: true }), 10);
+  assert.ok(poured.at(-1) < IMPATIENT.glue && more.at(-1) >= IMPATIENT.glue, `${poured.at(-1)} then, ${more.at(-1)} now`);
   assert.ok(kept.run.phase === "glue" && kept.run.through && kept.run.pouring);
   kept.run.update(STEP, { hold: false });
   assert.equal(kept.run.phase, "set");
@@ -435,6 +555,111 @@ test("the workbench: on the waiting tube a held finger pours on top of its squir
   assert.ok(Math.abs((all.length - 1 - late) * STEP - GLUE.rest) < 1.5 * STEP);
 });
 
+test("the workbench: after a slow tap the tube takes squirts and holds as it does after any tap, on top of what has come out", () => {
+  // A press of 0.8 seconds on the spot: 30 percent are on the wheel when the finger lifts. A second later the player
+  // taps the tube five times, as the hand shows.
+  const lift = Math.round(0.8 / STEP) - FLIGHT,
+    out = GLUE.min + lift * GLUE.perSecond * STEP,
+    from = Math.round(1 / STEP),
+    gap = Math.round(0.4 / STEP),
+    after = (n) => Math.round((out + n * GLUE.squirt) * 1e4) / 1e4;
+  assert.ok(Math.abs(out - 0.3) < 1e-9 && out < IMPATIENT.glue);
+  const tapped = slow(FLIGHT + lift, { then: (j) => ({ press: j >= from && (j - from) % gap === 0 && j < from + 5 * gap }) }),
+    last = lift + from + 4 * gap;
+  assert.deepEqual(levels(tapped.amounts.slice(lift)), [0, 1, 2, 3, 4, 5].map(after), "every tap is a squirt on top of the 30 percent");
+  assert.ok(gluePerfect(tapped.run.glue), `a slow press and five squirts make ${tapped.run.glue}`);
+  assert.deepEqual([count(tapped.events, "wait"), count(tapped.events, "perfect")], [1, 1]);
+  assert.ok(Math.abs((tapped.amounts.length - 1 - last) * STEP - GLUE.rest) < 1.5 * STEP, "the glue sets a moment after the last tap");
+  assert.equal(tapped.run.phase, "set");
+  assert.deepEqual(tapped.events.at(-1), { type: "glued", glue: tapped.run.glue, perfect: true, toys: 0, empty: false });
+  // One long press on the tube instead: its squirt, then it pours. The glue does not set the moment this finger lifts,
+  // although there is enough for that by then: it is not the finger from the spot any more. It sets a moment later.
+  const down = Math.round(0.5 / STEP),
+    held = slow(FLIGHT + lift, { then: (j) => ({ hold: j >= from && j < from + down }) }),
+    at = (j) => held.amounts[lift + j];
+  assert.ok(Math.abs(at(from - 1) - out) < 1e-9, "nothing comes out while the tube waits");
+  assert.ok(Math.abs(at(from) - (out + GLUE.squirt + GLUE.perSecond * STEP)) < 1e-9, `${at(from)} in the step the finger came down`);
+  const released = at(from + down - 1);
+  assert.ok(Math.abs(released - (out + GLUE.squirt + down * GLUE.perSecond * STEP)) < 1e-9 && released > IMPATIENT.glue, `${released} when it lifts`);
+  const rest = held.amounts.slice(lift + from + down);
+  assert.ok(rest.length > 1 && rest.every((glue) => glue === released));
+  assert.ok(Math.abs(rest.length * STEP - GLUE.rest) < 1.5 * STEP, `${(rest.length * STEP).toFixed(2)}s after the finger lifted`);
+  assert.deepEqual([held.run.phase, held.run.through, count(held.events, "wait")], ["set", false, 1]);
+  // A tap that is over in the very step in which the slow finger lifts counts as well.
+  const quick = slow(FLIGHT + lift, { then: (j) => ({ press: j === 0 }) });
+  assert.ok(Math.abs(quick.amounts[lift] - (out + GLUE.squirt)) < 1e-9, `${quick.amounts[lift]} in that step`);
+  assert.ok(quick.run.phase === "set" && quick.run.glue === quick.amounts[lift]);
+  assert.ok(Math.abs((quick.amounts.length - 1 - lift) * STEP - GLUE.rest) < 1.5 * STEP);
+  // A finger that lets go for one step and comes down again has left the spot for good: what follows is a press on the
+  // tube like any other, with its squirt, and the glue sets a moment after it lifts, however much there is by then.
+  const longer = Math.round(0.7 / STEP),
+    again = slow(FLIGHT + lift, { then: (j) => ({ hold: j >= 1 && j <= longer }) });
+  assert.ok(Math.abs(again.amounts[lift] - out) < 1e-9 && Math.abs(again.amounts[lift + 1] - (out + GLUE.squirt + GLUE.perSecond * STEP)) < 1e-9);
+  const letGo = again.amounts[lift + longer];
+  assert.ok(Math.abs(letGo - (out + GLUE.squirt + longer * GLUE.perSecond * STEP)) < 1e-9 && letGo > IMPATIENT.glue && letGo < GLUE.perfect[0], `${letGo} when it lifts for the second time`);
+  const still = again.amounts.slice(lift + longer + 1);
+  assert.ok(still.length > 1 && still.every((glue) => glue === letGo) && Math.abs(still.length * STEP - GLUE.rest) < 1.5 * STEP);
+  assert.deepEqual([again.run.phase, count(again.events, "wait"), count(again.events, "glued")], ["set", 1, 1]);
+});
+
+test("the workbench: a finger that comes back down while the wheel is flying presses the tube as it arrives", () => {
+  // Two taps on the spot, one right after the other: the first is over after a tenth of a second, the second begins
+  // while the wheel is on its way and ends `after` steps after it has arrived. That second one is a press on the tube
+  // like every other, so it brings its squirt. (It used to pour without one, and could set with hardly more than a drop.)
+  const twice = (after, said = true) => {
+    const { run, events } = arrive((i) => ({ hold: i < 6 || i >= 20, press: i === 0 || (said && i === 20) })),
+      amounts = squeeze(run, events, (k) => ({ hold: k < after }));
+    return { run, events, amounts };
+  };
+  for (const said of [true, false]) {
+    const { run, events, amounts } = twice(6, said);
+    assert.deepEqual(events.slice(0, 2), [{ type: "pick", spot: "top", auto: false }, { type: "squeeze", waiting: true }], "the finger from the spot is gone");
+    for (let k = 0; k < 6; k++) assert.ok(Math.abs(amounts[k] - (GLUE.min + GLUE.squirt + (k + 1) * GLUE.perSecond * STEP)) < 1e-9, `step ${k} at the tube: ${amounts[k]}`);
+    const rest = amounts.slice(6);
+    assert.ok(rest.length > 1 && rest.every((glue) => glue === amounts[5]) && Math.abs(rest.length * STEP - GLUE.rest) < 1.5 * STEP);
+    assert.ok(run.phase === "set" && run.glue > GLUE.min + GLUE.squirt && count(events, "wait") === 0);
+  }
+  // One that is up again as the wheel arrives never reached the tube: that was a tap, and the tube waits.
+  const gone = twice(0);
+  assert.deepEqual([gone.run.glue, gone.amounts.length, gone.run.auto, gone.run.touched], [ALONE.glue, ALONE.steps, true, false]);
+});
+
+test("the workbench: whatever a finger does, it never ends with less than a squirt on the wheel; only a plan gets a drop", () => {
+  const least = GLUE.min + GLUE.squirt,
+    random = rng(54);
+  let lowest = GLUE.max,
+    waited = 0;
+  for (let n = 0; n < 800; n++) {
+    // A finger that goes down and up as it likes: taps, slow taps and long presses, some of them over between two steps.
+    const run = new Run({ helper: n % 2 === 0 }),
+      events = [];
+    let down = true, // it begins on a spot
+      left = Math.floor(random() ** 2 * 140); // and stays as it is for this many more steps
+    for (let i = 0; i < 60 * 60 && run.phase !== "set"; i++) {
+      let press = i === 0;
+      if (i > 0 && left-- <= 0) {
+        down = !down;
+        press = down;
+        left = Math.floor(random() ** 2 * (down ? 140 : 100));
+        if (down && random() < 0.3) down = false; // a press that is over before the next step
+      }
+      run.update(STEP, { tap: i === 0 ? SPOTS[n % 2] : null, hold: down, press });
+      events.push(...run.drainEvents());
+    }
+    assert.equal(run.phase, "set", `finger ${n}: the glue sets in the end`);
+    assert.ok(run.glue >= least - 1e-9, `finger ${n} ends with ${run.glue}`);
+    assert.ok(count(events, "wait") <= 1 && count(events, "glued") === 1, `finger ${n}`);
+    lowest = Math.min(lowest, run.glue);
+    waited += count(events, "wait");
+  }
+  assert.ok(lowest < least + 0.02, `and some of them do end with hardly more than that: ${lowest}`);
+  assert.ok(waited > 50, `${waited} of them were slow to leave the spot`);
+  // A plan may ask for less: its stand-in is sure where it lifts.
+  const plan = new Run();
+  play(plan, (r) => autoplay(r, readPlan("top:10")));
+  assert.ok(plan.results.top.glue === GLUE.min && GLUE.min < least);
+});
+
 test("a run played with taps: squirts make the same run as a held finger, and a tube nobody squeezes still gets its glue", () => {
   /** A player who only ever taps: the spot the bike looks at, then the tube `squirts` times. The stand-in rider rides. */
   const tapper = (squirts, gap = Math.round(0.15 / STEP)) => {
@@ -473,6 +698,59 @@ test("a run played with taps: squirts make the same run as a held finger, and a 
   assert.ok(SPOTS.every((spot) => Math.abs(lazy.results[spot].glue - IMPATIENT.glue) < 0.02), "with a fair amount of glue each time");
   assert.ok(lazy.time < kept.time + 3 * (IMPATIENT.squeeze + 1), `took ${lazy.time.toFixed(0)}s`);
   assert.ok(validRecord(makeRecord(lazy, "Sir Squeeze", "taps")));
+});
+
+test("a run played with slow presses: the tube waits every time, and patience or a few squirts do the rest", () => {
+  /** A player who presses the spot the bike looks at for `seconds`, lifts, and a second later taps the tube `squirts` times. The stand-in rider rides. */
+  const presser = (seconds, squirts, gap = Math.round(0.4 / STEP)) => {
+    let down = 0,
+      left = 0,
+      wait = 0;
+    return (run) => {
+      if (run.phase === "bench") {
+        if (run.t < 1.1) return {};
+        down = Math.round(seconds / STEP) - 1; // the finger stays for this many more steps
+        left = squirts;
+        wait = Math.round(1 / STEP);
+        return { tap: run.suggest, hold: true, press: true };
+      }
+      if (down > 0) {
+        down--;
+        return { hold: true };
+      }
+      if (run.phase === "glue" && left > 0 && wait-- <= 0) {
+        left--;
+        wait = gap - 1;
+        return { press: true };
+      }
+      return run.phase === "ride" ? { hold: pilot(run.ride) } : {};
+    };
+  };
+  // Three presses of 0.6 seconds and nothing else. Each used to end with 15 percent of glue; now the tube waits each
+  // time and squeezes by itself in the end, and the run is, to the step, the one that quick taps make.
+  const patient = new Run(),
+    seen = play(patient, presser(0.6, 0)),
+    quick = new Run();
+  play(quick, presser(STEP, 0));
+  assert.ok(patient.done && quick.done);
+  assert.deepEqual(patient.order, ["top", "belly", "front"]);
+  assert.deepEqual(seen.filter((e) => ["pick", "squeeze", "wait"].includes(e.type)).map((e) => (e.type === "pick" ? e.spot : e.type === "squeeze" ? e.waiting : e.type)), ["top", false, "wait", "belly", false, "wait", "front", false, "wait"]);
+  assert.ok(SPOTS.every((spot) => patient.results[spot].glue === ALONE.glue && quick.results[spot].glue === ALONE.glue), "as much glue as a tube gives by itself, each time");
+  assert.deepEqual([patient.score, patient.stars, patient.collected, patient.time], [quick.score, quick.stars, quick.collected, quick.time]);
+  assert.ok(patient.score > 0 && validRecord(makeRecord(patient, "Sir Squeeze", "slow")));
+  // The same three presses and then five taps on the tube, as the hand shows: 15 percent from the press and five squirts.
+  const copied = new Run();
+  play(copied, presser(0.6, 5));
+  assert.ok(copied.done && SPOTS.every((spot) => Math.abs(copied.results[spot].glue - (0.15 + 5 * GLUE.squirt)) < 1e-9), JSON.stringify(copied.results.top));
+  assert.ok(copied.score > patient.score * 1.5, `${copied.score} points instead of ${patient.score}`);
+  // A press of 0.8 seconds and five taps are just enough on every spot, and worth what a finger that never lifted gets.
+  const helped = new Run(),
+    events = play(helped, presser(0.8, 5)),
+    kept = new Run();
+  play(kept, (r) => autoplay(r, readPlan("top:105,belly:105,front:105")));
+  assert.ok(helped.done && kept.done && SPOTS.every((spot) => gluePerfect(helped.results[spot].glue)));
+  assert.deepEqual([count(events, "wait"), count(events, "perfect"), helped.stars], [3, 3, 9]);
+  assert.equal(helped.score, kept.score, "just enough is just enough, however it got there");
 });
 
 test("doing nothing at all still finishes the run", () => {
@@ -520,6 +798,24 @@ test("the run that plays itself is the same every time, and takes a plan", () =>
   // A plan can ask for a drop and gets one: the finger lifts as the wheel arrives.
   const drop = log(readPlan("top:10"));
   assert.ok(drop.run.done && drop.run.results.top.glue === GLUE.min && drop.run.results.top.early);
+  // No finger can choose that: lifted as early as this, a finger was slow to leave the spot. The stand-in says that it
+  // is sure, so the tube never waits for it, whatever the plan asks for. The very same finger without that word waits.
+  const low = readPlan("top:10,belly:45,front:60"),
+    planned = log(low);
+  assert.deepEqual(planned.events.filter((e) => e.type === "squeeze" || e.type === "wait"), Array(3).fill({ type: "squeeze", waiting: false }));
+  assert.equal(planned.run.results.top.glue, GLUE.min);
+  assert.ok(Math.abs(planned.run.results.belly.glue - 0.45) < 0.02 && Math.abs(planned.run.results.front.glue - 0.6) < 0.02);
+  const unsure = new Run(),
+    heard = play(unsure, (r) => {
+      const finger = autoplay(r, low);
+      return { tap: finger.tap, hold: finger.hold };
+    });
+  assert.ok(unsure.done && count(heard, "wait") === 3);
+  assert.ok(SPOTS.every((spot) => unsure.results[spot].glue === ALONE.glue), "and squeezes by itself each time");
+  assert.equal(count(a.events, "wait"), 0, "the tube never waits for the run that plays itself");
+  const bench = new Run();
+  for (let i = 0; i < 60 * 5 && bench.phase !== "glue"; i++) bench.update(STEP, autoplay(bench, DEMO_PLAN));
+  assert.deepEqual(autoplay(bench, DEMO_PLAN), { hold: true, sure: true });
   // The phases are long enough to be seen and short enough for a four-year-old.
   for (const seconds of Object.values(PHASE)) assert.ok(seconds >= 0.4 && seconds <= 3);
 });
@@ -610,6 +906,7 @@ test("the page: a tap that is over between two steps reaches the rules, and the 
   // The page remembers that a finger or a key came down, hands that to the next step of the rules and forgets it again.
   assert.equal(js.match(/^\s*pressed = true;$/gm)?.length, 2, "on pointerdown and on keydown");
   assert.match(js, /\{ hold: holding\(\), tap, press: pressed \};\s+tap = null;\s+pressed = false;/);
+  assert.ok(!/\bsure\b/.test(js), "only the stand-in is sure where it lifts: the page never says so for a real finger");
   assert.match(js, /case "squeeze":\s+say\(t\("sayGlue"\)\);/, "whoever cannot see the hand at the tube is told what it shows");
   const words = (lang) => {
     const from = js.indexOf(`  ${lang}: {`);
@@ -628,7 +925,7 @@ test("the page: a tap that is over between two steps reaches the rules, and the 
 });
 
 test("the picture: a hand presses the waiting tube until a finger has been there, then a ring runs down", async () => {
-  const { Renderer } = await import(dir + "render.js?v=2");
+  const { Renderer } = await import(dir + "render.js?v=3");
   // The workbench is drawn on a sheet that only writes down what was drawn. Two things are looked for: the hand, which is
   // the one thing there that is drawn a quarter larger than life, and the ring, the one arc of 12 units that is drawn backwards.
   const drawn = [];
@@ -672,6 +969,17 @@ test("the picture: a hand presses the waiting tube until a finger has been there
     assert.deepEqual([kept.phase, kept.through, picture(kept)], ["glue", true, nothing], `${label}: as the wheel arrives`);
     kept.update(STEP, { hold: true });
     assert.deepEqual([kept.phase, kept.pouring, picture(kept)], ["glue", true, nothing], label);
+    // A finger that was only slow to leave the spot is shown the hand after all, the moment it lifts, and the ring once it has pressed the tube.
+    kept.update(STEP, {});
+    assert.deepEqual([kept.phase, kept.through, kept.glue > GLUE.min, picture(kept)], ["glue", false, true, { hands: 1, rings: 0, left: 0 }], label);
+    assert.deepEqual(picture(kept, { hints: false }), nothing, label);
+    kept.update(STEP, { press: true });
+    assert.deepEqual([picture(kept).hands, picture(kept).rings], [0, 1], label);
+    // One that has squeezed as much as the tube gives by itself is shown neither: the glue sets as it lifts.
+    const enough = slow(FLIGHT + Math.round(1 / STEP), { stop: 0 }).run;
+    assert.deepEqual([enough.phase, enough.through, enough.glue >= IMPATIENT.glue, picture(enough)], ["glue", true, true, nothing], label);
+    enough.update(STEP, {});
+    assert.deepEqual([enough.phase, picture(enough)], ["set", nothing], label);
     const alone = arrive(TAP).run;
     for (let k = 0; k < 60 * 20 && !alone.auto; k++) alone.update(STEP, {});
     assert.deepEqual([alone.phase, alone.auto, picture(alone)], ["glue", true, nothing], label);

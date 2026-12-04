@@ -1,9 +1,9 @@
 // Glue It Wrong — Claude Fable 5.2 edition. The page around the run: the
 // start card, one finger, the sounds, and the board at the end.
 import { prefs, formatInt, runId, clamp, Sound, Sequencer, midi } from "../../../js/fable/kit.js?v=1";
-import { Run, STEP, SPOTS, BUILDS, autoplay, readPlan, DEMO_PLAN } from "./sim.js?v=2";
-import { Renderer } from "./render.js?v=2";
-import { rankings, rules, makeRecord, player, ALL } from "./records.js?v=2";
+import { Run, STEP, SPOTS, BUILDS, autoplay, readPlan, DEMO_PLAN } from "./sim.js?v=3";
+import { Renderer } from "./render.js?v=3";
+import { rankings, rules, makeRecord, player, ALL } from "./records.js?v=3";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("glueItWrongFable.");
