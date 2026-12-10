@@ -276,6 +276,14 @@ legend,
   font-weight: 750;
 }
 
+/* The toys and the materials are put in by the script. Until it is there their rows keep their room, so nothing jumps. */
+.toys .row:empty {
+  height: 64px;
+}
+.stuff .row:empty {
+  height: 92px;
+}
+
 /* the toys: their photos, and a ring drawn round the one that is chosen */
 .toys .row {
   align-items: start;
@@ -578,11 +586,15 @@ legend,
   z-index: 3;
   will-change: transform;
 }
+/* said while the game is fetched: on the stage, above whatever sheet lies on the page */
 .wait {
   position: absolute;
-  left: 50%;
-  top: 42%;
-  translate: -50% -50%;
+  left: calc(var(--sheet, 0px) + (100% - var(--sheet, 0px)) / 2);
+  top: calc(var(--bar) + max(6px, env(safe-area-inset-top)) + 40px);
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  text-align: center;
   margin: 0;
   padding: 8px 16px;
   font-size: 18px;

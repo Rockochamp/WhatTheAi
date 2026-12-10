@@ -470,6 +470,7 @@ function letGo() {
   }
   slow = null;
   hitAt = null;
+  settling = 1;
   shownSmashed = -1;
   stage.showPath(null);
   setState("throw");
@@ -505,6 +506,20 @@ let hitAt = null;
 let shownSmashed = -1,
   countedAt = 0;
 const maxSteps = () => clamp(Math.floor(11 / stepCost), 1, 8);
+let settling = 1; // how fast the end of a smash is shown: see tickThrow
+/** The smash is as good as over: no more than a few stragglers (three in a hundred blocks, or the toy) are still faster than a walk. */
+function quiet() {
+  const place = smash.place, before = smash.before, most = (1.0 * STEP) ** 2;
+  let moving = 0;
+  const dx = smash.toy[0] - smash.toyBefore[0], dy = smash.toy[1] - smash.toyBefore[1];
+  if (dx * dx + dy * dy > most) moving++;
+  const few = Math.max(1, Math.round(smash.count * 0.03));
+  for (let i = 0, n = smash.count * 3; i < n; i += 3) {
+    const dx = place[i] - before[i], dy = place[i + 1] - before[i + 1];
+    if (dx * dx + dy * dy > most && ++moving > few) return false;
+  }
+  return true;
+}
 function tickThrow(dt) {
   let pace = 1;
   if (slow) {
@@ -512,6 +527,11 @@ function tickThrow(dt) {
     const back = clamp((slow.age - 0.55) / 0.6, 0, 1);
     pace = 0.07 + (1 - 0.07) * back * back * (3 - 2 * back);
     if (back >= 1) slow = null;
+  } else if (hitAt) {
+    // Once hardly anything flies any more, what is left is waiting for the last block to lie still.
+    // That is shown faster: the same steps, more of them in a picture.
+    settling += ((quiet() ? 2.6 : 1) - settling) * (1 - Math.exp(-dt * 2.2));
+    pace = settling;
   }
   const began = performance.now();
   const steps = smash.advance(dt * pace, maxSteps());

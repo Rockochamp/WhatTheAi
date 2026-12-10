@@ -22,7 +22,9 @@ The four boxes of the plan's flow are the game.
    five, coming faster and faster. A tap hurries it up.
 4. **Smash.** Pull back anywhere on the picture and let go (or aim with the
    arrow keys and press Space). The pen draws where the throw will go and
-   how fast the toy will leave. The moment it meets the wall is shown slowly.
+   how fast the toy will leave. The moment it meets the wall is shown slowly,
+   and the end, when only a few blocks are still on the move, a little faster:
+   the same steps of the same physics, fewer or more of them in a picture.
 
 When everything has come to rest the smash is worth its points, and goes to
 the rankings by itself.
