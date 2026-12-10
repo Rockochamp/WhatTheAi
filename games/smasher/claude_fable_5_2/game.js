@@ -186,7 +186,8 @@ function measure() {
 
 // ---------- sounds: all made on the spot ----------
 const later = (s) => sound.now + s;
-let lastKnock = 0;
+let lastKnock = 0,
+  lastThud = 0;
 const sfx = {
   tap: () => sound.tone({ freq: 520, dur: 0.05, type: "triangle", gain: 0.08 }),
   /** A block is set down: the further the wall has got, the higher it sounds. */
@@ -594,8 +595,15 @@ function tickThrow(dt) {
       stage.burst(e.x + 0.35, e.y, 1, 1);
       stage.jolt(0.05 + 0.22 * hard);
     } else if (e.type === "bump") {
-      if (e.speed > 2) sfx.thud(clamp(e.speed / 20, 0, 1));
-      if (e.floor && e.speed > 4) stage.burst(e.x, 0.06, 0.35);
+      // a fast toy goes through a dozen blocks in one picture: one thud for them is what an ear makes of it
+      if (e.speed > 2 && performance.now() - lastThud > 45) {
+        lastThud = performance.now();
+        sfx.thud(clamp(e.speed / 20, 0, 1));
+      }
+      if (e.floor && e.speed > 4 && dust >= 1) {
+        dust--;
+        stage.burst(e.x, 0.06, 0.35);
+      }
     } else if (e.type === "knock") {
       const strength = clamp(e.jolt / 9, 0.08, 1), due = performance.now();
       if (dust >= 1) {
