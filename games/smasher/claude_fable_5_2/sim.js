@@ -12,31 +12,33 @@
 import RAPIER from "./lib/physics.bundle.js?v=1";
 import { MEASURED } from "./toys.data.js?v=1";
 
-/** Raised when the rules change in a way that makes old results incomparable. 2: the sling throws many times harder. */
-export const RULESET = 2;
+/** Raised when the rules change in a way that makes old results incomparable. 2: the sling throws many times harder. 3: every toy up to the speed of sound, at the weight of the real thing, and every metre counts. */
+export const RULESET = 3;
 /** The longest step of the physics, in seconds. See stepFor for the shorter ones. */
 export const STEP = 1 / 120;
 export const GRAVITY = 9.81;
-/** Density of air, kg/m³. */
+/** Density of air, kg/m³, and the speed of sound in it, m/s: air at 20 °C. That is 1235 km/h, and as fast as the sling throws. */
 export const AIR = 1.2;
+export const SOUND = 343;
 /** A block is a cube with this edge, in metres. */
 export const BLOCK = 0.2;
 /** Every second course of a wall is set over by this part of a block, so the courses hold each other. */
 export const BOND = 0.4;
 /** How many blocks a wall can have, and how many the page starts with. */
-export const COUNT = { min: 1, max: 1000, start: 150 };
+export const COUNT = { min: 1, max: 5000, start: 150 };
 /** A block has been smashed once it lies further than this from where it stood. */
 export const MOVED = BLOCK / 2;
-/** A block scores for the distance it was moved, up to this many metres. */
-export const REACH = 10;
+/** No block is said to have gone further than this, in metres: a hundred kilometres. */
+export const FURTHEST = 100000;
 /**
  * No step lets anything near the wall travel further than this, in metres: a quarter of a block.
  * Blocks that pass through each other between two steps are the one thing a fast smash must not
  * do, so a step is as short as the fastest thing there needs it, down to SHORTEST seconds: a toy
- * at 860 km/h is stepped 4800 times a second on its way into the wall.
+ * at the speed of sound is stepped 6860 times a second on its way into the wall, and the blocks
+ * it sends off faster than it came, more often still.
  */
 export const TRAVEL = BLOCK / 4;
-export const SHORTEST = 1 / 5000;
+export const SHORTEST = 1 / 12000;
 /**
  * How often the engine goes over the contacts in one step: `most` times in the longest step, and in a
  * shorter one as often as keeps each pass as short as those are, `least` times at least.
@@ -44,18 +46,23 @@ export const SHORTEST = 1 / 5000;
 export const PASSES = Object.freeze({ most: 8, least: 2 });
 /**
  * How stiff two things touching are, as the frequency in hertz the engine springs them apart with.
- * `least` is for the longest step, where it lets a wall thirty courses high stand still; a shorter
+ * `least` is for the longest step, where it lets a wall sixty courses high stand still; a shorter
  * pass can hold a stiffer contact, up to `most`, and then blocks give far less under a hard blow.
  */
-export const STIFF = Object.freeze({ least: 240, most: 1500 });
+export const STIFF = Object.freeze({ least: 240, most: 4000 });
 /**
- * The stage: as far as there is anything to hit, or to see. It reaches `back` metres before the
- * wall's foot and `beyond` metres past its end. Whatever leaves it has nothing left in its way, so
- * its flight is finished on paper, with the sums the engine would have done, and it lies where it
- * comes down. Up to `busy` metres above the wall's top a thing is near enough to hit something:
- * those are the ones a step has to be short enough for.
+ * The stage: as far as there is anything to hit, or to see. It reaches from `behind` metres behind
+ * the sling (or `back` metres before the wall's foot, if that is further) to `beyond` metres past
+ * the wall's end, and up to a roof far above anything the picture shows (roofOf). Whatever leaves
+ * it has nothing left in its way, so its flight is finished on paper, with the sums the engine
+ * would have done, and it counts where it comes down. Up to `busy` metres above the wall's top a
+ * thing is near enough to hit something: those are the ones a step has to be short enough for.
  */
-export const STAGE = Object.freeze({ back: 12, beyond: 16, busy: 6 });
+export const STAGE = Object.freeze({ behind: 8, back: 12, beyond: 16, busy: 6 });
+/** How high the stage's roof is over a wall, in metres: several times as high as the wall and what lies about it are wide. */
+export const roofOf = (wall) => Math.max(60, 2.5 * (wall.width + 20));
+/** How far the wall's foot stands from the sling, in metres: as near and as far as it can be put, and where it stands unless it is moved. */
+export const DISTANCE = Object.freeze({ min: 4, max: 60, start: 12 });
 /**
  * When a round is over. The blocks are looked at every `every` seconds: once none of them has
  * moved more than `still` metres between two looks for `quiet` seconds, and the toy is slower
@@ -87,7 +94,12 @@ export const materialOf = (id) => MATERIALS.find((m) => m.id === id) ?? MATERIAL
 /**
  * The toys, lightest first. Their outlines and sizes are measured on the
  * photos (toys.data.js); what a photo cannot say is here:
- *   mass    in kilograms, for a toy grown to the size it has in the game
+ *   mass    in kilograms: what the real thing weighs, not the toy. A little
+ *           alien as much as a twelve-year-old, a hero as a grown man in his
+ *           armour, a racer as a Formula 1 car (768 kg at least in 2026, a
+ *           good hundred more with its fuel), the truck as a monster truck
+ *           (4.5 to 5.4 t). They are drawn at toy size beside blocks of
+ *           20 cm; to a wall it is the weight that matters.
  *   bounce  coefficient of restitution
  *   lead    which way the toy points on the sling, as an angle added to the
  *           throw's direction (the cars go nose first, the hero head first);
@@ -95,33 +107,59 @@ export const materialOf = (id) => MATERIALS.find((m) => m.id === id) ?? MATERIAL
  *   deep    how far its relief stands out, in metres (drawing only)
  */
 export const TOYS = [
-  { id: "alien", mass: 12, bounce: 0.55, friction: 0.6, lead: null, deep: 0.24 },
-  { id: "blue", mass: 60, bounce: 0.25, friction: 0.45, lead: 0, deep: 0.16 },
-  { id: "teal", mass: 68, bounce: 0.25, friction: 0.45, lead: 0, deep: 0.16 },
-  { id: "hero", mass: 90, bounce: 0.2, friction: 0.5, lead: -Math.PI / 2, deep: 0.2 },
-  { id: "dragon", mass: 240, bounce: 0.15, friction: 0.5, lead: 0, deep: 0.27 },
+  { id: "alien", mass: 40, bounce: 0.55, friction: 0.6, lead: null, deep: 0.24 },
+  { id: "hero", mass: 100, bounce: 0.2, friction: 0.5, lead: -Math.PI / 2, deep: 0.2 },
+  { id: "blue", mass: 800, bounce: 0.25, friction: 0.45, lead: 0, deep: 0.16 },
+  { id: "teal", mass: 900, bounce: 0.25, friction: 0.45, lead: 0, deep: 0.16 },
+  { id: "dragon", mass: 5000, bounce: 0.15, friction: 0.5, lead: 0, deep: 0.27 },
 ].map((t) => Object.freeze({ ...t, ...MEASURED[t.id] }));
-export const toyOf = (id) => TOYS.find((t) => t.id === id) ?? TOYS[1];
+export const toyOf = (id) => TOYS.find((t) => t.id === id) ?? TOYS.find((t) => t.id === "blue");
 
 /**
- * The sling: a spring, and a strong one. Pulled back all the way (`pull`
- * metres) it holds `energy` joules, and it gives them to the toy and to its
- * own moving parts, which weigh as much as `band` kilograms at the pouch. So
- * a light toy leaves fast and a heavy one slowly, with more momentum: at full
- * pull the alien at 860 km/h, the truck at 339. The speed grows with the pull
- * and the energy with its square: half the pull is a quarter of the blow.
+ * The sling. Its bands are rubber, and rubber gets stiffer the further it is
+ * drawn: they pull with the cube of the pull, so the speed a toy leaves with
+ * grows with the square of it. And it is strung to suit what lies in it,
+ * with as many bands as the toy is heavy: pulled back all the way (`pull`
+ * metres), any toy leaves at the speed of sound. So how far it is pulled
+ * says how fast, which toy says how heavy, and the two can be tried apart.
  * `least` is the shortest pull that still throws, as a part of the full one.
  */
-export const SLING = Object.freeze({ x: 0, y: 1.9, pull: 2.4, energy: 1.2e6, band: 30, least: 0.07, low: -0.3, high: 1.45 });
+export const SLING = Object.freeze({ x: 0, y: 1.9, pull: 2.4, least: 0.1, low: -0.3, high: 1.45 });
 /** The hall's floor. */
 export const FLOOR = Object.freeze({ friction: 0.6, bounce: 0.1 });
 
-/** Spring constant of the sling, N/m. */
-export const stiffness = () => (2 * SLING.energy) / SLING.pull ** 2;
-/** Speed a toy leaves the sling with, in m/s, for a pull given as a part of the full one. */
-export const launchSpeed = (toy, power) => clamp(power, 0, 1) * Math.sqrt((2 * SLING.energy) / (toy.mass + SLING.band));
-/** How long the sling takes to throw: a quarter of the spring's period, whatever the pull. */
-export const strokeTime = (toy) => (Math.PI / 2) * Math.sqrt((toy.mass + SLING.band) / stiffness());
+/** Speed a toy leaves the sling with, in m/s, for a pull given as a part of the full one: the same for every toy. */
+export const launchSpeed = (toy, power) => SOUND * clamp(power, 0, 1) ** 2;
+/** The energy of motion the toy leaves with, in joules: half its mass times the square of its speed. */
+export const energyOf = (toy, power) => 0.5 * toy.mass * launchSpeed(toy, power) ** 2;
+/** How stiff the sling is strung for a toy: its bands pull back with this many newtons times the cube of the metres they are drawn. */
+export const stiffness = (toy) => (2 * toy.mass * SOUND ** 2) / SLING.pull ** 4;
+// How the pouch runs from where it was let go to the fork, for bands that pull with the cube of their
+// stretch: STROKE[i] is how much of the pull is left after i/64 of the stroke. (u″ = −2u³ from u = 1 at
+// rest, where a pull of 1 is let go and time is counted in pulls per final speed; it reaches the fork
+// after QUARTER of those.)
+const QUARTER = 1.3110287771461;
+const STROKE = (() => {
+  const parts = 64, fine = 40, h = QUARTER / (parts * fine);
+  const left = [1];
+  let u = 1, w = 0;
+  for (let i = 1; i <= parts * fine; i++) {
+    // Runge and Kutta's step for u′ = w, w′ = −2u³
+    const k1 = -2 * u ** 3, u2 = u + (h / 2) * w, k2 = -2 * u2 ** 3, u3 = u + (h / 2) * w + (h * h / 4) * k1, k3 = -2 * u3 ** 3, u4 = u + h * w + (h * h / 2) * k2, k4 = -2 * u4 ** 3;
+    u += h * w + (h * h / 6) * (k1 + k2 + k3);
+    w += (h / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
+    if (i % fine === 0) left.push(Math.max(0, u));
+  }
+  left[parts] = 0;
+  return left;
+})();
+/** How long the sling takes to throw, in seconds: the harder the pull, the shorter. */
+export const strokeTime = (toy, power) => (QUARTER * SLING.pull) / (SOUND * clamp(power, SLING.least, 1));
+/** How much of the pull is left when this part (0 to 1) of the stroke's time is over. */
+export function strokeLeft(part) {
+  const at = clamp(part, 0, 1) * (STROKE.length - 1), i = Math.min(STROKE.length - 2, Math.floor(at));
+  return STROKE[i] + (STROKE[i + 1] - STROKE[i]) * (at - i);
+}
 /**
  * The drag of the air on a body, as the factor k in a = k·v² (1/m): half the
  * air's density times a drag coefficient of 1.05 (a cube, a blunt toy) times
@@ -152,8 +190,8 @@ export function wallOf(count) {
   }
   return { count: n, cols, rows, width: (Math.min(cols, n) + shift) * BLOCK, height: rows * BLOCK, spots };
 }
-/** How far the wall's left foot stands from the sling: further for a higher wall, so that a throw can still come down on it. */
-export const wallStart = (wall) => 6 + 0.2 * wall.height;
+/** Where the wall's left foot stands for a distance that was asked for: no nearer and no further than the sling can do anything with. */
+export const wallStart = (distance = DISTANCE.start) => clamp(Number(distance) || DISTANCE.start, DISTANCE.min, DISTANCE.max);
 
 /** The direction of a throw with this elevation. */
 const heading = (angle) => ({ x: Math.cos(angle), y: Math.sin(angle) });
@@ -222,7 +260,7 @@ export function flightPath(toy, power, angle, { seconds = 2.5, every = 0.05, rea
  * how high its middle is when it touches the floor.
  */
 export function comesDown(x, y, vx, vy, k, g, low = 0) {
-  for (let i = 0; i < 6000 && (y > low || vy > 0); i++) {
+  for (let i = 0; i < 24000 && (y > low || vy > 0); i++) {
     vy -= g * STEP;
     const slow = 1 / (1 + STEP * k * Math.hypot(vx, vy));
     vx *= slow;
@@ -272,23 +310,24 @@ export function aimAt(toy, x, y, power = 1) {
 /**
  * What a smash is worth. Every block that ends up more than half a block
  * from where it stood scores its weight in kilograms times the metres it was
- * moved, ten at most: a kilogram carried a metre is a point.
+ * moved: a kilogram carried a metre is a point. A block that flew off the
+ * stage counts to where it came down.
  * `home` and `now` hold x, y per block.
  */
 export function tally(material, home, now) {
   let points = 0, smashed = 0, far = 0;
   for (let i = 0; i < home.length; i += 2) {
-    const d = Math.hypot(now[i] - home[i], now[i + 1] - home[i + 1]);
+    const d = Math.min(FURTHEST, Math.hypot(now[i] - home[i], now[i + 1] - home[i + 1]));
     if (!(d > MOVED)) continue; // also leaves out a block whose place is not a number
     smashed++;
     far = Math.max(far, d);
-    points += material.mass * Math.min(d, REACH);
+    points += material.mass * d;
   }
   return { score: Math.round(points), smashed, far };
 }
-/** The most a wall of this many blocks can score: every block carried as far as counts. */
-export const mostPoints = (material, count) => Math.round(material.mass * REACH * clamp(count, COUNT.min, COUNT.max));
-/** The most any smash can score. */
+/** The most this many blocks can score when none of them went further than `far` metres. */
+export const mostPoints = (material, count, far = FURTHEST) => Math.ceil(material.mass * clamp(far, 0, FURTHEST) * clamp(count, COUNT.min, COUNT.max));
+/** The most any smash can score: the largest wall, of gold, each block as far as a block is ever said to have gone. */
 export const MAX_SCORE = Math.max(...MATERIALS.map((m) => mostPoints(m, COUNT.max)));
 
 let loading = null;
@@ -315,11 +354,11 @@ export const loadPhysics = () => (loading ??= RAPIER.init());
  * blocks knocking into each other.
  */
 export class Smash {
-  constructor({ toy = "blue", material = "wood", count = COUNT.start } = {}) {
+  constructor({ toy = "blue", material = "wood", count = COUNT.start, distance = DISTANCE.start } = {}) {
     this.toyKind = toyOf(toy);
     this.material = materialOf(material);
     this.wall = wallOf(count);
-    this.wallX = wallStart(this.wall);
+    this.wallX = wallStart(distance);
     this.count = this.wall.count;
     this.phase = "aim";
     this.time = 0;
@@ -352,7 +391,8 @@ export class Smash {
     this.before = new Float32Array(n * 3);
     this.velocity = new Float32Array(n * 2);
     this.slowed = new Float32Array(n); // the damping each block was last given, for the air
-    this.out = new Uint8Array(n); // 1 for a block that has left the stage; `place` then holds where it came down
+    this.out = new Uint8Array(n); // 1 for a block that has left the stage
+    this.lies = new Float32Array(n * 2); // and where it came down: what it counts with
     this.bodies = new Array(n);
     this.blockDrag = dragOf(m.mass, BLOCK * BLOCK);
     this.airy = this.blockDrag > 0.004; // only where the air takes more than a hundredth of a g at 5 m/s is it worth a call per block
@@ -396,9 +436,16 @@ export class Smash {
   get speed() {
     return launchSpeed(this.toyKind, this.pull.power);
   }
-  /** Lets go. False when the sling is hardly pulled: that is not a throw. */
+  /**
+   * Lets go. False when the sling is hardly pulled: that is not a throw.
+   * Nothing has touched the wall yet, so it stands, and if the engine has not found that out by now
+   * (a large wall takes it a second) it is told: a wall still counted as moving would make every one
+   * of the toy's short steps as dear as a step of the whole wall. A wall the engine has never looked
+   * at cannot be told so: it has not found out yet what touches what.
+   */
   release() {
     if (this.phase !== "aim" || this.pull.power < SLING.least) return false;
+    if (this.steps > 0) for (const body of this.bodies) body.sleep();
     this.phase = "stroke";
     this.strokeAt = this.time;
     this.events.push({ type: "release", power: this.pull.power });
@@ -413,7 +460,7 @@ export class Smash {
   get next() {
     if (this.phase === "fly") return stepFor(this.busiest);
     if (this.phase !== "stroke") return STEP;
-    const whole = strokeTime(this.toyKind), fine = Math.min(STEP, whole / 12);
+    const whole = strokeTime(this.toyKind, this.pull.power), fine = Math.min(STEP, whole / 12);
     // the step that lets the toy go is the first of its flight, and as long as that one is
     return this.time - this.strokeAt + fine >= whole ? stepFor(launchSpeed(this.toyKind, this.pull.power)) : fine;
   }
@@ -478,12 +525,12 @@ export class Smash {
     return events;
   }
 
-  /** The sling throws: the toy rides the spring from where it was pulled to, a quarter of a swing, and leaves at the top of it. */
+  /** The sling throws: the toy rides the bands from where it was pulled to as far as the fork, and leaves there at its fastest. */
   #stroke() {
     const t = this.toyKind, pull = this.pull, dir = heading(pull.angle);
-    const length = pull.power * SLING.pull, whole = strokeTime(t), into = this.time - this.strokeAt;
+    const length = pull.power * SLING.pull, whole = strokeTime(t, pull.power), into = this.time - this.strokeAt;
     if (into < whole) {
-      const left = length * Math.cos((into / whole) * (Math.PI / 2));
+      const left = length * strokeLeft(into / whole);
       this.toyBody.setTranslation({ x: SLING.x - dir.x * left, y: SLING.y - dir.y * left }, false);
       return;
     }
@@ -505,12 +552,13 @@ export class Smash {
   #read() {
     const { place, velocity, slowed, material } = this;
     const flying = this.phase === "fly";
-    const back = this.wallX - STAGE.back, beyond = this.wallX + this.wall.width + STAGE.beyond, near = this.wall.height + STAGE.busy;
+    const back = Math.min(this.wallX - STAGE.back, -STAGE.behind), beyond = this.wallX + this.wall.width + STAGE.beyond, near = this.wall.height + STAGE.busy;
+    const roof = roofOf(this.wall);
     let busiest = 0, awake = 0, loudest = null, din = 0, leaving = null;
     this.world.forEachActiveRigidBody((body) => {
       const i = body.userData, at = body.translation(), v = body.linvel();
       const speed = Math.hypot(v.x, v.y);
-      const off = at.x < back || at.x > beyond;
+      const off = at.x < back || at.x > beyond || (at.y > roof && v.y > 0);
       if (i < 0) {
         this.toy[0] = at.x;
         this.toy[1] = at.y;
@@ -542,26 +590,35 @@ export class Smash {
         if (Math.abs(drag - slowed[i]) > 0.02 + 0.1 * slowed[i]) body.setLinearDamping((slowed[i] = drag));
       }
     });
-    if (leaving) for (const body of leaving) this.#leaves(body);
+    if (leaving) for (const body of leaving) this.#leaves(body, back, beyond);
     this.busiest = busiest;
     this.awake = awake;
     if (loudest) this.events.push({ ...loudest, din });
   }
 
-  /** A thing has left the stage: there is nothing in its way any more, so where it comes down is worked out and it is put there. */
-  #leaves(body) {
+  /**
+   * A thing has left the stage: there is nothing in its way any more, so where it comes down is worked out,
+   * and that is where it counts. It is drawn there too, unless it went through the roof and comes down
+   * on the stage again: such a block is not shown any more. A toy on its way that would come down on the
+   * stage has not missed yet, and flies on.
+   */
+  #leaves(body, back, beyond) {
     const i = body.userData, at = body.translation(), v = body.linvel();
     if (i < 0) {
       const t = this.toyKind;
       const [x, y] = comesDown(at.x, at.y, v.x, v.y, this.toyDrag, GRAVITY * lift(t.mass / (t.hullArea * t.deep)), clearance(t, this.toy[2]));
+      if (!this.impact && x >= back && x <= beyond) return;
       this.toy[0] = x;
       this.toy[1] = y;
       this.toyVelocity = { x: 0, y: 0 };
       this.toyOut = true;
     } else {
       const [x, y] = comesDown(at.x, at.y, v.x, v.y, this.blockDrag, GRAVITY * lift(this.material.density), BLOCK / 2);
-      this.place[i * 3] = x;
-      this.place[i * 3 + 1] = y;
+      this.lies[i * 2] = x;
+      this.lies[i * 2 + 1] = y;
+      const hidden = x >= back && x <= beyond;
+      this.place[i * 3] = hidden ? at.x : x;
+      this.place[i * 3 + 1] = hidden ? 1e6 : y;
       this.velocity[i * 2] = this.velocity[i * 2 + 1] = 0;
       this.out[i] = 1;
       this.left++;
@@ -588,6 +645,7 @@ export class Smash {
       const { place, seen } = this;
       let most = 0;
       for (let i = 0; i < this.count; i++) {
+        if (this.out[i]) continue; // what has left the stage is not waited for
         most = Math.max(most, Math.abs(place[i * 3] - seen[i * 2]), Math.abs(place[i * 3 + 1] - seen[i * 2 + 1]));
         seen[i * 2] = place[i * 3];
         seen[i * 2 + 1] = place[i * 3 + 1];
@@ -603,12 +661,12 @@ export class Smash {
     }
   }
 
-  /** Where every block is now, as x, y per block (the shape tally() takes). */
+  /** Where every block is now, or came down if it has left the stage, as x, y per block (the shape tally() takes). */
   spots() {
     const now = new Float32Array(this.count * 2);
     for (let i = 0; i < this.count; i++) {
-      now[i * 2] = this.place[i * 3];
-      now[i * 2 + 1] = this.place[i * 3 + 1];
+      now[i * 2] = this.out[i] ? this.lies[i * 2] : this.place[i * 3];
+      now[i * 2 + 1] = this.out[i] ? this.lies[i * 2 + 1] : this.place[i * 3 + 1];
     }
     return now;
   }

@@ -9,8 +9,8 @@ import { SITE_BLOCKLIST } from "./helpers/blocklist.mjs";
 
 globalThis.offensiveWords = SITE_BLOCKLIST; // names are checked against the site's real list
 const dir = "../games/smasher/claude_fable_5_2/";
-const { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, FLOOR, BLOCK, BOND, STEP, TRAVEL, SHORTEST, PASSES, STIFF, STAGE, GRAVITY, MOVED, REACH, REST, RULESET, MAX_SCORE, materialOf, toyOf, wallOf, wallStart, stiffness, launchSpeed, strokeTime, stepFor, dragOf, pullOf, poseOf, clampAngle, flightPath, comesDown, aimAt, tally, mostPoints } = await import(dir + "sim.js?v=2");
-const { validRecord, makeRecord, compareRecords, NAMES, BOARD, WORDS, TOP_KMH, rules } = await import(dir + "records.js?v=2");
+const { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, FLOOR, BLOCK, BOND, STEP, TRAVEL, SHORTEST, PASSES, STIFF, STAGE, DISTANCE, SOUND, FURTHEST, GRAVITY, MOVED, REST, RULESET, MAX_SCORE, materialOf, toyOf, wallOf, wallStart, roofOf, stiffness, launchSpeed, energyOf, strokeTime, strokeLeft, stepFor, dragOf, pullOf, poseOf, clampAngle, flightPath, comesDown, aimAt, tally, mostPoints } = await import(dir + "sim.js?v=3");
+const { validRecord, makeRecord, compareRecords, NAMES, BOARD, WORDS, TOP_KMH, rules } = await import(dir + "records.js?v=3");
 const { MEASURED } = await import(dir + "toys.data.js?v=1");
 const { createRankings, nameAllowed } = await import("../js/rankings/rankings.js");
 await loadPhysics();
@@ -27,8 +27,8 @@ function finish(smash, limit = 40, watch = null) {
   return events;
 }
 /** One throw at the wall's face, at a part of its height, as hard as the sling goes. */
-function throwAt({ toy, material, count, at = 0.6, power = 1, stand = 0.5, watch = null, look = null }) {
-  const smash = new Smash({ toy, material, count });
+function throwAt({ toy, material, count, at = 0.6, power = 1, stand = 0.5, distance = undefined, watch = null, look = null }) {
+  const smash = new Smash({ toy, material, count, distance });
   for (let i = 0; i < stand / STEP; i++) smash.step(); // the wall stands a moment, as it does while a player aims
   const angle = aimAt(smash.toyKind, smash.wallX + 0.02, Math.max(0.12, smash.wall.height * at), power);
   assert.ok(angle !== null, `${toy} reaches the wall of ${count}`);
@@ -56,8 +56,10 @@ test("a block weighs what its material and its size say", () => {
 });
 
 test("the toys are the measured ones, lightest first, each with an outline to collide with", () => {
-  assert.deepEqual(TOYS.map((t) => t.id), ["alien", "blue", "teal", "hero", "dragon"]);
+  assert.deepEqual(TOYS.map((t) => t.id), ["alien", "hero", "blue", "teal", "dragon"]);
   for (let i = 1; i < TOYS.length; i++) assert.ok(TOYS[i].mass > TOYS[i - 1].mass);
+  // what the real things weigh: a child of twelve, a man in armour, two Formula 1 cars (one with its fuel), a monster truck
+  assert.deepEqual(TOYS.map((t) => t.mass), [40, 100, 800, 900, 5000]);
   for (const toy of TOYS) {
     const measured = MEASURED[toy.id];
     assert.deepEqual(toy.hull, measured.hull);
@@ -91,9 +93,10 @@ test("a wall is laid course by course, a little wider than high, every second co
   assert.deepEqual([wallOf(2).cols, wallOf(2).rows], [2, 1]);
   assert.deepEqual([wallOf(150).cols, wallOf(150).rows], [14, 11]);
   assert.deepEqual([wallOf(1000).cols, wallOf(1000).rows], [36, 28]);
-  for (const [asked, got] of [[0, 1], [-5, 1], ["many", 1], [undefined, 1], [3.6, 4], [5000, 1000], [1000, 1000]]) assert.equal(wallOf(asked).count, got, String(asked));
-  assert.deepEqual([COUNT.min, COUNT.max], [1, 1000]);
-  for (const n of [1, 2, 3, 7, 10, 50, 150, 333, 1000]) {
+  assert.deepEqual([wallOf(5000).cols, wallOf(5000).rows], [81, 62]);
+  for (const [asked, got] of [[0, 1], [-5, 1], ["many", 1], [undefined, 1], [3.6, 4], [50000, 5000], [5000, 5000]]) assert.equal(wallOf(asked).count, got, String(asked));
+  assert.deepEqual([COUNT.min, COUNT.max], [1, 5000]);
+  for (const n of [1, 2, 3, 7, 10, 50, 150, 333, 1000, 5000]) {
     const wall = wallOf(n);
     assert.equal(wall.spots.length, n * 2);
     assert.equal(wall.rows, Math.ceil(n / wall.cols));
@@ -108,34 +111,49 @@ test("a wall is laid course by course, a little wider than high, every second co
   }
   // The bond leaves every block's middle over the course below, so nothing tips off by itself.
   assert.ok(BOND > 0.25 && BOND < 0.5, "more than half of a block rests on one block below, the rest on the next");
-  assert.ok(wallStart(wallOf(1000)) > wallStart(wallOf(10)), "a higher wall stands further from the sling");
-  assert.ok(wallStart(wallOf(1)) > SLING.pull + 2, "and none within the sling's reach");
+  // The wall stands as far from the sling as it is put: twelve metres unless it is moved, and never within the sling's reach.
+  assert.deepEqual([wallStart(), wallStart(25), wallStart(1), wallStart(999), wallStart("far")], [12, 25, DISTANCE.min, DISTANCE.max, DISTANCE.start]);
+  assert.ok(DISTANCE.min > SLING.pull + 1 && DISTANCE.max >= 50);
+  for (const distance of [5, 12, 50]) {
+    const smash = new Smash({ toy: "blue", material: "wood", count: 10, distance });
+    assert.equal(smash.wallX, distance);
+    assert.ok(close(smash.home[0], distance + BLOCK / 2, 1e-5), "its first block stands at its foot");
+    smash.free();
+  }
 });
 
-test("the sling is a spring: the same energy for every toy, so a light one leaves fast and a heavy one with more momentum", () => {
+test("the sling: how far it is pulled says how fast, for every toy alike, and the toy says how heavy", () => {
+  assert.equal(SOUND, 343, "the speed of sound in air at 20 °C");
   for (const toy of TOYS) {
-    const v = launchSpeed(toy, 1);
-    assert.ok(close(0.5 * (toy.mass + SLING.band) * v * v, SLING.energy, 1e-6), `${toy.id}: all of the sling's energy`);
-    assert.ok(close(launchSpeed(toy, 0.5), v / 2, 1e-9), "half the pull is half the speed, a quarter of the energy");
+    assert.equal(launchSpeed(toy, 1), SOUND, `${toy.id}: all the way back is the speed of sound`);
+    assert.ok(close(launchSpeed(toy, 0.5), SOUND / 4, 1e-9), "the bands stiffen as they are drawn: half the pull is a quarter of the speed");
     assert.equal(launchSpeed(toy, 0), 0);
-    assert.equal(launchSpeed(toy, 7), v, "a pull cannot be longer than the sling");
-    // a quarter of the spring's period, whatever the pull
-    assert.ok(close(strokeTime(toy), (Math.PI / 2) * Math.sqrt((toy.mass + SLING.band) / stiffness()), 1e-12));
-    assert.ok(strokeTime(toy) > 0.01 && strokeTime(toy) < 0.06, "a strong spring: the stroke is over in hundredths of a second");
+    assert.equal(launchSpeed(toy, 7), SOUND, "a pull cannot be longer than the sling");
+    assert.ok(close(energyOf(toy, 1), 0.5 * toy.mass * SOUND ** 2, 1e-6) && close(energyOf(toy, 0.5), energyOf(toy, 1) / 16, 1e-6), "energy is half the mass times the square of the speed");
+    // the sling is strung to suit the toy: what its bands hold at full pull is what the toy leaves with
+    assert.ok(close((stiffness(toy) * SLING.pull ** 4) / 4, energyOf(toy, 1), energyOf(toy, 1) * 1e-12));
+    assert.ok(strokeTime(toy, 1) > 0.005 && strokeTime(toy, 1) < 0.02 && strokeTime(toy, 0.5) > strokeTime(toy, 1) && close(strokeTime(toy, 0), strokeTime(toy, SLING.least), 1e-12));
   }
-  assert.ok(close(0.5 * stiffness() * SLING.pull ** 2, SLING.energy, 1e-6));
+  assert.equal(Math.round(SOUND * 3.6), 1235);
+  assert.equal(TOP_KMH, 1235, "and no record can claim more");
   for (let i = 1; i < TOYS.length; i++) {
-    assert.ok(launchSpeed(TOYS[i], 1) < launchSpeed(TOYS[i - 1], 1), "the heavier, the slower");
-    assert.ok(TOYS[i].mass * launchSpeed(TOYS[i], 1) > TOYS[i - 1].mass * launchSpeed(TOYS[i - 1], 1), "and the more momentum");
-    assert.ok(strokeTime(TOYS[i]) > strokeTime(TOYS[i - 1]));
+    assert.ok(energyOf(TOYS[i], 0.7) > energyOf(TOYS[i - 1], 0.7), "at the same speed the heavier toy has the more energy");
+    assert.ok(close(energyOf(TOYS[i], 0.7) / energyOf(TOYS[i - 1], 0.7), TOYS[i].mass / TOYS[i - 1].mass, 1e-9), "by as much as it is heavier");
   }
-  // Pulled all the way, every toy leaves at several hundred km/h: none under 300, and none faster than sound.
-  const speeds = TOYS.map((toy) => Math.round(launchSpeed(toy, 1) * 3.6));
-  assert.deepEqual(speeds, [861, 588, 563, 509, 339]);
-  assert.ok(Math.min(...speeds) >= 300 && Math.max(...speeds) < 1200, `km/h: ${speeds}`);
-  assert.equal(TOP_KMH, 861, "and no record can claim more");
-  // a short pull is still a gentle throw: a tenth of the way gives the speeds of a hand
-  assert.ok(launchSpeed(toyOf("dragon"), 0.1) * 3.6 < 40 && launchSpeed(toyOf("alien"), SLING.least) * 3.6 < 70);
+  // twice the speed is four times the energy, whatever the toy
+  const twice = Math.SQRT1_2 ** 0.5; // the pull that gives half the speed of the full one... of which the full one is twice
+  assert.ok(close(launchSpeed(TOYS[0], twice ** 2), SOUND / 2, 1e-9) && close(energyOf(TOYS[2], twice ** 2) * 4, energyOf(TOYS[2], 1), 1e-3));
+  // the truck at the speed of sound is a goods train; the alien is a car at 200 km/h
+  assert.ok(close(energyOf(toyOf("dragon"), 1) / 1e6, 294.1, 0.1) && close(energyOf(toyOf("alien"), 1) / 1e6, 2.35, 0.01));
+  // the stroke: from the full pull at rest to the fork, never back, and fastest at the end
+  assert.deepEqual([strokeLeft(0), strokeLeft(1), strokeLeft(2), strokeLeft(-1)], [1, 0, 0, 1]);
+  let fastest = 0;
+  for (let i = 1; i <= 100; i++) {
+    const run = strokeLeft((i - 1) / 100) - strokeLeft(i / 100);
+    assert.ok(run > 0 && run >= fastest - 1e-9, "it only gathers speed");
+    fastest = run;
+  }
+  assert.ok(SLING.least > 0 && SLING.least <= 0.15 && launchSpeed(TOYS[0], SLING.least) * 3.6 < 20, "the shortest pull that still throws is a toss");
 });
 
 test("a pull stays within the sling's reach and above the floor", () => {
@@ -160,19 +178,21 @@ test("light things feel the air", () => {
   assert.ok(drag(materialOf("styrofoam")) > 15 * drag(materialOf("wood")) && drag(materialOf("wood")) > 4 * drag(materialOf("concrete")));
   // styrofoam at 10 m/s is slowed by more than a g, steel by next to nothing
   assert.ok(drag(materialOf("styrofoam")) * 100 > GRAVITY && drag(materialOf("steel")) * 100 < 0.05);
-  const range = (toy, pull, angle) => flightPath(toy, pull, angle, { seconds: 120, every: STEP }).at(-1)[0];
+  const range = (toy, pull, angle) => flightPath(toy, pull, angle, { seconds: 300, every: STEP }).at(-1)[0];
   const airless = (toy, pull, angle) => {
     const v = launchSpeed(toy, pull), vy = v * Math.sin(angle);
     return ((v * Math.cos(angle)) / GRAVITY) * (vy + Math.sqrt(vy * vy + 2 * GRAVITY * SLING.y));
   };
   const lost = (toy, pull) => 1 - range(toy, pull, 0.6) / airless(toy, pull, 0.6);
-  // a fifth of the pull: the alien at 170 km/h, the truck at 70
-  assert.ok(lost(toyOf("alien"), 0.2) > 0.25, `the alien falls well short of where it would land without air: ${lost(toyOf("alien"), 0.2).toFixed(2)}`);
-  assert.ok(lost(toyOf("dragon"), 0.2) < 0.03, `the truck hardly notices: ${lost(toyOf("dragon"), 0.2).toFixed(3)}`);
-  for (const pull of [0.2, 1]) for (let i = 1; i < TOYS.length; i++) assert.ok(lost(TOYS[i], pull) < lost(TOYS[i - 1], pull), "the heavier the toy, the less the air takes");
-  // and at full pull the air is most of what stops any of them: drag grows with the square of the speed
-  assert.ok(lost(toyOf("alien"), 1) > 0.85 && lost(toyOf("dragon"), 1) > 0.3, `${lost(toyOf("alien"), 1).toFixed(2)}, ${lost(toyOf("dragon"), 1).toFixed(2)}`);
-  for (const toy of TOYS) assert.ok(lost(toy, 1) > 2 * lost(toy, 0.2));
+  // half the pull, 309 km/h for every toy: the light ones fall well short of where they would land without air
+  assert.ok(lost(toyOf("alien"), 0.5) > 0.25 && lost(toyOf("hero"), 0.5) > 0.25, `the alien and the hero: ${lost(toyOf("alien"), 0.5).toFixed(2)}, ${lost(toyOf("hero"), 0.5).toFixed(2)}`);
+  assert.ok(lost(toyOf("dragon"), 0.5) < 0.05, `the truck hardly notices: ${lost(toyOf("dragon"), 0.5).toFixed(3)}`);
+  // the more area a toy shows for its weight, the more the air takes
+  const airy = [...TOYS].sort((a, b) => a.hullArea / a.mass - b.hullArea / b.mass);
+  for (const pull of [0.5, 1]) for (let i = 1; i < airy.length; i++) assert.ok(lost(airy[i], pull) > lost(airy[i - 1], pull), `${airy[i].id} loses more than ${airy[i - 1].id}`);
+  // and at the speed of sound the air is much of what stops any of them: drag grows with the square of the speed
+  assert.ok(lost(toyOf("alien"), 1) > 0.8 && lost(toyOf("dragon"), 1) > 0.2, `${lost(toyOf("alien"), 1).toFixed(2)}, ${lost(toyOf("dragon"), 1).toFixed(2)}`);
+  for (const toy of TOYS) assert.ok(lost(toy, 1) > 2 * lost(toy, 0.5));
 });
 
 test("the pen's dots are where the toy will be", () => {
@@ -230,39 +250,62 @@ test("a throw can be aimed at a point, and says so when the point is out of reac
   for (const toy of TOYS) assert.equal(aimAt(toy, 2, 30, 1), null, "and nearly straight overhead is steeper than the sling goes");
 });
 
-test("a smash is worth the kilograms it moved times the metres, ten at most, and nothing for a tremble", () => {
+test("a smash is worth the kilograms it moved times the metres, and nothing for a tremble", () => {
   const wood = materialOf("wood");
   const home = new Float32Array([0, 0, 1, 0, 2, 0, 3, 0, 4, 0]);
   const now = new Float32Array([0.05, 0, 1.5, 0, 2, 30, 3, MOVED - 0.001, 4 + MOVED + 0.001, 0]);
   const worth = tally(wood, home, now);
   assert.equal(worth.smashed, 3, "more than half a block is what counts: 5 cm and a hair under half a block do not");
   assert.ok(close(worth.far, 30, 1e-6));
-  assert.equal(worth.score, Math.round(wood.mass * (0.5 + REACH + MOVED + 0.001)));
+  assert.equal(worth.score, Math.round(wood.mass * (0.5 + 30 + MOVED + 0.001)), "every metre counts, however many");
   assert.equal(tally(wood, home, home).score, 0);
-  assert.equal(tally(materialOf("gold"), home, now).score, Math.round(materialOf("gold").mass * (0.5 + REACH + MOVED + 0.001)), "the same throw of heavier blocks is worth more");
+  assert.equal(tally(materialOf("gold"), home, now).score, Math.round(materialOf("gold").mass * (0.5 + 30 + MOVED + 0.001)), "the same throw of heavier blocks is worth more");
+  assert.ok(close(tally(wood, new Float32Array([0, 0]), new Float32Array([5e6, 0])).far, FURTHEST, 1e-6), "but no block is said to have gone further than a hundred kilometres");
   assert.deepEqual(tally(wood, new Float32Array([0, 0]), new Float32Array([NaN, 0])), { score: 0, smashed: 0, far: 0 }, "a block that is nowhere scores nothing");
   for (const m of MATERIALS) {
-    assert.equal(mostPoints(m, 1000), Math.round(m.mass * REACH * 1000));
-    assert.equal(mostPoints(m, 5000), mostPoints(m, 1000));
+    assert.equal(mostPoints(m, 1000, 10), Math.ceil(m.mass * 10 * 1000), "what a thousand blocks score when none went further than ten metres");
+    assert.equal(mostPoints(m, 50000), mostPoints(m, 5000));
+    assert.equal(mostPoints(m, 10, 1e9), mostPoints(m, 10));
   }
-  assert.equal(MAX_SCORE, 1544000, "a thousand blocks of gold, each carried ten metres");
-  assert.ok(MOVED === BLOCK / 2 && REACH === 10 && REST.longest <= 20 && REST.quiet >= 0.5);
+  assert.equal(MAX_SCORE, Math.ceil(materialOf("gold").mass * FURTHEST * 5000), "five thousand blocks of gold, each as far as a block is ever said to have gone");
+  assert.ok(MOVED === BLOCK / 2 && FURTHEST === 100000 && REST.longest <= 20 && REST.quiet >= 0.5);
 });
 
 /* ---------------------------------------------------------------- the physics */
 
 test("a wall that is left alone stands where it was built, and comes to rest", () => {
-  for (const [material, count] of [["wood", 1000], ["gold", 200], ["styrofoam", 200], ["steel", 1]]) {
+  // the largest wall there is, 62 courses and 12 m high, gives by two centimetres under its own weight
+  for (const [material, count, gives = 0.008] of [["wood", 1000], ["gold", 200], ["styrofoam", 200], ["steel", 1], ["wood", COUNT.max, 0.025]]) {
     const smash = new Smash({ toy: "blue", material, count });
     for (let i = 0; i < 2.5 / STEP; i++) smash.step();
     let worst = 0;
     for (let i = 0; i < smash.count; i++) worst = Math.max(worst, Math.hypot(smash.place[i * 3] - smash.home[i * 2], smash.place[i * 3 + 1] - smash.home[i * 2 + 1]));
-    assert.ok(worst < 0.008, `${count} of ${material}: the furthest any block has crept is ${(worst * 1000).toFixed(1)} mm`);
+    assert.ok(worst < gives, `${count} of ${material}: the furthest any block has crept is ${(worst * 1000).toFixed(1)} mm`);
     assert.equal(smash.awake, 0, `${count} of ${material}: the engine has put every block to sleep`);
     assert.deepEqual([smash.result().score, smash.result().smashed, smash.phase], [0, 0, "aim"]);
     assert.deepEqual(smash.drain(), [], "and nothing was heard");
     smash.free();
   }
+});
+
+test("a wall that is let go at before it has settled is taken to stand: it costs nothing until it is hit", () => {
+  const smash = new Smash({ toy: "hero", material: "concrete", count: 600 });
+  smash.step();
+  smash.step();
+  assert.equal(smash.awake, 600, "two steps after it was built, the engine still counts every block as moving");
+  smash.aim(1, aimAt(smash.toyKind, smash.wallX + 0.02, smash.wall.height / 2, 1));
+  assert.ok(smash.release());
+  let steps = 0;
+  while (!smash.impact && !smash.done && steps++ < 5000) {
+    smash.step();
+    if (!smash.impact) assert.equal(smash.awake, 0, "while the toy is on its way, the wall sleeps");
+  }
+  assert.ok(smash.impact, "the toy reaches the wall");
+  for (let i = 0; i < 3; i++) smash.step();
+  assert.ok(smash.awake > 100, `and the blow wakes it: ${smash.awake} blocks are on the move`);
+  for (let i = 0; i < 60000 && !smash.done; i++) smash.step();
+  assert.ok(smash.done && smash.result().smashed > 50, `it ends, with ${smash.result().smashed} blocks smashed`);
+  smash.free();
 });
 
 test("a pull that is too short is not a throw, and a throw cannot be taken back", () => {
@@ -274,14 +317,14 @@ test("a pull that is too short is not a throw, and a throw cannot be taken back"
   const pull = smash.aim(0.8, 0.3);
   assert.deepEqual([pull.power, pull.angle], [0.8, 0.3]);
   assert.ok(close(smash.toy[0], SLING.x - Math.cos(0.3) * 0.8 * SLING.pull, 1e-6) && close(smash.toy[2], 0.3 - Math.PI / 2, 1e-6), "the hero lies in the pouch head first");
-  assert.ok(close(smash.speed, launchSpeed(toyOf("hero"), 0.8), 1e-9));
+  assert.ok(close(smash.speed, launchSpeed(toyOf("hero"), 0.8), 1e-9) && close(smash.speed, SOUND * 0.64, 1e-9));
   assert.equal(smash.release(), true);
   assert.equal(smash.phase, "stroke");
   assert.equal(smash.release(), false);
   smash.aim(0.2, 1);
   assert.equal(smash.pull.power, 0.8, "the sling is no longer in the hand");
   // the sling throws for a quarter of its swing, and the toy leaves at the fork
-  const began = smash.time, stroke = strokeTime(toyOf("hero"));
+  const began = smash.time, stroke = strokeTime(toyOf("hero"), 0.8);
   let steps = 0;
   while (smash.phase === "stroke") {
     assert.ok(smash.next <= stroke / 12 + 1e-12, "the stroke is cut into a dozen steps or more");
@@ -298,13 +341,13 @@ test("a throw at a wall of wood: it is over in seconds, most of the wall is down
   const first = throwAt({ toy: "dragon", material: "wood", count: 150 });
   const r = first.result;
   assert.deepEqual([r.toy, r.material, r.blocks], ["dragon", "wood", 150]);
-  assert.ok(r.smashed >= 135 && r.smashed <= 150, `${r.smashed} of 150 smashed`);
-  assert.ok(r.score > 3500 && r.score <= mostPoints(materialOf("wood"), r.smashed), `${r.score} points`);
+  assert.ok(r.smashed >= 145 && r.smashed <= 150, `${r.smashed} of 150 smashed`);
+  assert.ok(r.score > 30000 && r.score <= mostPoints(materialOf("wood"), r.smashed, r.far), `${r.score} points`);
   assert.ok(close(r.weight, r.smashed * materialOf("wood").mass, 1e-6));
-  assert.ok(r.far > 30 && r.seconds > 1 && r.seconds <= REST.longest + STEP);
-  assert.ok(close(r.speed, launchSpeed(toyOf("dragon"), 1), 1e-9));
-  assert.ok(r.hit && close(r.hit.speed, r.speed, r.speed * 0.05) && r.hit.time > 0.03 && r.hit.time < 0.2, "it meets the wall as fast as it left, a few hundredths of a second later");
-  assert.ok(close(r.hit.energy, 0.5 * 240 * r.hit.speed ** 2, 1e-3));
+  assert.ok(r.far > 100 && r.seconds > 1 && r.seconds <= REST.longest + STEP);
+  assert.ok(close(r.speed, SOUND, 1e-9) && close(r.energy, energyOf(toyOf("dragon"), 1), 1e-3));
+  assert.ok(r.hit && close(r.hit.speed, r.speed, r.speed * 0.02) && r.hit.time > 0.02 && r.hit.time < 0.06, "it meets the wall as fast as it left, a few hundredths of a second later");
+  assert.ok(close(r.hit.energy, 0.5 * 5000 * r.hit.speed ** 2, 1));
   const kinds = first.events.map((e) => e.type);
   assert.deepEqual([kinds[0], kinds[1], kinds.at(-1)], ["release", "throw", "rest"]);
   assert.equal(kinds.filter((k) => k === "impact").length, 1, "the toy meets the wall once for the first time");
@@ -314,34 +357,39 @@ test("a throw at a wall of wood: it is over in seconds, most of the wall is down
   assert.deepEqual([again.result.score, again.result.smashed, again.result.far], [r.score, r.smashed, r.far], "nothing is left to chance");
 });
 
-test("the heavier the blocks, the less of the wall gives way", () => {
-  const down = MATERIALS.map((m) => throwAt({ toy: "hero", material: m.id, count: 120, at: 0.55 }).result);
+test("the heavier the blocks, the less of the wall gives way, and the less far it flies", () => {
+  // the lightest toy, at the speed of sound
+  const down = MATERIALS.map((m) => throwAt({ toy: "alien", material: m.id, count: 150 }).result);
   const smashed = down.map((r) => r.smashed);
-  for (let i = 2; i < smashed.length; i++) assert.ok(smashed[i] < smashed[i - 1], `${MATERIALS[i].id}: ${smashed}`);
-  assert.ok(smashed[0] > 105 && smashed[1] > 105 && smashed.at(-1) < 60, `styrofoam and wood fly, more than half of the gold stays: ${smashed}`);
-  for (const r of down) assert.ok(r.hit && r.score <= mostPoints(materialOf(r.material), Math.max(1, r.smashed)));
+  for (let i = 1; i < smashed.length; i++) assert.ok(smashed[i] < smashed[i - 1], `${MATERIALS[i].id}: ${smashed}`);
+  assert.ok(smashed[0] > 140 && smashed.at(-1) > 25 && smashed.at(-1) < 90, `styrofoam flies, and of the gold a good part still: ${smashed}`);
+  for (const r of down) assert.ok(r.hit && r.score <= mostPoints(materialOf(r.material), Math.max(1, r.smashed), r.far));
+  for (let i = 2; i < down.length; i++) assert.ok(down[i].far < down[i - 1].far, `${MATERIALS[i].id} is thrown less far: ${down.map((r) => r.far.toFixed(0))}`);
   // and a block of styrofoam is slowed by the air on its way: none is thrown as far as a block of wood
   assert.ok(down[0].far < down[1].far, `styrofoam ${down[0].far.toFixed(1)} m, wood ${down[1].far.toFixed(1)} m`);
 });
 
-test("the harder the pull, the more gives way: a full one moves what a short one cannot", () => {
-  // a truck at a wall of concrete, pulled a tenth, a third and all of the way
-  const pulls = [0.1, 0.3, 1].map((power) => throwAt({ toy: "dragon", material: "concrete", count: 150, power }).result);
+test("speed is what makes the lightest toy strong: at the speed of sound it knocks a hole into gold", () => {
+  // the alien, forty kilograms, at a wall of concrete: 111, 445 and 1235 km/h
+  const pulls = [0.3, 0.6, 1].map((power) => throwAt({ toy: "alien", material: "concrete", count: 150, power }).result);
   for (let i = 1; i < pulls.length; i++) {
     assert.ok(pulls[i].score > 2 * pulls[i - 1].score && pulls[i].smashed > pulls[i - 1].smashed, pulls.map((r) => `${r.smashed}/${r.score}`).join(", "));
-    assert.ok(pulls[i].hit.energy > 8 * pulls[i - 1].hit.energy, "the energy grows with the square of the pull");
+    assert.ok(pulls[i].hit.energy > 6 * pulls[i - 1].hit.energy, "the energy grows with the square of the speed");
   }
-  assert.ok(pulls[0].smashed < 75 && pulls[2].smashed > 120, `a tenth of the pull leaves half the wall standing, all of it hardly a block: ${pulls.map((r) => r.smashed)}`);
-  // Pulled all the way, the truck moves blocks of every material, and even the lightest toy knocks concrete and steel about.
+  assert.ok(pulls[0].smashed < 40 && pulls[2].smashed > 90, `at 111 km/h a dent, at the speed of sound most of the wall: ${pulls.map((r) => r.smashed)}`);
+  // and at gold, 23 tonnes of it: nothing to speak of at 309 km/h, a hole at 1235, of many times its own weight
+  const gold = [0.5, 1].map((power) => throwAt({ toy: "alien", material: "gold", count: 150, power }).result);
+  assert.ok(gold[0].smashed <= 5 && gold[1].smashed >= 25, `gold: ${gold.map((r) => r.smashed)}`);
+  assert.ok(gold[1].weight > 100 * toyOf("alien").mass, `it moved ${(gold[1].weight / 1000).toFixed(1)} t, ${Math.round(gold[1].weight / 40)} times its own weight`);
+  assert.ok(close(gold[1].hit.speed, SOUND, SOUND * 0.03) && gold[1].hit.energy > 2.2e6);
+  // Weight does the same at the same speed: the truck, 125 times as heavy, leaves hardly a block of any wall where it stood.
   for (const m of MATERIALS) {
     const truck = throwAt({ toy: "dragon", material: m.id, count: 150 }).result;
-    assert.ok(truck.smashed >= 40 && truck.hit.speed * 3.6 > 300, `the truck at 150 of ${m.id}: ${truck.smashed}`);
+    assert.ok(truck.smashed >= 135 && truck.hit.speed * 3.6 > 1200, `the truck at 150 of ${m.id}: ${truck.smashed}`);
   }
-  const alien = ["concrete", "steel"].map((material) => throwAt({ toy: "alien", material, count: 150 }).result);
-  assert.ok(alien[0].smashed >= 50 && alien[1].smashed >= 10 && alien[0].hit.speed * 3.6 > 800, `the alien: ${alien.map((r) => r.smashed)}`);
-  // What it has is speed, not weight: a wall of gold shrugs it off where the truck, with eight times its momentum, does not.
-  const gold = throwAt({ toy: "alien", material: "gold", count: 150, at: 0.3, look: (smash) => Math.max(...Array.from({ length: smash.wall.cols }, (_, k) => smash.count - 1 - k).map((i) => Math.hypot(smash.place[i * 3] - smash.home[i * 2], smash.place[i * 3 + 1] - smash.home[i * 2 + 1]))) });
-  assert.ok(gold.result.smashed <= 3 && gold.seen < 0.03, `gold, hit low by the alien: ${gold.result.smashed} smashed, the top course moved ${(gold.seen * 1000).toFixed(1)} mm at most`);
+  // even a thousand blocks of gold, 154 tonnes, mostly go
+  const most = throwAt({ toy: "dragon", material: "gold", count: 1000 }).result;
+  assert.ok(most.smashed > 600 && most.weight > 90000, `the truck at a thousand of gold: ${most.smashed}`);
 });
 
 test("the faster things are, the shorter the steps: nothing near the wall gets through a block between two of them", () => {
@@ -385,21 +433,36 @@ test("the faster things are, the shorter the steps: nothing near the wall gets t
   smash.free();
 });
 
-test("what flies off the stage is finished on paper: it lies where it comes down, and nobody waits for it", () => {
-  assert.ok(STAGE.beyond > REACH + 2 && STAGE.back > REACH, "a block that left the stage has been moved further than counts");
-  const seen = (smash) => ({ left: smash.left, out: Array.from(smash.out), place: Array.from(smash.place), home: Array.from(smash.home), on: smash.bodies.map((body) => body.isEnabled()), from: smash.wallX - STAGE.back, to: smash.wallX + smash.wall.width + STAGE.beyond, toyOut: smash.toyOut, toy: Array.from(smash.toy) });
-  const { result, seen: s } = throwAt({ toy: "dragon", material: "wood", count: 150, look: seen });
-  assert.ok(s.left > 40 && s.left === s.out.reduce((a, b) => a + b, 0), `${s.left} of 150 blocks flew off`);
-  let furthest = 0;
-  s.out.forEach((out, i) => {
-    const x = s.place[i * 3], y = s.place[i * 3 + 1];
-    if (!out) return assert.ok(x >= s.from && x <= s.to && s.on[i], "what is still on the stage is still computed");
-    assert.ok((x > s.to || x < s.from) && close(y, BLOCK / 2, 1e-6) && !s.on[i], `block ${i} lies on the floor beyond the stage, at ${x.toFixed(1)} m`);
-    furthest = Math.max(furthest, Math.hypot(x - s.home[i * 2], y - s.home[i * 2 + 1]));
-  });
-  assert.ok(close(result.far, furthest, 1e-3) && result.far > 50, `the furthest came down ${result.far.toFixed(0)} m away`);
-  assert.ok(result.score >= Math.round(s.left * materialOf("wood").mass * REACH), "and each of them counts its ten metres");
-  assert.ok(result.seconds < 12, `it was over after ${result.seconds.toFixed(1)} s`);
+test("what flies off the stage is finished on paper: it counts where it comes down, and nobody waits for it", () => {
+  assert.ok(STAGE.beyond >= 10 && STAGE.back >= 10 && STAGE.behind > SLING.pull + 2, "the stage reaches well past the wall, and behind the sling");
+  assert.ok(roofOf(wallOf(150)) >= 60 && roofOf(wallOf(5000)) > roofOf(wallOf(150)), "and its roof is high above anything the picture shows");
+  const seen = (smash) => ({ left: smash.left, out: Array.from(smash.out), place: Array.from(smash.place), lies: Array.from(smash.lies), home: Array.from(smash.home), on: smash.bodies.map((body) => body.isEnabled()), from: Math.min(smash.wallX - STAGE.back, -STAGE.behind), to: smash.wallX + smash.wall.width + STAGE.beyond, roof: roofOf(smash.wall), toyOut: smash.toyOut, toy: Array.from(smash.toy) });
+  for (const distance of [12, 35]) {
+    const { result, seen: s } = throwAt({ toy: "dragon", material: "concrete", count: 150, distance, look: seen });
+    assert.ok(s.left > 100 && s.left === s.out.reduce((a, b) => a + b, 0), `${s.left} of 150 blocks flew off`);
+    let furthest = 0, points = 0, hidden = 0;
+    s.out.forEach((out, i) => {
+      const x = s.place[i * 3], y = s.place[i * 3 + 1];
+      if (!out) {
+        assert.ok(x >= s.from && x <= s.to && y < s.roof + 50 && s.on[i], "what is still on the stage is still computed");
+        const d = Math.hypot(x - s.home[i * 2], y - s.home[i * 2 + 1]);
+        if (d > MOVED) points += materialOf("concrete").mass * d;
+        return;
+      }
+      const lx = s.lies[i * 2], ly = s.lies[i * 2 + 1], aside = lx > s.to || lx < s.from;
+      assert.ok(close(ly, BLOCK / 2, 1e-6) && !s.on[i], `block ${i} came down on the floor, at ${lx.toFixed(1)} m, and is not computed any more`);
+      // it is drawn where it lies if that is beyond the stage; one that went through the roof and comes down on the stage is not drawn
+      if (aside) assert.ok(close(x, lx, 1e-3) && close(y, ly, 1e-3));
+      else assert.ok(y > 1e5 && ++hidden);
+      const d = Math.hypot(lx - s.home[i * 2], ly - s.home[i * 2 + 1]);
+      furthest = Math.max(furthest, d);
+      points += materialOf("concrete").mass * d;
+    });
+    assert.ok(close(result.far, furthest, 1e-2) && result.far > 200, `the furthest came down ${result.far.toFixed(0)} m away`);
+    assert.ok(close(result.score, points, 2), `every metre of it counts: ${result.score} points`);
+    assert.ok(result.seconds < 12, `it was over after ${result.seconds.toFixed(1)} s`);
+    assert.ok(s.from <= -STAGE.behind && s.to > distance, "the stage begins behind the sling, however far that stands from the wall");
+  }
   // where a thing comes down: the school formula when there is no air, and nearer with it
   const [x, y] = comesDown(0, 5, 10, 0, 0, GRAVITY);
   assert.ok(close(x, 10 * Math.sqrt(10 / GRAVITY), 0.1) && y === 0);
@@ -467,20 +530,21 @@ test("records: what a smash is, which are possible, and which of two is better",
   const record = makeRecord(result, "Mira", "smash-1");
   assert.ok(validRecord(record), JSON.stringify(record));
   assert.deepEqual([record.score, record.toy, record.material, record.blocks, record.smashed, record.ruleset], [result.score, "hero", "concrete", 60, result.smashed, RULESET]);
-  assert.equal(record.far, Math.round(result.far * 100));
-  assert.equal(record.kmh, Math.round(launchSpeed(toyOf("hero"), 1) * 3.6));
+  assert.equal(record.far, Math.ceil(result.far * 100));
+  assert.equal(record.kmh, 1235);
   assert.ok(record.score < rules.ceiling && rules.ceiling === MAX_SCORE);
   assert.ok(validRecord({ ...record, playerName: "Mister X" }) && validRecord({ ...record, playerName: "Anonymous" }), "any name the site allows");
-  const most = mostPoints(materialOf("concrete"), record.smashed);
-  for (const change of [{ playerName: "" }, { playerName: "x".repeat(17) }, { playerName: 5 }, { score: 0 }, { score: -1 }, { score: 1.5 }, { score: most + 1 }, { toy: "unicorn" }, { material: "jelly" }, { blocks: 0 }, { blocks: 1001 }, { smashed: 0 }, { smashed: 61 }, { far: 0 }, { far: 1.5 }, { far: 1000001 }, { kmh: 0 }, { kmh: 999 }, { kmh: TOP_KMH + 1 }, { ruleset: 0 }, { ruleset: RULESET - 1 }, { id: "" }, { id: "x".repeat(65) }])
+  const most = mostPoints(materialOf("concrete"), record.smashed, (record.far + 1) / 100);
+  for (const change of [{ playerName: "" }, { playerName: "x".repeat(17) }, { playerName: 5 }, { score: 0 }, { score: -1 }, { score: 1.5 }, { score: most + 1 }, { toy: "unicorn" }, { material: "jelly" }, { blocks: 0 }, { blocks: 5001 }, { smashed: 0 }, { smashed: 61 }, { far: 0 }, { far: 1.5 }, { far: FURTHEST * 100 + 1 }, { kmh: 0 }, { kmh: 1.5 }, { kmh: TOP_KMH + 1 }, { ruleset: 0 }, { ruleset: RULESET - 1 }, { id: "" }, { id: "x".repeat(65) }])
     assert.ok(!validRecord({ ...record, ...change }), JSON.stringify(change));
   assert.ok(!validRecord(null) && !validRecord(undefined));
   assert.ok(validRecord({ ...record, score: most }), "every smashed block carried as far as counts is the most there is");
-  assert.ok(validRecord({ ...record, toy: "alien", kmh: TOP_KMH, far: 1000000 }) && RULESET === 2, "the fastest toy at full pull, and a block that came down ten kilometres off");
-  const strong = makeRecord({ ...result, speed: 9999, far: 99999 }, "Mira", "smash-2");
-  assert.deepEqual([strong.kmh, strong.far], [TOP_KMH, 1000000], "what does not fit is cut to what does");
+  assert.ok(validRecord({ ...record, toy: "alien", kmh: TOP_KMH, far: FURTHEST * 100 }) && RULESET === 3, "any toy at the speed of sound, and a block that came down a hundred kilometres off");
+  assert.ok(!validRecord({ ...record, score: record.score + 1, far: Math.floor((record.score / record.smashed / materialOf("concrete").mass) * 100) - 2 }), "a score is no more than its blocks could have made by going as far as the furthest did");
+  const strong = makeRecord({ ...result, speed: 9999, far: 1e9 }, "Mira", "smash-2");
+  assert.deepEqual([strong.kmh, strong.far], [TOP_KMH, FURTHEST * 100], "what does not fit is cut to what does");
   // the best there can be at all fits the board
-  assert.ok(validRecord({ ...record, material: "gold", blocks: 1000, smashed: 1000, score: MAX_SCORE }) && MAX_SCORE < 1e15);
+  assert.ok(validRecord({ ...record, material: "gold", blocks: 5000, smashed: 5000, far: FURTHEST * 100, score: MAX_SCORE }) && MAX_SCORE < 1e15);
   const higher = { ...record, score: record.score + 1 }, smaller = { ...record, blocks: record.blocks - 1 };
   assert.ok(compareRecords(higher, record) < 0 && compareRecords(record, higher) > 0);
   assert.ok(compareRecords(smaller, record) < 0, "between equals the smaller wall, which had less to give");
@@ -523,6 +587,8 @@ test("the page: nothing from another site, nothing put together as markup, both 
   const keys = (lang) => [...block(lang).matchAll(/^    (\w+):/gm)].map((m) => m[1]).sort();
   assert.deepEqual(keys("en"), keys("de"));
   assert.ok(keys("en").length >= 40);
+  assert.equal(new Set(keys("en")).size, keys("en").length, "no word is written down twice, where the second would take the place of the first");
+  for (const key of new Set([...js.matchAll(/\bt\("(\w+)"\)/g)].map((m) => m[1]))) assert.ok(keys("en").includes(key), `the page asks for "${key}", and it is there`);
   assert.ok(!block("de").includes("ß"), "Swiss spelling");
   for (const key of html.match(/data-t="(\w+)"/g).map((m) => m.slice(8, -1))) assert.ok(keys("en").includes(key), `text for ${key}`);
   // What the page shows before its script has run is the English text, word for word.

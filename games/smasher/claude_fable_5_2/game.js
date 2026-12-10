@@ -2,9 +2,9 @@
 // plan (which toy, how many blocks, made of what), the wall going up block by
 // block, the pull on the sling, and what the smash was worth.
 import { prefs, runId, clamp, Sound } from "../../../js/fable/kit.js?v=1";
-import { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, STAGE, BLOCK, wallOf, wallStart, launchSpeed, flightPath, aimAt, toyOf, materialOf } from "./sim.js?v=2";
-import { Stage } from "./render.js?v=2";
-import { rankings, rules, makeRecord, player, WORDS } from "./records.js?v=2";
+import { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, STAGE, DISTANCE, SOUND, BLOCK, wallOf, wallStart, energyOf, flightPath, aimAt, toyOf, materialOf } from "./sim.js?v=3";
+import { Stage } from "./render.js?v=3";
+import { rankings, rules, makeRecord, player, WORDS } from "./records.js?v=3";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("smasherFable.");
@@ -29,7 +29,7 @@ const TEXT = {
     many: "How many blocks?",
     made: "Made of",
     build: "Build the wall",
-    fine: "The physics is real: the weights, the sling, the air. A point is a kilogram of block moved a metre.",
+    fine: "Every toy flies at anything up to the speed of sound, 1,235 km/h, and weighs what the real thing weighs. Weight and speed make the energy of the blow: twice the weight is twice the energy, twice the speed four times. A point is a kilogram of block moved a metre.",
     ranks: "Rankings",
     points: "points",
     again: "Again",
@@ -40,8 +40,22 @@ const TEXT = {
     more: "One block more",
     round: "A round number",
     turn: "Turn the phone sideways for a bigger picture.",
-    toyFacts: (kg, kmh) => `${kg}, up to ${kmh} km/h`,
-    toyTail: " off the sling",
+    toyLike: { alien: "as heavy as a twelve-year-old", hero: "as heavy as a grown man in armour", blue: "as heavy as a Formula 1 car", teal: "as heavy as a Formula 1 car with a full tank", dragon: "as heavy as a real monster truck" },
+    big: " A wall this big comes down in slow motion.",
+    zones: ["Tap", "Nudge", "Thump", "Bang", "Crash", "GIGANTIC"],
+    toyLine: (toy, kg, like) => `${toy}: ${kg}, ${like}`,
+    meterLine: (kg, v, like) => `${kg} at ${v} km/h: ${like}`,
+    asMuchAs: (thing, v) => `as much as ${thing} at ${v} km/h`,
+    things: ["a runner", "a galloping horse", "a car", "a lorry", "a goods train"],
+    asSound: (v) => `${v} km/h\nthe speed of sound!`,
+    asSoundLine: (v) => `${v} km/h, the speed of sound!`,
+    away: (m) => `${m} m away`,
+    slingNearer: "Move the sling nearer",
+    slingFurther: "Move the sling further away",
+    times: (n) => `${n} times the toy's weight`,
+    lesson: (kg, v, energy, like) => `${kg} at ${v} km/h is ${energy} of energy, ${like}.`,
+    lessonStop: (push, elephants) => ` To stop it within the length of one block, the wall would have had to push back with the weight of ${push}${elephants ? `: ${elephants} elephants` : ""}.`,
+    lessonWall: (all, n) => ` The wall weighs ${all}, ${n} times as much as the toy: too much for it.`,
     wallFacts: (n, material, each, all) => (n === 1 ? `One block of ${material}: ${each}.` : `${n} blocks of ${material}, ${each} each: a wall of ${all}.`),
     planTitle: (n, material) => (n === 1 ? `1 block of ${material}` : `${n} blocks of ${material}`),
     each: (weight) => weight,
@@ -53,7 +67,7 @@ const TEXT = {
     further: "Pull further",
     kmh: (v) => `${v} km/h`,
     verdicts: ["Missed. The wall never noticed.", "Not a block moved.", "A scratch.", "A dent.", "A proper hole.", "Wrecked.", "Flattened. Not a block where it stood."],
-    numbers: { smashed: "Smashed", moved: "Knocked out of place", far: "Furthest block", hit: "Hit the wall at", left: "Left the sling at" },
+    numbers: { smashed: "Smashed", moved: "Knocked out of place", far: "Furthest block", hit: "Hit the wall at", left: "Left the sling at", energy: "Energy of the blow" },
     smashedOf: (n, all) => `${n} of ${all} ${all === 1 ? "block" : "blocks"}`,
     best: "New best on this device!",
     nothing: "Nothing moved, so there is nothing to rank.",
@@ -77,7 +91,7 @@ const TEXT = {
     many: "Wie viele Klötze?",
     made: "Aus",
     build: "Mauer bauen",
-    fine: "Die Physik ist echt: die Gewichte, die Schleuder, die Luft. Ein Punkt ist ein Kilogramm Klotz, einen Meter weit bewegt.",
+    fine: "Jedes Spielzeug fliegt mit bis zu Schallgeschwindigkeit, 1235 km/h, und wiegt, was das echte Ding wiegt. Gewicht und Tempo ergeben die Energie des Aufpralls: doppeltes Gewicht ist doppelte Energie, doppeltes Tempo die vierfache. Ein Punkt ist ein Kilogramm Klotz, einen Meter weit bewegt.",
     ranks: "Rangliste",
     points: "Punkte",
     again: "Nochmal",
@@ -88,8 +102,22 @@ const TEXT = {
     more: "Ein Klotz mehr",
     round: "Eine runde Zahl",
     turn: "Dreh das Handy quer, dann ist das Bild grösser.",
-    toyFacts: (kg, kmh) => `${kg}, bis zu ${kmh} km/h`,
-    toyTail: " ab Schleuder",
+    toyLike: { alien: "so schwer wie ein Kind von zwölf Jahren", hero: "so schwer wie ein Mann in Rüstung", blue: "so schwer wie ein Formel-1-Auto", teal: "so schwer wie ein Formel-1-Auto mit vollem Tank", dragon: "so schwer wie ein echter Monstertruck" },
+    big: " Eine so grosse Mauer fällt in Zeitlupe.",
+    zones: ["Stups", "Schubs", "Rums", "Krach", "Wumms", "GIGANTISCH"],
+    toyLine: (toy, kg, like) => `${toy}: ${kg}, ${like}`,
+    meterLine: (kg, v, like) => `${kg} mit ${v} km/h: ${like}`,
+    asMuchAs: (thing, v) => `so viel wie ${thing} mit ${v} km/h`,
+    things: ["ein Läufer", "ein Pferd im Galopp", "ein Auto", "ein Lastwagen", "ein Güterzug"],
+    asSound: (v) => `${v} km/h\nSchallgeschwindigkeit!`,
+    asSoundLine: (v) => `${v} km/h, Schallgeschwindigkeit!`,
+    away: (m) => `${m} m weg`,
+    slingNearer: "Schleuder näher an die Mauer",
+    slingFurther: "Schleuder weiter weg",
+    times: (n) => `${n}-mal so schwer wie das Spielzeug`,
+    lesson: (kg, v, energy, like) => `${kg} mit ${v} km/h sind ${energy} Energie, ${like}.`,
+    lessonStop: (push, elephants) => ` Um es auf der Länge eines Klotzes zu stoppen, hätte die Mauer mit dem Gewicht von ${push} dagegenhalten müssen${elephants ? `: ${elephants} Elefanten` : ""}.`,
+    lessonWall: (all, n) => ` Die Mauer wiegt ${all}, ${n}-mal so viel wie das Spielzeug: zu viel dafür.`,
     wallFacts: (n, material, each, all) => (n === 1 ? `Ein Klotz aus ${material}: ${each}.` : `${n} Klötze aus ${material}, je ${each}: eine Mauer von ${all}.`),
     planTitle: (n, material) => (n === 1 ? `1 Klotz aus ${material}` : `${n} Klötze aus ${material}`),
     each: (weight) => weight,
@@ -101,7 +129,7 @@ const TEXT = {
     further: "Weiter aufziehen",
     kmh: (v) => `${v} km/h`,
     verdicts: ["Daneben. Die Mauer hat nichts gemerkt.", "Kein Klotz hat sich bewegt.", "Ein Kratzer.", "Eine Delle.", "Ein ordentliches Loch.", "Zertrümmert.", "Dem Erdboden gleich. Kein Klotz steht, wo er stand."],
-    numbers: { smashed: "Umgehauen", moved: "Vom Platz gestossen", far: "Weitester Klotz", hit: "Traf die Mauer mit", left: "Verliess die Schleuder mit" },
+    numbers: { smashed: "Umgehauen", moved: "Vom Platz gestossen", far: "Weitester Klotz", hit: "Traf die Mauer mit", left: "Verliess die Schleuder mit", energy: "Energie des Aufpralls" },
     smashedOf: (n, all) => `${n} von ${all} ${all === 1 ? "Klotz" : "Klötzen"}`,
     best: "Neuer Rekord auf diesem Gerät!",
     nothing: "Nichts hat sich bewegt, also gibt es nichts zu werten.",
@@ -127,7 +155,31 @@ function weight(kg) {
   if (kg < 1000) return `${figure(kg, kg < 100 && kg % 1 > 0.04 ? 1 : 0)} kg`;
   return `${figure(kg / 1000, kg < 100000 ? 1 : 0)} t`;
 }
-const metres = (m) => `${figure(m, m < 10 ? 2 : 1)} m`;
+const metres = (m) => (m < 1000 ? `${figure(m, m < 10 ? 2 : 1)} m` : `${figure(m / 1000, m < 10000 ? 2 : 1)} km`);
+/** An energy as it is said: 235 J, 48 kJ, 2.4 MJ, 294 MJ. */
+function joules(e) {
+  if (e < 1000) return `${figure(Math.round(e))} J`;
+  if (e < 1e6) return `${figure(e / 1000, e < 1e4 ? 1 : 0)} kJ`;
+  return `${figure(e / 1e6, e < 1e8 ? 1 : 0)} MJ`;
+}
+// ---------- the energy of a throw, and what it is like ----------
+// The meter runs from a hundred joules to 300 million, and every step to the right is ten times as much:
+// a tap, a nudge, a thump, a bang, a crash, and from ten million joules on, gigantic.
+const HEAT = ["#2f8fc9", "#1f9e6e", "#7fa81f", "#c99a06", "#de7413", "#d3301f"];
+const zoneOf = (energy) => clamp(Math.floor(Math.log10(Math.max(energy, 1))) - 2, 0, 5);
+const meterAt = (energy) => clamp((Math.log10(Math.max(energy, 1)) - 2) / 6.5, 0.02, 1);
+// What else has that much energy of motion: a runner of 80 kg, a horse of 500 kg, a car of a tonne and a
+// half, a lorry of 40 tonnes, a goods train of a thousand. Each as fast as it takes, and the next one
+// when that would be faster than such a thing goes.
+const LIKE = [[80, 30], [500, 60], [1500, 250], [40000, 100], [1e6, Infinity]];
+function likeOf(energy) {
+  for (let i = 0; i < LIKE.length; i++) {
+    const speed = Math.sqrt((2 * energy) / LIKE[i][0]) * 3.6;
+    if (speed <= LIKE[i][1]) return t("asMuchAs")(t("things")[i], figure(Math.max(1, Math.round(speed))));
+  }
+}
+/** A bull elephant weighs six tonnes. */
+const ELEPHANT = 6000;
 const kmh = (speed) => Math.round(speed * 3.6);
 
 // ---------- the plan ----------
@@ -136,18 +188,23 @@ const plan = {
   toy: toyOf(query.get("toy") ?? store.get("toy") ?? "dragon").id,
   material: materialOf(query.get("material") ?? store.get("material") ?? "wood").id,
   count: clamp(Math.round(Number(query.get("n") ?? store.get("count")) || COUNT.start), COUNT.min, COUNT.max),
+  distance: DISTANCE.start,
 };
+// Where the sling can stand, in metres from the wall's foot: it is moved while it is aimed.
+const RANGES = [5, 8, 12, 18, 25, 35, 50];
+const rangeAt = (metres) => RANGES.reduce((best, r, i) => (Math.abs(r - metres) < Math.abs(RANGES[best] - metres) ? i : best), 0);
+plan.distance = RANGES[rangeAt(Number(query.get("far") ?? store.get("far")) || DISTANCE.start)];
 // The slider is finer at its lower end: one more block matters among ten and not among nine hundred.
-const CURVE = 2.2;
+const CURVE = 2.8;
 const fromSlider = (v) => Math.round(1 + (COUNT.max - 1) * (v / 1000) ** CURVE);
 const toSlider = (n) => Math.round(1000 * ((n - 1) / (COUNT.max - 1)) ** (1 / CURVE));
-const PICKS = [1, 10, 50, 150, 500, 1000];
+const PICKS = [1, 10, 150, 500, 2000, COUNT.max];
 
 let stage = null;
 let state = "plan";
 let smash = null;
 let wall = wallOf(plan.count);
-let wallX = wallStart(wall);
+let wallX = wallStart(plan.distance);
 let nameButton = null,
   bestSmashes = null;
 let record = null,
@@ -161,6 +218,9 @@ function setState(next) {
   $("result").hidden = next !== "done";
   $("hud").hidden = !["build", "aim", "throw"].includes(next);
   $("tag").hidden = next !== "aim";
+  $("meter").hidden = next !== "aim" && next !== "throw";
+  $("reach").hidden = next !== "aim" || itself;
+  if (next !== "throw") $("pow").hidden = true;
   const at = { plan: 0, build: 2, aim: 3, throw: 3, done: 4 }[next];
   [...$("flow").children].forEach((step, i) => {
     step.classList.toggle("now", next === "plan" ? i < 2 : i === at);
@@ -178,8 +238,9 @@ function measure() {
   const flow = $("flow");
   flow.style.setProperty("--fit", Math.min(1, (innerWidth - taken - 14) / Math.max(1, flow.offsetWidth)).toFixed(3)); // and are made to fit there
   if (!stage) return;
-  const top = Math.max(flow.getBoundingClientRect().bottom, bar.getBoundingClientRect().bottom - 6) + 8; // under the flow, or under the buttons where it is not shown
-  if (!box) stage.setInsets({ top, left: 12, right: 12, bottom: $("hud").hidden ? 16 : 108 });
+  const meter = $("meter");
+  const top = Math.max(meter.hidden ? flow.getBoundingClientRect().bottom : meter.getBoundingClientRect().bottom, bar.getBoundingClientRect().bottom - 6) + 8; // under the flow or the meter, or under the buttons where neither is shown
+  if (!box) stage.setInsets({ top, left: 12, right: 12, bottom: $("hud").hidden ? 16 : Math.max(108, innerHeight - $("hud").getBoundingClientRect().top + 6) });
   else if (aside) stage.setInsets({ top, left: box.right + 12, right: 12, bottom: 16 });
   else stage.setInsets({ top, left: 8, right: 8, bottom: innerHeight - box.top + 4 });
 }
@@ -231,6 +292,12 @@ const sfx = {
     for (let i = 0; i < 4; i++) setTimeout(() => sfx.knock(material, 0.5 + 0.5 * hard), i * 28);
   },
   thud: (hard) => sound.tone({ freq: 120, to: 60, dur: 0.14, type: "sine", gain: 0.06 + 0.12 * hard }),
+  /** A toy let go at the speed of sound: a crack and a rumble. */
+  boom() {
+    sound.noise({ dur: 0.09, gain: 0.3, freq: 3200, type: "highpass" });
+    sound.noise({ dur: 0.7, gain: 0.26, freq: 420, to: 70, type: "lowpass" });
+    sound.tone({ freq: 70, to: 32, dur: 0.6, type: "sine", gain: 0.3 });
+  },
   result(good) {
     const notes = good > 0.6 ? [392, 523, 659, 784] : good > 0 ? [392, 494, 587] : [330, 262];
     notes.forEach((freq, i) => sound.tone({ freq, dur: 0.2, type: "triangle", gain: 0.1, at: later(i * 0.11) }));
@@ -316,7 +383,7 @@ let drawn = ""; // the plan the stage has drawn
 function showPlan() {
   const toy = toyOf(plan.toy), material = materialOf(plan.material), words = names();
   wall = wallOf(plan.count);
-  wallX = wallStart(wall);
+  wallX = wallStart(plan.distance);
   for (const button of $("toys").children) {
     const mine = button.dataset.toy === plan.toy;
     button.setAttribute("aria-pressed", String(mine));
@@ -324,8 +391,8 @@ function showPlan() {
     button.title = words.toys[button.dataset.toy];
   }
   $("toy-name").textContent = words.toys[toy.id];
-  $("toy-facts").textContent = t("toyFacts")(weight(toy.mass), kmh(launchSpeed(toy, 1)));
-  $("toy-tail").textContent = t("toyTail"); // left out where a line has no room for it
+  $("toy-facts").textContent = weight(toy.mass);
+  $("toy-tail").textContent = `, ${t("toyLike")[toy.id]}`; // left out where a line has no room for it
   for (const button of $("stuff").children) {
     const kind = materialOf(button.dataset.material);
     button.setAttribute("aria-pressed", String(kind.id === plan.material));
@@ -337,14 +404,14 @@ function showPlan() {
   const slider = $("count");
   if (fromSlider(Number(slider.value)) !== plan.count) slider.value = toSlider(plan.count);
   slider.setAttribute("aria-valuetext", t("planTitle")(plan.count, words.materials[material.id]));
-  $("wall-facts").textContent = t("wallFacts")(plan.count, words.materials[material.id], weight(material.mass), weight(material.mass * plan.count));
+  $("wall-facts").textContent = t("wallFacts")(plan.count, words.materials[material.id], weight(material.mass), weight(material.mass * plan.count)) + (plan.count > 2000 ? t("big") : "");
   drawPlan();
 }
 /** The wall to be built, drawn on the sheet behind where it will stand. Drawn again only when it has changed. */
 function drawPlan() {
   if (!stage) return;
   const title = t("planTitle")(plan.count, names().materials[plan.material]);
-  const key = `${title}|${lang}`;
+  const key = `${title}|${lang}|${wallX}`;
   if (key === drawn) return;
   drawn = key;
   stage.showPlan(wall, wallX, { title, width: metres(wall.width), height: metres(wall.height) });
@@ -357,8 +424,10 @@ function drawPlan() {
 function wholeScene() {
   const u = clamp(Math.max(wall.height, wall.width * 0.6), 0.5, 3.2);
   const pulled = state === "aim" || state === "throw" ? pulling.power : 0;
-  const reach = 0.3 + SLING.pull * pulled + Math.max(...toyOf(plan.toy).size) * 0.55; // how far back the toy's far end is
-  return { x0: -reach, x1: wallX + wall.width + (stage?.planReach?.right ?? 0.5) + 0.2, y0: -0.25, y1: Math.max(wall.height + 0.9 * u + 0.5, SLING.y + 1.5) };
+  const reach = Math.max(1, 0.3 + SLING.pull * pulled + Math.max(...toyOf(plan.toy).size) * 0.55); // how far back the toy's far end is, or the sling's foot
+  // Once the toy is on its way the picture goes with it: the sling is left behind, and the wall comes nearer.
+  const flown = state === "throw" && smash?.phase === "fly" ? clamp(smash.toy[0] - 1.5, 0, Math.max(0, wallX - 5)) : 0;
+  return { x0: flown - reach, x1: wallX + wall.width + (stage?.planReach?.right ?? 0.5) + 0.2, y0: -0.25, y1: Math.max(wall.height + 0.9 * u + 0.5, SLING.y + 1.5) };
 }
 
 function applyLanguage() {
@@ -370,6 +439,10 @@ function applyLanguage() {
   $("btn-more").setAttribute("aria-label", t("more"));
   $("picks").setAttribute("aria-label", t("round"));
   for (const button of $("picks").children) button.textContent = figure(Number(button.dataset.count));
+  $("btn-nearer").setAttribute("aria-label", t("slingNearer"));
+  $("btn-further").setAttribute("aria-label", t("slingFurther"));
+  showReach();
+  shownMeter = "";
   showSound();
   nameButton?.refresh();
   bestSmashes?.refresh();
@@ -381,8 +454,9 @@ function applyLanguage() {
 }
 
 // ---------- building ----------
-// A wall of one block is there in half a second, one of a thousand in a little over five: the more
-// blocks, the faster they come, and within a wall they come faster and faster.
+// A wall of one block is there in half a second, one of a thousand in a little over five and the
+// largest in a little over six: the more blocks, the faster they come, and within a wall they come
+// faster and faster.
 const buildTime = (n) => 0.55 + 1.55 * Math.log10(n);
 const building = { born: new Float32Array(COUNT.max), ages: new Float32Array(COUNT.max), laid: 0, clock: 0, pace: 1, ends: 0, popped: 0 };
 let stepCost = 1; // what one step of the physics takes on this device, in milliseconds
@@ -390,7 +464,7 @@ let waiting = false;
 
 async function startBuild(pace = 1) {
   if (waiting) return;
-  wake();
+  if (!itself) wake(); // a smash that plays itself was not asked for by a hand, and sound has to be
   waiting = true;
   $("btn-build").disabled = true;
   game.classList.remove("ready");
@@ -402,7 +476,7 @@ async function startBuild(pace = 1) {
     game.classList.add("ready");
   }
   smash?.free();
-  smash = new Smash({ toy: plan.toy, material: plan.material, count: plan.count });
+  smash = new Smash({ toy: plan.toy, material: plan.material, count: plan.count, distance: plan.distance });
   wall = smash.wall;
   wallX = smash.wallX;
   smash.aim(0, 0.35);
@@ -422,6 +496,7 @@ function hurry() {
 }
 function tickBuild(dt) {
   const b = building, n = smash.count;
+  smash.advance(dt, MOST, BUDGET); // the wall the engine holds is whole from the start: while its picture goes up, it settles
   b.clock += dt * b.pace;
   const before = b.laid;
   while (b.laid < n && b.born[b.laid] <= b.clock) b.laid++;
@@ -434,7 +509,7 @@ function tickBuild(dt) {
       b.popped = due;
       sfx.pop(b.laid / n);
     }
-    $("laid").textContent = figure(b.laid);
+    showCount(b.laid);
     if (!reduced && b.laid - before >= 3) stage.jolt(0.012);
   }
   // The camera stays on what is being built, and steps back as it grows. To either side it shows what
@@ -456,8 +531,53 @@ function startAim() {
   smash.aim(0, 0.35);
   Object.assign(pulling, { on: false, power: 0, angle: 0.35 });
   showHud();
+  showReach();
+  showMeter(0);
   say(t("sayAim"));
   if (itself) playItself();
+}
+function showReach() {
+  const at = RANGES.indexOf(plan.distance);
+  $("reach-out").textContent = t("away")(plan.distance);
+  $("btn-nearer").disabled = at <= 0;
+  $("btn-further").disabled = at >= RANGES.length - 1;
+}
+/** Moves the sling a step nearer to the wall or further from it. The wall is the same one: it is set up again where it now stands. */
+function moveSling(step) {
+  if (state !== "aim" || itself || pulling.on) return;
+  const next = RANGES[clamp(RANGES.indexOf(plan.distance) + step, 0, RANGES.length - 1)];
+  if (next === plan.distance) return;
+  wake();
+  sfx.tap();
+  plan.distance = next;
+  store.set("far", next);
+  smash.free();
+  smash = new Smash({ toy: plan.toy, material: plan.material, count: plan.count, distance: plan.distance });
+  wall = smash.wall;
+  wallX = smash.wallX;
+  smash.aim(0, 0.35);
+  Object.assign(pulling, { power: 0, angle: 0.35 });
+  drawPlan();
+  showReach();
+  showMeter(0);
+  measure();
+}
+/** The meter: how much energy a pull of this length gives the toy, as a bar, a word, a number and something to compare it with. */
+let shownMeter = "";
+function showMeter(power) {
+  const kind = smash.toyKind, strong = power >= SLING.least;
+  const energy = strong ? energyOf(kind, power) : 0, zone = zoneOf(energy);
+  const key = `${kind.id}|${strong ? Math.round(meterAt(energy) * 500) : -1}|${lang}`;
+  if (key === shownMeter) return;
+  shownMeter = key;
+  const meter = $("meter");
+  meter.style.setProperty("--at", strong ? `${(meterAt(energy) * 100).toFixed(1)}%` : "0%");
+  meter.style.setProperty("--heat", HEAT[zone]);
+  meter.classList.toggle("top", strong && zone === 5);
+  $("meter-word").textContent = strong ? t("zones")[zone] : "";
+  $("meter-energy").textContent = strong ? joules(energy) : "";
+  // before the sling is pulled, the line says what is on it and what that weighs
+  $("meter-like").textContent = strong ? t("meterLine")(weight(kind.mass), figure(kmh(SOUND * power * power)), likeOf(energy)) : t("toyLine")(names().toys[kind.id], weight(kind.mass), t("toyLike")[kind.id]);
 }
 function setPull(power, angle) {
   const allowed = smash.aim(power, angle);
@@ -510,16 +630,22 @@ function tickAim(dt) {
   smash.advance(dt, MOST, BUDGET); // the wall stands still, and the engine finds that out
   const kind = smash.toyKind;
   const strong = pulling.power >= SLING.least;
-  // The pen's strokes are about half a metre apart, however fast the throw: a slow one is drawn by the clock, as it was.
-  const every = clamp(0.55 / Math.max(smash.speed, 1), 0.002, 0.045);
-  stage.showPath(strong ? flightPath(kind, pulling.power, pulling.angle, { seconds: 1.5, every, reach: smash.wallX + smash.wall.width + 1 }) : null);
+  // The pen's strokes are about half a metre apart, however fast the throw, and further apart where the wall
+  // is far off, so that they always reach it. A slow throw is drawn by the clock, as it was.
+  const span = smash.wallX + smash.wall.width + 1;
+  const apart = Math.max(0.55, span / 36);
+  const every = clamp(apart / Math.max(smash.speed, 1), 0.002, (0.045 * apart) / 0.55);
+  stage.showPath(strong ? flightPath(kind, pulling.power, pulling.angle, { seconds: 6, every, reach: span }) : null);
   const tag = $("tag");
   tag.hidden = !strong;
   if (strong) {
     const at = stage.toScreen(smash.toy[0], smash.toy[1] + Math.max(...kind.size) * 0.5 + 0.25);
-    tag.textContent = t("kmh")(kmh(smash.speed));
-    tag.style.transform = `translate(${Math.round(clamp(at.x - 40, 6, innerWidth - 110))}px, ${Math.round(Math.max(64, at.y - 30))}px)`;
+    // as fast as sound, it says so: in a second line, or in the same one where the screen is low
+    const said = smash.speed >= SOUND * 0.995 ? t(innerHeight >= 480 ? "asSound" : "asSoundLine")(figure(kmh(smash.speed))) : t("kmh")(figure(kmh(smash.speed)));
+    if (tag.textContent !== said) tag.textContent = said;
+    tag.style.transform = `translate(${Math.round(clamp(at.x - 40, 6, innerWidth - tag.offsetWidth - 6))}px, ${Math.round(Math.max(120, at.y - 4))}px) translateY(-100%)`; // it stands on the toy, however many lines it has
   }
+  showMeter(pulling.power);
   stage.look(wholeScene());
 }
 
@@ -590,11 +716,15 @@ function tickThrow(dt) {
   if (steps) stepCost += ((performance.now() - began) / steps - stepCost) * 0.2;
   const material = smash.material.id;
   for (const e of smash.drain()) {
-    if (e.type === "release") sfx.twang(e.power);
+    if (e.type === "release") {
+      sfx.twang(e.power);
+      if (smash.speed >= SOUND * 0.97) sfx.boom(); // as fast as sound: the bang that comes with it
+    }
     else if (e.type === "throw") stage.snapSling(smash.pull.angle);
     else if (e.type === "impact") {
-      // how hard: by the speed it arrives with, as a part of what the sling can give the heaviest toy
-      const hard = clamp(Math.sqrt(e.energy / SLING.energy), 0.1, 1);
+      // how hard: by the energy it arrives with, on the meter's scale
+      const hard = clamp(meterAt(e.energy), 0.1, 1);
+      pow(e);
       slow = { age: 0 };
       hitAt = { x: e.x, y: e.y };
       sfx.impact(material, hard);
@@ -631,9 +761,22 @@ function tickThrow(dt) {
   if (performance.now() - countedAt > 120) {
     countedAt = performance.now();
     const now = smash.result().smashed;
-    if (now !== shownSmashed) $("laid").textContent = figure((shownSmashed = now));
+    if (now !== shownSmashed) showCount((shownSmashed = now));
   }
   if (smash.done) finish();
+}
+/** Writes the blow's word where the toy met the wall: the one the meter showed for that much energy. */
+function pow(hit) {
+  const el = $("pow"), zone = zoneOf(hit.energy), at = stage.toScreen(hit.x, hit.y + 1.1);
+  el.textContent = `${t("zones")[zone]}!`;
+  el.style.setProperty("--heat", HEAT[zone]);
+  el.hidden = true;
+  void el.offsetWidth; // the word comes in anew each time
+  el.hidden = false;
+  // over the place of the blow, and all of it in the picture however long the word is
+  el.style.left = `${Math.round(clamp(at.x - el.offsetWidth * 0.45, 10, Math.max(10, innerWidth - el.offsetWidth - 14)))}px`;
+  el.style.top = `${Math.round(clamp(at.y - 50, 70, innerHeight - 220))}px`;
+  showMeter(Math.sqrt(Math.min(1, hit.speed / SOUND))); // and the meter says what it arrived with
 }
 /** The wall and everything that came off it, as far as it is worth looking: what flew further has left the stage, or is about to. */
 function damage() {
@@ -677,9 +820,19 @@ function showResult() {
   $("verdict").textContent = t("verdicts")[verdict];
   $("score").textContent = figure(r.score);
   const n = t("numbers");
+  const kind = toyOf(r.toy), blow = r.hit ?? { speed: r.speed, energy: r.energy };
   const rows = [[n.smashed, t("smashedOf")(figure(r.smashed), figure(r.blocks))]];
-  if (r.smashed) rows.push([n.moved, weight(r.weight)], [n.far, metres(r.far)]);
-  rows.push(r.hit ? [n.hit, t("kmh")(kmh(r.hit.speed))] : [n.left, t("kmh")(kmh(r.speed))]);
+  const times = r.weight / kind.mass;
+  if (r.smashed) rows.push([n.moved, times >= 2 ? `${weight(r.weight)}, ${t("times")(figure(Math.round(times)))}` : weight(r.weight)], [n.far, metres(r.far)]);
+  rows.push(r.hit ? [n.hit, t("kmh")(figure(kmh(r.hit.speed)))] : [n.left, t("kmh")(figure(kmh(r.speed)))]);
+  rows.push([n.energy, joules(blow.energy)]);
+  // What the numbers mean, in a sentence or two: the energy and what else has as much; then, for a blow that
+  // moved something, the force it would take to stop the toy within one block (its energy over that length:
+  // work is force times distance), and for one that moved nothing, how much heavier the wall is than the toy.
+  const push = blow.energy / BLOCK / 9.81, elephants = Math.round(push / ELEPHANT);
+  const all = materialOf(r.material).mass * r.blocks;
+  const more = !r.hit ? "" : r.smashed ? t("lessonStop")(weight(push), elephants >= 2 ? figure(elephants) : "") : all >= 2 * kind.mass ? t("lessonWall")(weight(all), figure(Math.round(all / kind.mass))) : "";
+  $("lesson").textContent = t("lesson")(weight(kind.mass), figure(kmh(blow.speed)), joules(blow.energy), likeOf(blow.energy)) + more;
   $("numbers").replaceChildren(
     ...rows.flatMap(([term, value]) => {
       const dt = document.createElement("dt"), dd = document.createElement("dd");
@@ -693,18 +846,23 @@ function showHud() {
   if (!smash) return;
   const n = smash.count;
   if (state === "build") {
-    $("laid").textContent = figure(building.laid);
+    showCount(building.laid);
     $("of").textContent = t("of")(figure(n));
     $("hint").textContent = t("hurry");
   } else if (state === "aim") {
-    $("laid").textContent = figure(n);
+    showCount(n);
     $("of").textContent = t("blocksLeft")(n, weight(smash.material.mass * n));
     $("hint").textContent = t("pull");
   } else if (state === "throw") {
-    $("laid").textContent = figure(Math.max(0, shownSmashed));
+    showCount(Math.max(0, shownSmashed));
     $("of").textContent = t("smashedSoFar");
     $("hint").textContent = "";
   }
+}
+/** The big number at the foot of the picture. In the thousands it is set a size smaller, so that its line holds what follows it. */
+function showCount(n) {
+  $("laid").textContent = figure(n);
+  $("tally").classList.toggle("long", n > 999);
 }
 function toPlan() {
   itself = false;
@@ -718,7 +876,7 @@ function toPlan() {
 // ---------- a smash that plays itself: ?demo ----------
 // The page builds a wall, pulls the sling and lets go, over and over, each time with another toy and
 // another wall. Nothing of it is saved. ?demo&toy=hero&material=steel&n=40 begins with that one.
-const DEMOS = [["dragon", "wood", 150], ["hero", "styrofoam", 400], ["blue", "concrete", 60], ["teal", "steel", 36], ["alien", "wood", 30], ["dragon", "gold", 12]];
+const DEMOS = [["dragon", "wood", 150], ["alien", "gold", 60], ["hero", "styrofoam", 400], ["blue", "concrete", 300], ["teal", "steel", 150], ["dragon", "gold", 1000]];
 let demoAt = 0;
 function nextDemo() {
   const [toy, material, count] = DEMOS[demoAt++ % DEMOS.length];
@@ -850,6 +1008,11 @@ function wire() {
   $("btn-again").addEventListener("click", () => startBuild(1.7));
   $("btn-new").addEventListener("click", toPlan);
   $("btn-quit").addEventListener("click", toPlan);
+  for (const [id, step] of [["btn-nearer", -1], ["btn-further", 1]])
+    $(id).addEventListener("click", (e) => {
+      moveSling(step);
+      if (e.detail > 0) e.currentTarget.blur(); // pressed with a finger or the mouse: the keys go on aiming the sling
+    });
   $("btn-ranks").addEventListener("click", () => rankings.open());
   $("btn-fewer").addEventListener("click", () => setCount(plan.count - 1));
   $("btn-more").addEventListener("click", () => setCount(plan.count + 1));

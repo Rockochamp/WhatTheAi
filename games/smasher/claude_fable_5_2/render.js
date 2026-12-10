@@ -11,7 +11,7 @@
 // Drawn with three.js (lib/three.bundle.js). Nothing here decides anything:
 // the rules and the physics are in sim.js, and this file shows what they say.
 import * as THREE from "./lib/three.bundle.js?v=1";
-import { BLOCK, SLING, TOYS, MATERIALS } from "./sim.js?v=2";
+import { BLOCK, SLING, TOYS, MATERIALS } from "./sim.js?v=3";
 
 /** The pen. */
 export const INK = "#2440b3";
@@ -320,7 +320,7 @@ export class Stage {
     // The metres along the foot of the sheet, counted from the sling: a stroke for each, a longer one and a number every five.
     const perMetre = 180, span = 16, high = 0.56;
     this.ruler = new THREE.Group();
-    for (let part = 0; part < 4; part++) {
+    for (let part = 0; part < 8; part++) {
       const from = -8 + part * span;
       const canvas = document.createElement("canvas");
       canvas.width = span * perMetre;
@@ -458,6 +458,7 @@ export class Stage {
     this.scene.add(group);
     this.slingAt = { x: SLING.x, y: SLING.y, angle: 0 };
     this.swing = null; // after a throw the pouch swings out and back
+    this.strung = 1; // how thick the bands are: the sling is strung to suit the toy that lies in it
   }
 
   /**
@@ -494,7 +495,7 @@ export class Stage {
       band.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), to.clone().sub(from).normalize());
       // a band that is pulled long gets thin
       const thin = clamp(1.15 / Math.sqrt(Math.max(0.6, length)), 0.5, 1.4);
-      band.scale.set(length, thin, thin);
+      band.scale.set(length, thin * this.strung, thin * this.strung);
     }
   }
 
@@ -516,6 +517,7 @@ export class Stage {
     if (this.toy) this.scene.remove(this.toy);
     this.toy = figure;
     this.toyKind = kind;
+    this.strung = clamp((kind.mass / 40) ** 0.22, 1, 3); // a heavier toy, more bands
     this.scene.add(figure);
   }
   /** Says which toy is wanted, so that a slow one arriving late does not replace it. */
@@ -658,14 +660,17 @@ export class Stage {
    * the material's picture it shows, a shade of its own, and how far it stands forward or back of its neighbours.
    */
   layWall(count) {
-    if (!this.blocks || count > this.capacity) {
+    // A block's edges are rounded, as real ones are. In a wall of thousands a block is a few pixels, and a plain
+    // box of a ninth of the triangles draws the same picture.
+    const fine = count <= 2000;
+    if (!this.blocks || count > this.capacity || fine !== this.fineBlocks) {
       if (this.blocks) {
         this.scene.remove(this.blocks);
         this.blocks.geometry.dispose();
       }
       this.capacity = Math.max(count, 64);
-      // A block's edges are rounded, as real ones are; finer for a handful of blocks than for a thousand.
-      const geometry = new THREE.RoundedBoxGeometry(BLOCK, BLOCK, BLOCK, 1, BLOCK * 0.055);
+      this.fineBlocks = fine;
+      const geometry = fine ? new THREE.RoundedBoxGeometry(BLOCK, BLOCK, BLOCK, 1, BLOCK * 0.055) : new THREE.BoxGeometry(BLOCK, BLOCK, BLOCK);
       // Each of its six sides shows another half of the picture, so no two sides of a block look alike.
       const uv = geometry.attributes.uv, perSide = uv.count / 6;
       const SIDES = [[0.5, 0.0], [0.0, 0.5], [0.25, 0.5], [0.75, 0.25], [0.0, 0.0], [0.5, 0.5]];
@@ -884,7 +889,7 @@ export class Stage {
       return;
     }
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), at = new THREE.Vector3(), size = new THREE.Vector3(), axis = new THREE.Vector3(0, 0, 1);
-    const thick = clamp(3.2 / this.view.s, 0.018, 0.09); // a pen stroke about three pixels wide, whatever the zoom
+    const thick = clamp(3.2 / this.view.s, 0.018, 0.6); // a pen stroke about three pixels wide, whatever the zoom
     let n = 0;
     for (let i = 1; i < points.length - 1 && n < this.path.instanceMatrix.count; i++) {
       const [ax, ay] = points[i], [bx, by] = points[i + 1];

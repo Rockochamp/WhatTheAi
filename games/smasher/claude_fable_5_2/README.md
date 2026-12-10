@@ -10,95 +10,117 @@ and on the paper stand the toys and the blocks, as solid as they can be made.
 
 The four boxes of the plan's flow are the game.
 
-1. **Pick a toy.** Five real ones, each from one photo: a little alien, two
-   racers, a hero and a dragon truck. They are the photos, cut free of the
+1. **Pick a toy.** Five real ones, each from one photo: a little alien, a
+   hero, two racers and a dragon truck. They are the photos, cut free of the
    floor they stood on and raised into a relief, so each has a front that
-   catches the light and turns like a solid thing.
-2. **Set the blocks.** From 1 to 1000, and what they are made of: styrofoam,
+   catches the light and turns like a solid thing. Each weighs what the real
+   thing would: 40 kg, 100 kg, 800 and 900 kg, and five tonnes.
+2. **Set the blocks.** From 1 to 5000, and what they are made of: styrofoam,
    wood, concrete, steel or gold. A block is a cube of 20 cm, so its material
    says what it weighs: 200 g, 3.8 kg, 19 kg, 63 kg or 154 kg.
 3. **Watch it build.** The wall is laid block by block where its outline was
-   drawn. One block is there in half a second; a thousand take a little over
-   five, coming faster and faster. A tap hurries it up.
+   drawn. One block is there in half a second; five thousand take a little
+   over six, coming faster and faster. A tap hurries it up.
 4. **Smash.** Pull back anywhere on the picture and let go (or aim with the
-   arrow keys and press Space). The further the pull, the faster the throw:
-   half of the screen's shorter side is all of the sling, and all of the
-   sling is several hundred km/h. A pull straight back goes at the middle of
-   the wall's face, however hard it is; back and down goes higher up the
-   wall and back and up lower, an eighth of a turn reaching its top or its
-   foot, and a steeper pull down goes over it. The pen draws where the throw
-   will go and how fast the toy will leave.
+   arrow keys and press Space). How far the sling is pulled says how fast
+   the toy leaves: all the way is the speed of sound, 1235 km/h, for every
+   toy. A pull straight back goes at the middle of the wall's face; back and
+   down goes higher up the wall and back and up lower. The two round buttons
+   beside the count move the sling nearer to the wall or further from it,
+   from 5 to 50 metres.
 
-A toy at 800 km/h is in the wall three hundredths of a second after it was
-let go, so time is shown as slowly as the eye needs: nothing near the wall
-is seen moving faster than 30 m/s, the toy goes into the wall at 3 m/s for
-half a second, and the end, when only a few blocks are still on the move,
-runs a little faster than it happened. It is always the same physics,
-fewer or more of its steps in a picture.
+While the sling is pulled, a meter says how hard the blow will be: the
+energy of the toy's motion, half its weight times the square of its speed.
+It runs from a hundred joules to three hundred million, every step to the
+right ten times as much and redder: a tap, a nudge, a thump, a bang, a
+crash, and from ten million joules on, gigantic. Under it stands what the
+toy weighs and, once the sling is pulled, what else has that much energy:
+the alien at the speed of sound is a car at 200 km/h, the truck a goods
+train at 87. When everything has come to rest, the result says the same in
+a sentence, and what force it would have taken to stop the toy within one
+block.
 
-When everything has come to rest the smash is worth its points, and goes to
-the rankings by itself.
+The energy is not all there is to a blow. The truck at 110 km/h has as much
+of it as the alien at the speed of sound, and moves more of a wall with it,
+because it brings eleven times the momentum.
+
+A toy at the speed of sound is in the wall a few hundredths of a second
+after it was let go, so time is shown as slowly as the eye needs: the toy
+flies at 70 m/s at most, the moment it meets the wall runs at a tenth of
+what follows, and after that nothing near the wall is seen moving faster
+than 30 m/s. It is always the same physics, fewer or more of its steps in a
+picture.
 
 ## The physics
 
-Everything is in SI units and to one scale, and nothing is tuned to look
-right: the numbers below are all there is.
+Everything is in SI units, and nothing is tuned to look right: the numbers
+below are all there is.
 
 - **Rigid bodies** are [Rapier](https://rapier.rs)'s, in two dimensions,
   stepped 120 times a second with eight solver passes over stiff contacts.
   With fewer, or with Rapier's default soft contacts, a wall thirty courses
-  high sags by ten centimetres and sways by itself; with these it stands
-  within five millimetres of where it was built and falls asleep in under a
-  second.
+  high sags by ten centimetres and sways by itself; with these a wall of a
+  thousand stands within five millimetres of where it was built, the
+  largest (62 courses, 12 m high) settles by two centimetres, and both fall
+  asleep in about a second.
 - **The faster, the shorter the steps.** Between two steps nothing near the
   wall may travel further than a quarter of a block, or blocks would pass
   through each other. So a step is as short as the fastest thing there needs
-  it, down to a five-thousandth of a second: the alien at full speed is
-  stepped 4800 times a second on its way into the wall, and a pile that only
-  settles 120 times, as before. A shorter step is gone over fewer times
-  (two at least) and its contacts are made stiffer by as much as its passes
-  are shorter, so blocks give under a hard blow by a few centimetres and no
-  more. Waking a sleeping wall with such steps moves no block by more than
-  a few millimetres.
-- **The stage ends** twelve metres before the wall and sixteen past it. A
-  block that flies off it has nothing left in its way, so its flight is
-  finished on paper, with the sums the engine would have done, and it lies
-  where it comes down: that is the "furthest block" of a result, which can
-  be hundreds of metres. Nobody waits for it to land.
+  it, down to a twelve-thousandth of a second: a toy at the speed of sound is
+  stepped 6860 times a second on its way into the wall, and a pile that only
+  settles 120 times. A shorter step is gone over fewer times (two at least)
+  and its contacts are made stiffer by as much as its passes are shorter.
+  Blocks are rigid: under a five-tonne truck at the speed of sound, light
+  ones are pressed into each other for a few thousandths of a second where
+  real ones would be crushed.
+- **A wall stands until it is hit.** The engine needs a second to find a
+  large wall at rest, and until it has, every step costs as much as if the
+  wall were moving. So the wall settles while its picture is being built,
+  and when the toy is let go the wall is taken to be at rest, as it is:
+  nothing has touched it yet.
 - **Blocks** have the real densities of their materials (25, 480, 2400, 7850
   and 19300 kg/m³), and coefficients of friction and restitution to match.
   A wall is laid in courses, every second one set over by two fifths of a
   block, so the courses hold each other and no block's middle hangs in the
   air.
-- **The toys** weigh what such toys would at the size they have here: 12 kg
-  for the alien, 60 and 68 kg for the racers, 90 kg for the hero, 240 kg for
-  the truck. Each collides with the convex outline of its own photo.
-- **The sling is a spring**, and a strong one. Pulled all the way back
-  (2.4 m) it holds 1.2 MJ, whatever lies in it, and gives that to the toy and
-  to its own bands (30 kg at the pouch). So the alien leaves at 861 km/h, the
-  racers at 588 and 563, the hero at 509 and the truck at 339, but the truck
-  carries eight times the alien's momentum, and momentum is what moves a
-  heavy wall. The speed grows with the pull and the energy with its square:
-  a tenth of the pull is the throw of a hand. The stroke takes a quarter of
-  the spring's period: 16 ms for the alien, 40 for the truck. (The first
-  sling held 24 kJ and threw at 50 to 161 km/h; walls of concrete and
-  heavier hardly noticed.)
+- **The toys weigh what the real things weigh**: the alien as much as a
+  twelve-year-old, the hero as a grown man in armour, the racers as Formula 1
+  cars (the least one may weigh was 800 kg in 2025 and is 768 kg in 2026,
+  and a full tank adds about a hundred), the truck as a monster truck (4.5
+  to 5.4 t). They are drawn at toy size beside blocks
+  of 20 cm; to a wall it is the weight that matters. Each collides with the
+  convex outline of its own photo.
+- **The sling** has bands of rubber, which gets stiffer the further it is
+  drawn: they pull with the cube of the pull, so the speed grows with its
+  square. And it is strung to suit the toy, with as many bands as the toy is
+  heavy, so that all the way back (2.4 m) is the speed of sound for any of
+  them: 343 m/s, in air at 20 °C. So speed and weight can be tried apart:
+  the same speed with a heavier toy is as much more energy as the toy is
+  heavier, the same toy at twice the speed has four times the energy. At
+  full pull the alien leaves with 2.4 MJ, the truck with 294 MJ.
 - **The air** slows everything by half its density times the area a thing
   shows times the square of its speed (drag coefficient 1.05). For steel that
   is nothing; a block of styrofoam is slowed by more than a g at 10 m/s, so
   styrofoam flutters down where wood is thrown clear. The air also carries a
   twentieth of a styrofoam block's weight.
+- **The stage ends** eight metres behind the sling, sixteen past the wall,
+  and at a roof high above the picture. A block that flies off it has
+  nothing left in its way, so its flight is finished on paper, with the sums
+  the engine would have done, and it counts where it comes down: that is the
+  "furthest block" of a result, which can be kilometres. Nobody waits for it
+  to land.
 - **The pen's dots** are the same sums in the same steps, so the path that
   is drawn is the path the toy takes, to within a centimetre.
 
 ## The points
 
 Every block that ends up more than half a block from where it stood scores
-its weight in kilograms times the metres it was moved, ten at most. A
-kilogram carried a metre is a point. So heavy blocks are worth more and move
-less, a high wall has further to fall, and a light fast toy does other
-things to a wall than a heavy slow one. Which wall and which toy score best
-is left to be found out.
+its weight in kilograms times the metres it was moved, however many. A
+kilogram carried a metre is a point. So more energy is more points, heavy
+blocks are worth more and move less, and the most points are not where the
+most blocks are: a truck sends 150 blocks of steel further than it sends
+five thousand. Which wall, which toy and which speed score best is left to
+be found out.
 
 ## A smash that plays itself
 
@@ -161,12 +183,15 @@ The versions are pinned in `package.json`.
 
 ## What it asks of a device
 
-A wall of a thousand blocks that comes down all at once is a thousand bodies
-in contact, and a fast smash asks for up to ten steps of them in a picture
-where a slow one asked for two. The page gives the physics nine
-milliseconds of every picture: on a fast device that is enough, on a slow
-one the fastest second of a big smash is seen slower than it was meant to
-be, with the picture staying smooth. Nothing is skipped: every step is
-computed either way.
+Every block touches its neighbours, and the engine solves all of those
+contacts in every step, on one processor core: a wall of five thousand
+standing blocks costs it about ten milliseconds a step, and a hard smash of
+it some three and a half thousand steps. The page gives the physics nine
+milliseconds of every picture and never fewer than one step, so the picture
+stays smooth and a big smash is seen in slow motion: a thousand blocks play
+at about the speed they were meant to, five thousand take half a minute.
+Five thousand is the limit because beyond it single steps take longer than a
+picture should (forty milliseconds at ten thousand), and the picture begins
+to stutter. Nothing is skipped: every step is computed either way.
 
 English and German, chosen from the browser and switchable.
