@@ -286,6 +286,10 @@ test("the sign has a third part for the screen, in both languages, and keeps wha
   assert.match(sign, /const offered = way === "screen" \|\| \(way === "home" && !device\.wasTold\(TOLD_SHEET\)\);/, "an iPhone is told once, not in every game");
   assert.match(sign, /device\.setTold\(TOLD_SHEET\);\s+layer\.howFull\(full\);/);
   assert.match(sign, /\(filling\(\) \? unfill\(\) : fill\(\)\)\.then\(\(filled\) => this\.show\(filled\)\);/);
+  // A switch keeps its name and says whether it is pressed. One that changed its name as well would be read out as "Leave full screen, pressed".
+  assert.match(sign, /full\.setAttribute\("aria-label", words\(\)\.full\);\n\s+this\.show\(!!filling\(\)\);/, "the switch is called “Full screen”, whichever way it stands");
+  assert.match(sign, /this\.full\.setAttribute\("aria-pressed", String\(filled\)\);\n\s+this\.full\.title = filled \? text\.unfull : text\.full;/, "pressed while the page has the screen; the pointer is told what a press does now");
+  assert.ok(!/setAttribute\("aria-label", filled \?/.test(sign), "and its name does not change with that");
   assert.match(sign, /if \(event\.detail > 0\) full\.blur\(\);/, "pressed with a finger, it does not keep Space and Enter from the game");
   assert.match(sign, /this\.unwatch \?\?= watchFilling\(\(filled\) => this\.show\(filled\)\)/, "Escape and a swipe change what the button says as well");
   assert.match(sign, /for \(const type of KEPT_INSIDE\) this\.addEventListener\(type, \(event\) => event\.stopPropagation\(\)\);/);

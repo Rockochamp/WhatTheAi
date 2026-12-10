@@ -288,6 +288,7 @@ function defineSign(edition, layer, device) {
           });
           return;
         }
+        full.setAttribute("aria-label", words().full);
         this.show(!!filling());
         full.addEventListener("click", (event) => {
           // The browser says when the screen was given or taken back (connectedCallback); where it says so late, this does.
@@ -297,11 +298,14 @@ function defineSign(edition, layer, device) {
         });
       }
 
-      /** The button says what a press on it does now. */
+      /**
+       * The button is a switch: it keeps its name ("Full screen") and is pressed
+       * while the page has the screen, which is what a screen reader says when
+       * that changes. What a pointer is told on it says what a press does now.
+       */
       show(filled) {
         const text = words();
         this.full.setAttribute("aria-pressed", String(filled));
-        this.full.setAttribute("aria-label", filled ? text.unfull : text.full);
         this.full.title = filled ? text.unfull : text.full;
       }
 
