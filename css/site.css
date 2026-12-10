@@ -724,6 +724,45 @@ h3 .tongue {
   background: var(--c);
 }
 
+/* ---------- a tip an iPhone gets once: the site on its Home Screen (js/mine.js) ---------- */
+.app-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  margin-top: clamp(24px, 5vw, 40px);
+  padding: 14px 16px 14px 20px;
+  border-radius: 22px;
+  background: var(--raised);
+  box-shadow: 0 0 0 1.5px var(--line);
+}
+.app-hint[hidden] {
+  display: none;
+}
+.app-hint p {
+  flex: 1 1 260px;
+  margin: 0;
+  font-size: 0.95em;
+  text-wrap: pretty;
+}
+.app-hint button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1.5px solid var(--ink);
+  border-radius: 99px;
+  background: none;
+  color: var(--ink);
+  font: 700 0.95em var(--body);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .app-hint button:hover {
+    background: var(--ink);
+    color: var(--page);
+  }
+}
+
 /* ---------- today: the shared daily runs, laid out like a line-up ---------- */
 .today {
   display: grid;

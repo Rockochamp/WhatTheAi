@@ -13,6 +13,11 @@
 //               An edition that places no sign gets one in that corner.
 //   The line-up One sheet with every version of this game: which one this is,
 //               which ones were played on this device, and the guide.
+//   The screen  A third part of the sign gives the game the whole screen and
+//               takes it back, where the browser can do that. On an iPhone,
+//               where none can, it says once how the site is put on the Home
+//               Screen, which is what has no browser around it there
+//               (js/common/screen.js).
 //   The next    When a game ends, the site deals the next version as a card
 //   card        at the top of the screen: "Now try GPT-6 Astra’s". It leaves
 //               as soon as the visitor does anything else.
@@ -25,8 +30,9 @@
 // The page generator (scripts/build-guides.py) writes what an edition needs
 // to know into its head (#whattheai-edition) and loads this file there. The
 // rankings tell the page when a game has ended ("whattheai:finish").
-import { createDevice, dayKey, nextVersion, pathOf, readsVersion } from "../common/device.js?v=3";
+import { createDevice, dayKey, nextVersion, pathOf, readsVersion } from "../common/device.js?v=4";
 import { count, screenOf, visitOf } from "../common/count.js?v=2";
+import { TOLD_SHEET, fill, filling, namesIPhone, unfill, watchFilling, wayToFill } from "../common/screen.js?v=1";
 import { dareLink, dareOf, dareable, readDare, standing, targetOf } from "../common/dare.js?v=1";
 import { BOARDS } from "../rankings/boards.js?v=4";
 import { orderOf, resultOf } from "../rankings/result.js?v=1";
@@ -78,6 +84,13 @@ const TEXT = {
     copied: "Link copied. Paste it to a friend.",
     sent: "Sent. Now they have to beat it.",
     copyThis: "Copy this link:",
+    full: "Full screen",
+    unfull: "Leave full screen",
+    howFull: "Full screen: how it works here",
+    howTitle: (iphone) => (iphone ? "Full screen on iPhone" : "Full screen"),
+    howLead: (iphone) => `${iphone ? "No browser on an iPhone can" : "This browser cannot"} hide its bars for a game. An app on the Home Screen has none, and What the Ai becomes one in three steps.`,
+    howSteps: ["Tap Share{share}. In Safari it is behind the button with the three dots, beside the address.", "Choose “Add to Home Screen”, then “Add”.", "Open What the Ai from its new icon. Every game then has the whole screen."],
+    howNote: "Not in the list? A page that was opened inside another app has to be opened in Safari first. The app starts afresh: your name and your results in the browser stay in the browser.",
   },
   de: {
     home: "What the Ai, Startseite",
@@ -116,6 +129,13 @@ const TEXT = {
     copied: "Link kopiert. Schick ihn jemandem.",
     sent: "Gesendet. Jetzt sind sie dran.",
     copyThis: "Kopiere diesen Link:",
+    full: "Vollbild",
+    unfull: "Vollbild verlassen",
+    howFull: "Vollbild: So geht es hier",
+    howTitle: (iphone) => (iphone ? "Vollbild auf dem iPhone" : "Vollbild"),
+    howLead: (iphone) => `${iphone ? "Kein Browser auf dem iPhone kann seine Leisten für ein Spiel ausblenden" : "Dieser Browser kann seine Leisten für ein Spiel nicht ausblenden"}. Eine App auf dem Home-Bildschirm hat keine, und What the Ai wird in drei Schritten zu einer.`,
+    howSteps: ["Tippe auf «Teilen»{share}. In Safari steckt es hinter dem Knopf mit den drei Punkten neben der Adresse.", "Wähle «Zum Home-Bildschirm», dann «Hinzufügen».", "Öffne What the Ai über das neue Symbol. Jedes Spiel hat dann den ganzen Bildschirm."],
+    howNote: "Nicht in der Liste? Eine Seite, die in einer anderen App geöffnet wurde, muss zuerst in Safari geöffnet werden. Die App beginnt neu: Dein Name und deine Resultate im Browser bleiben im Browser.",
   },
 };
 /** Whether the edition stands in a frame: next to another version (side-by-side.html). */
@@ -145,6 +165,9 @@ export function readEdition(doc = document) {
 /* ---------------------------------------------------------------- the sign */
 
 const CARDS_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.2" y="1.8" width="8.6" height="10.4" rx="2" /><path d="M10.6 14.2H4.4a2.2 2.2 0 0 1-2.2-2.2V5.2" /></svg>';
+// Four corners that reach for the edges of the screen, and four that come back from them.
+const FILL_ICON = '<svg class="out" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 6V2.4H6M10 2.4h3.6V6M13.6 10v3.6H10M6 13.6H2.4V10" /></svg>';
+const UNFILL_ICON = '<svg class="in" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.4V6H2.4M13.6 6H10V2.4M10 13.6V10h3.6M2.4 10H6v3.6" /></svg>';
 
 const SIGN_STYLE = `
 :host { all: initial; display: inline-block; vertical-align: middle; flex: none; -webkit-tap-highlight-color: transparent; }
@@ -164,10 +187,17 @@ a, button { display: inline-flex; align-items: center; margin: 0; border: 0; bac
 .home { padding: 0 11px 0 14px; font: 800 15px/1 ${DISPLAY}; letter-spacing: -0.03em; border-radius: 99px 0 0 99px; }
 .home::after { content: ""; width: 2.5px; height: 0.9em; margin-left: 3px; background: currentColor; }
 .switch { gap: 6px; padding: 0 13px 0 11px; font-weight: 650; border-radius: 0 99px 99px 0; border-left: 1.5px solid color-mix(in srgb, var(--on-c) 38%, transparent); }
-.switch svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.switch svg, .full svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .count { display: none; font-variant-numeric: tabular-nums; }
+/* The whole screen: the sign's third part, where the browser has it to give (or, on an iPhone, something to say about it). */
+.full { padding: 0 13px 0 10px; border-radius: 0 99px 99px 0; border-left: 1.5px solid color-mix(in srgb, var(--on-c) 38%, transparent); }
+.full[hidden] { display: none; }
+.full svg { stroke-width: 1.8; }
+.full .in, .full[aria-pressed="true"] .out { display: none; }
+.full[aria-pressed="true"] .in { display: block; }
+.three .switch { border-radius: 0; }
 @media (hover: hover) {
-  .home:hover, .switch:hover { background: color-mix(in srgb, var(--on-c) 16%, transparent); }
+  .home:hover, .switch:hover, .full:hover { background: color-mix(in srgb, var(--on-c) 16%, transparent); }
 }
 @media (pointer: coarse) { .pill { height: 40px; } }
 /* Where a header is short of room the model's name gives way to the number of versions. */
@@ -179,10 +209,25 @@ a, button { display: inline-flex; align-items: center; margin: 0; border: 0; bac
 }
 :host([compact]) .model { display: none; }
 :host([compact]) .count { display: inline; }
+/* A sign of three parts is no wider than one of two was: on a phone held sideways the name gives way
+   as well, and on one held upright the number of versions is written on the card. */
+@media (max-width: 1100px) {
+  .three .model { display: none; }
+  .three .count { display: inline; }
+}
+@media (max-width: 640px) {
+  .three .home { padding: 0 6px 0 11px; font-size: 13.5px; }
+  .three .switch { position: relative; padding: 0 6px; gap: 0; }
+  .three .switch svg { width: 19px; height: 19px; stroke-width: 1.35; }
+  .three .count { position: absolute; left: calc(6px + 19px * 0.594); top: calc(50% - 19px * 0.0625); translate: -50% -50%; font: 800 9px/1 ${BODY}; }
+  .three.many .count { font-size: 7.5px; letter-spacing: -0.06em; }
+  .three .full { padding: 0 9px 0 6px; }
+  .three .full svg { width: 16px; height: 16px; }
+}
 /* Where the edition gave it no place, it cannot know when a game is on. Once something was pressed it steps back to its wordmark. */
 :host([fallback][quiet]) .pill { height: 28px; opacity: 0.62; }
 :host([fallback][quiet]) .home { padding: 0 11px; font-size: 12.5px; border-radius: 99px; }
-:host([fallback][quiet]) .switch { display: none; }
+:host([fallback][quiet]) .switch, :host([fallback][quiet]) .full { display: none; }
 @media (hover: hover) { :host([fallback][quiet]) .pill:hover { opacity: 1; } }
 :host([fallback][quiet]) .pill:focus-within { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) { .pill { transition: opacity 0.2s ease, height 0.2s ease; } }
@@ -193,11 +238,16 @@ const SIGN_MARKUP = `
 <span class="pill" part="pill">
   <a class="home" href="/"><span aria-hidden="true">What the Ai</span></a>
   <button class="switch" type="button" aria-haspopup="dialog">${CARDS_ICON}<span class="model"></span><span class="count"></span></button>
+  <button class="full" type="button" hidden>${FILL_ICON}${UNFILL_ICON}</button>
 </span>`;
 
-function defineSign(edition, layer) {
+function defineSign(edition, layer, device) {
   if (customElements.get(SIGN)) return;
   const current = edition.versions.find((version) => version.path === edition.here);
+  // Which way to the whole screen there is here, if any. An iPhone that was told how its way goes
+  // is not told in every game again: the line-up keeps the answer for whoever asks later.
+  const way = wayToFill({ framed: FRAMED });
+  const offered = way === "screen" || (way === "home" && !device.wasTold(TOLD_SHEET));
   customElements.define(
     SIGN,
     class extends HTMLElement {
@@ -218,6 +268,50 @@ function defineSign(edition, layer) {
         // A game often starts on any tap or key. What happens on the sign is the sign's.
         for (const type of KEPT_INSIDE) this.addEventListener(type, (event) => event.stopPropagation());
         button.addEventListener("click", () => layer.lineup(button));
+        this.full = root.querySelector(".full");
+        if (offered) this.offerScreen(pill);
+      }
+
+      /** The sign's third part: the whole screen and back, or on an iPhone how to get it. */
+      offerScreen(pill) {
+        const { full } = this;
+        pill.classList.add("three");
+        // Ten versions or more are two figures, and the card on a phone's sign is small.
+        pill.classList.toggle("many", edition.versions.length > 9);
+        full.hidden = false;
+        if (way === "home") {
+          full.setAttribute("aria-haspopup", "dialog");
+          full.setAttribute("aria-label", words().howFull);
+          full.addEventListener("click", () => {
+            device.setTold(TOLD_SHEET);
+            layer.howFull(full);
+          });
+          return;
+        }
+        this.show(!!filling());
+        full.addEventListener("click", (event) => {
+          // The browser says when the screen was given or taken back (connectedCallback); where it says so late, this does.
+          (filling() ? unfill() : fill()).then((filled) => this.show(filled));
+          // Pressed with a finger or the mouse, the button does not keep the keys: Space and Enter stay the game's.
+          if (event.detail > 0) full.blur();
+        });
+      }
+
+      /** The button says what a press on it does now. */
+      show(filled) {
+        const text = words();
+        this.full.setAttribute("aria-pressed", String(filled));
+        this.full.setAttribute("aria-label", filled ? text.unfull : text.full);
+        this.full.title = filled ? text.unfull : text.full;
+      }
+
+      connectedCallback() {
+        if (way === "screen" && offered) this.unwatch ??= watchFilling((filled) => this.show(filled));
+      }
+
+      disconnectedCallback() {
+        this.unwatch?.();
+        this.unwatch = null;
       }
     },
   );
@@ -294,6 +388,14 @@ ol { margin: 0; padding: 0; list-style: none; }
 footer { display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 12px 24px calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); font-size: 0.95em; font-weight: 650; }
 footer a { display: inline-flex; align-items: center; min-height: 40px; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
 footer a.guide { flex: 1 1 100%; }
+footer button { display: inline-flex; align-items: center; min-height: 40px; padding: 0; border: 0; background: none; font-weight: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
+/* How an iPhone gets the whole screen: three steps, counted on the game's colour. */
+.steps { counter-reset: step; padding: 8px 0 4px; }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 14px; align-items: start; padding: 10px 0; font-weight: 550; text-wrap: pretty; }
+.steps li::before { content: counter(step); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--c); color: var(--on-c); font: 800 1.05em/1 ${DISPLAY}; }
+.steps li span { align-self: center; }
+.steps svg { display: inline-block; width: 1.15em; height: 1.15em; margin: 0 1px -0.2em 2px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.note { margin: 0; padding: 12px 24px calc(16px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); font-size: 0.9em; color: var(--soft); text-wrap: pretty; }
 
 /* The next card: one version, dealt at the top of the screen when a game has ended. */
 .next {
@@ -341,6 +443,8 @@ footer a.guide { flex: 1 1 100%; }
 `;
 
 const CLOSE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>';
+// The sign an iPhone puts on "Share": a box with an arrow leaving it.
+const SHARE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 6.6h-.9a1.3 1.3 0 0 0-1.3 1.3v5a1.3 1.3 0 0 0 1.3 1.3h7.4a1.3 1.3 0 0 0 1.3-1.3v-5a1.3 1.3 0 0 0-1.3-1.3h-.9M8 9.8V1.8M5.5 4.2 8 1.7l2.5 2.5" /></svg>';
 
 const LAYER_MARKUP = `
 <dialog class="look" aria-labelledby="title">
@@ -352,7 +456,18 @@ const LAYER_MARKUP = `
   </header>
   <div class="body"><ol class="versions"></ol></div>
   <div class="dare" hidden><p class="line"></p><button class="send" type="button"></button><p class="status" role="status"></p></div>
-  <footer><a class="guide"></a><a class="all" href="/"></a><a class="compare" href="/models.html"></a></footer>
+  <footer><a class="guide"></a><a class="all" href="/"></a><a class="compare" href="/models.html"></a><button class="how-link" type="button" hidden></button></footer>
+</dialog>
+<dialog class="look how" aria-labelledby="how-title">
+  <header class="block">
+    <p class="sign"><a href="/">What the Ai</a></p>
+    <h2 id="how-title" tabindex="-1"></h2>
+    <p class="subtitle"></p>
+    <button class="close" type="button">${CLOSE_ICON}</button>
+  </header>
+  <div class="body"><ol class="steps"></ol></div>
+  <p class="note"></p>
+  <template class="share">${SHARE_ICON}</template>
 </dialog>
 <div class="next look" popover="manual">
   <div class="card">
@@ -379,6 +494,8 @@ const dayName = (day, lang) => new Intl.DateTimeFormat(lang, { day: "numeric", m
 function defineLayer(edition, device) {
   if (customElements.get(LAYER)) return;
   const current = edition.versions.find((version) => version.path === edition.here);
+  /** An iPhone, where the whole screen is had from the Home Screen: the line-up says how for as long as that is so. */
+  const viaHome = wayToFill({ framed: FRAMED }) === "home";
   const played = (version) => device.played(version.path, version.board);
   /** The edition's board, where a result on it can be dared with (js/common/dare.js). */
   const board = current.board && dareable(BOARDS[current.board]) ? BOARDS[current.board] : null;
@@ -397,7 +514,8 @@ function defineLayer(edition, device) {
         const $ = (selector) => root.querySelector(selector);
         this.el = { dialog: $("dialog"), title: $("h2"), subtitle: $(".subtitle"), close: $(".close"), versions: $(".versions"), guide: $(".guide"), all: $(".all"), compare: $(".compare"),
           next: $(".next"), take: $(".take"), picture: $(".pic img"), line: $(".say strong"), more: $(".say span"), away: $(".away"), send: $(".card .send"),
-          dare: $(".dare"), dareLine: $(".dare .line"), dareSend: $(".dare .send"), dareStatus: $(".dare .status") }; // prettier-ignore
+          dare: $(".dare"), dareLine: $(".dare .line"), dareSend: $(".dare .send"), dareStatus: $(".dare .status"),
+          howLink: $(".how-link"), how: $("dialog.how"), howTitle: $(".how h2"), howLead: $(".how .subtitle"), howClose: $(".how .close"), howSteps: $(".how .steps"), howNote: $(".how .note"), share: $("template.share") }; // prettier-ignore
         /** The dare the visitor arrived on, the one the card would send, and the one the line-up would. */
         this.dare = null;
         this.toSend = null;
@@ -411,15 +529,24 @@ function defineLayer(edition, device) {
         if (FRAMED) for (const link of [$(".sign a"), this.el.guide, this.el.all, this.el.compare]) link.target = "_top";
         const { dialog } = this.el;
         this.el.close.addEventListener("click", () => dialog.close());
-        // A press on the dimmed page around the sheet closes it, as in the rankings.
-        const outside = (event) => {
-          const box = dialog.getBoundingClientRect();
-          return event.target === dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
-        };
-        let pressedOutside = false;
-        dialog.addEventListener("pointerdown", (event) => (pressedOutside = outside(event)));
-        dialog.addEventListener("click", (event) => pressedOutside && outside(event) && dialog.close());
+        this.el.howClose.addEventListener("click", () => this.el.how.close());
+        // A press on the dimmed page around a sheet closes it, as in the rankings.
+        for (const sheet of [dialog, this.el.how]) {
+          const outside = (event) => {
+            const box = sheet.getBoundingClientRect();
+            return event.target === sheet && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
+          };
+          let pressedOutside = false;
+          sheet.addEventListener("pointerdown", (event) => (pressedOutside = outside(event)));
+          sheet.addEventListener("click", (event) => pressedOutside && outside(event) && sheet.close());
+        }
         dialog.addEventListener("close", () => this.opener?.focus?.());
+        this.el.how.addEventListener("close", () => this.howOpener?.focus?.());
+        this.el.howLink.addEventListener("click", () => {
+          const opener = this.opener;
+          dialog.close();
+          this.howFull(opener);
+        });
         this.el.away.addEventListener("click", () => {
           // "No thanks" is said to the offer of another version. A dare is only put away.
           if (this.el.take.hasAttribute("href")) declined(true);
@@ -515,8 +642,41 @@ function defineLayer(edition, device) {
         Object.assign(this.el.guide, { href: edition.hub, textContent: text.guide(edition.app) });
         this.el.all.textContent = text.all;
         this.el.compare.textContent = text.compare;
+        Object.assign(this.el.howLink, { hidden: !viaHome, textContent: text.howTitle(namesIPhone()) });
         if (!dialog.open) dialog.showModal();
         this.el.title.focus();
+      }
+
+      /**
+       * Says how an iPhone gets the whole screen: by putting the site on the
+       * Home Screen, in three steps. Nothing here does it for the visitor: a
+       * page cannot.
+       */
+      howFull(opener = null) {
+        const text = words();
+        const { how } = this.el;
+        const iphone = namesIPhone();
+        this.setAttribute("theme", theme());
+        this.putAway();
+        this.howOpener = opener;
+        this.el.howTitle.textContent = text.howTitle(iphone);
+        this.el.howLead.textContent = text.howLead(iphone);
+        this.el.howClose.setAttribute("aria-label", text.close);
+        this.el.howSteps.replaceChildren(
+          ...text.howSteps.map((step) => {
+            const item = document.createElement("li");
+            const says = document.createElement("span");
+            // Where a step names the sign for "Share", it shows it.
+            const [before, after] = step.split("{share}");
+            says.append(before);
+            if (after !== undefined) says.append(this.el.share.content.firstElementChild.cloneNode(true), after);
+            item.append(says);
+            return item;
+          }),
+        );
+        this.el.howNote.textContent = text.howNote;
+        if (!how.open) how.showModal();
+        this.el.howTitle.focus();
       }
 
       /**
@@ -666,7 +826,7 @@ export function start({ doc = document, device = createDevice() } = {}) {
   defineLayer(edition, device);
   const layer = doc.createElement(LAYER);
   (doc.body ?? doc.documentElement).append(layer);
-  defineSign(edition, layer);
+  defineSign(edition, layer, device);
   if (!doc.querySelector(SIGN)) {
     const sign = doc.createElement(SIGN);
     sign.setAttribute("float", "");
@@ -694,6 +854,10 @@ export function start({ doc = document, device = createDevice() } = {}) {
       layer.challenge(dare);
     });
   }
+
+  // The site can be put on a Home Screen as an app. A browser that would offer that by itself, in a bar
+  // across the game, is asked not to: the offer stays in its menu, as on the site's own pages (js/site.js).
+  addEventListener("beforeinstallprompt", (event) => event.preventDefault());
 
   // Whatever is pressed outside the sign is the edition's: the first press
   // means it is being played, and any press puts the next card away.

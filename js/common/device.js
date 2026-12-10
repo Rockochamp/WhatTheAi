@@ -177,6 +177,16 @@ export function createDevice({ storage = browserStorage(), now = () => Date.now(
         if (!note.asked.includes(poll)) note.asked = [...note.asked, poll].slice(-WISHES_KEPT);
       });
     },
+    /** Whether this device was already told something the site says once ("full-screen"). Kept in the same list as what it was asked. */
+    wasTold(what) {
+      return read().asked.includes(`told/${what}`);
+    },
+    /** It has been told now. */
+    setTold(what) {
+      update((note) => {
+        if (!note.asked.includes(`told/${what}`)) note.asked = [...note.asked, `told/${what}`].slice(-WISHES_KEPT);
+      });
+    },
     /** The versions nobody built yet that this device asked for ("kenai/gpt"). */
     get wishes() {
       return read().wishes;
