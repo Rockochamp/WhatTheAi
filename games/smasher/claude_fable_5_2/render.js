@@ -33,8 +33,8 @@ const LOOKS = {
   styrofoam: { metal: 0, room: 0.6, bump: 1.3, vary: 0.03, warm: -0.012, dust: [0.97, 0.98, 0.99], crumbs: true },
   wood: { metal: 0, room: 0.35, bump: 1.0, vary: 0.13, warm: 0.05, dust: [0.74, 0.58, 0.38] },
   concrete: { metal: 0, room: 0.3, bump: 1.2, vary: 0.09, warm: 0.012, dust: [0.63, 0.63, 0.61] },
-  steel: { metal: 1, room: 1.5, bump: 0.7, vary: 0.05, warm: 0.0, dust: [0.5, 0.52, 0.55], sparks: [1.0, 0.72, 0.28] },
-  gold: { metal: 1, room: 1.55, bump: 0.6, vary: 0.03, warm: 0.02, dust: [0.8, 0.62, 0.25], sparks: [1.0, 0.86, 0.45] },
+  steel: { metal: 1, room: 1.0, gloss: 0.45, bump: 0.45, vary: 0.05, warm: 0.0, dust: [0.5, 0.52, 0.55], sparks: [1.0, 0.72, 0.28] },
+  gold: { metal: 1, room: 1.0, gloss: 0.4, bump: 0.38, vary: 0.03, warm: 0.02, dust: [0.8, 0.62, 0.25], sparks: [1.0, 0.86, 0.45] },
 };
 
 /** A small seedable generator, so that a wall looks the same every time it is laid. */
@@ -149,6 +149,9 @@ export class Stage {
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(this.#room(), 0.03).texture;
     scene.environmentIntensity = 0.62;
+    // A metal shows nothing of itself, only what is around it. On white paper under an even light that
+    // is white and nothing else, so steel and gold mirror a studio instead: see #studio.
+    this.studio = pmrem.fromScene(this.#studio(), 0.012).texture;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(24, 1, 0.5, 400);
@@ -216,6 +219,56 @@ export class Stage {
     // dark uprights before and beside the stage: without something dark to mirror, a metal looks like plastic
     for (const [x, z, w] of [[-14, 36, 5], [9, 38, 3], [30, 30, 6], [-36, 10, 7]]) lamp(w, 70, 0.04, [x, 0, z]);
     return room;
+  }
+
+  /**
+   * What steel and gold mirror: the paper under them and behind them, a dark room above, and lamps as a
+   * photographer sets them up for metal: long strips, so that a line of light lies across a wall of
+   * blocks and runs over a block that turns, and dark boards, so that there is something for the
+   * bright to stand against. Like the room, it is never seen itself.
+   */
+  #studio() {
+    const studio = new THREE.Scene();
+    studio.add(
+      new THREE.Mesh(
+        new THREE.SphereGeometry(60, 64, 32),
+        new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          vertexShader: "varying vec3 vWay; void main() { vWay = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+          fragmentShader: `varying vec3 vWay;
+            // 1 on a line at a height (an angle above the horizon), fading to nothing half a width to either side
+            float strip(float up, float at, float reach) { return 1.0 - smoothstep(reach * 0.35, reach, abs(up - at)); }
+            void main() {
+              vec3 way = normalize(vWay);
+              float up = asin(clamp(way.y, -1.0, 1.0));
+              float front = way.z; // 1 towards whoever looks at the stage, -1 behind it
+              float around = atan(way.x, way.z);
+              // under the horizon the paper, as a metal sees it: dim towards its far edge, bright only straight below
+              float paper = 0.11 + 0.5 * (1.0 - smoothstep(-0.8, -0.3, up));
+              // above it a dark room that gets lighter to its ceiling
+              float room = mix(0.04, 0.7, smoothstep(0.55, 1.25, up));
+              float light = up < 0.0 ? paper : room;
+              // behind the stage the sheet stands up, white, as high as it goes: the tops of the blocks show it
+              light = mix(light, 0.6, smoothstep(0.15, 0.6, -front) * (1.0 - smoothstep(0.4, 0.62, up)) * step(0.0, up));
+              // Strips of light in front of the stage, low, where the faces of a wall look: a narrow one that
+              // lays a bright line across them, and a broad soft one under it.
+              float ahead = smoothstep(-0.1, 0.5, front);
+              light += 2.0 * strip(up, -0.15, 0.045) * ahead;
+              light += 0.5 * strip(up, -0.31, 0.15) * ahead;
+              // a high one for whatever turns, and one behind for the tops
+              light += 5.0 * strip(up, 0.55, 0.09) * smoothstep(-0.5, 0.2, front);
+              light += 1.2 * strip(up, 0.24, 0.05) * smoothstep(0.2, 0.7, -front);
+              // dark boards to the left and right of whoever looks: what a turning block passes on its way to the light
+              float board = max(strip(around, 1.05, 0.2), strip(around, -1.25, 0.26)) * (1.0 - smoothstep(0.55, 0.75, abs(up)));
+              light *= mix(1.0, 0.12, board);
+              // where the light comes from, upper left in front
+              light += 16.0 * smoothstep(0.955, 0.99, dot(way, normalize(vec3(-0.42, 0.72, 0.55))));
+              gl_FragColor = vec4(vec3(1.0, 0.99, 0.975) * light, 1.0);
+            }`,
+        }),
+      ),
+    );
+    return studio;
   }
 
   /* ------------------------------------------------------------ the paper */
@@ -530,7 +583,9 @@ export class Stage {
     const material = this.#blockMaterial();
     Object.assign(material, pictures);
     material.metalness = look.metal;
+    material.envMap = look.metal ? this.studio : null; // a metal mirrors the studio, everything else is lit by the room
     material.envMapIntensity = look.room;
+    material.roughness = look.gloss ?? 1;
     material.normalScale.setScalar(look.bump);
     material.needsUpdate = true;
     if (this.blocks) this.#dress();
@@ -691,7 +746,7 @@ export class Stage {
         fragmentShader: `varying vec3 vColor; varying float vAlpha;
           void main() {
             float d = length(gl_PointCoord - 0.5);
-            float a = smoothstep(0.5, 0.12, d) * vAlpha;
+            float a = (1.0 - smoothstep(0.12, 0.5, d)) * vAlpha;
             if (a < 0.004) discard;
             gl_FragColor = vec4(vColor, a);
             #include <colorspace_fragment>

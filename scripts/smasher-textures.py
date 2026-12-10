@@ -183,14 +183,14 @@ def steel():
     """Mild steel, ground: the brushing runs along the block, with islands of dark mill scale and scratches."""
     brush = noise(31, beta=0.9, stretch=(120, 1), low=10)
     streak = noise(32, beta=1.6, stretch=(24, 1))
-    scale = smooth(0.70, 0.90, noise(33, beta=2.4, stretch=(2, 1)))  # where the dark skin of the rolling mill is left
+    scale = smooth(0.80, 0.95, noise(33, beta=2.4, stretch=(2, 1)))  # where the dark skin of the rolling mill is left: a few islands
     scratch = lines(34, 46, (24, 220), mostly_along=0.0, spread=0.5) + 0.7 * lines(35, 14, (60, 300), spread=np.pi)
     scratch = np.clip(ndimage.gaussian_filter(scratch, 0.45) * 1.6, 0, 1)
     pit = smooth(0.93, 0.99, noise(36, beta=0.3, low=50)) * scale
-    colour = np.ones((N, N, 3)) * np.array([0.56, 0.57, 0.585])
+    colour = np.ones((N, N, 3)) * np.array([0.60, 0.61, 0.625])
     colour *= (0.90 + 0.14 * brush)[..., None]
     colour *= (0.94 + 0.10 * streak)[..., None]
-    colour = blend(colour, (0.26, 0.28, 0.32), scale * 0.8)
+    colour = blend(colour, (0.30, 0.32, 0.36), scale * 0.55)
     colour = blend(colour, (0.72, 0.73, 0.74), scratch * 0.55)
     colour *= (1 - 0.35 * pit)[..., None]
     height = 0.5 * brush + 0.2 * streak - 0.9 * scratch + 0.45 * scale - 0.8 * pit
@@ -228,7 +228,7 @@ def gold():
     cloud = noise(53, beta=2.6)
     pit = smooth(0.955, 0.995, noise(54, beta=0.5, low=28))
     polish = np.clip(ndimage.gaussian_filter(lines(55, 30, (40, 260), mostly_along=0.35, spread=0.35), 0.5) * 1.5, 0, 1)
-    colour = np.ones((N, N, 3)) * np.array([1.0, 0.71, 0.29])
+    colour = np.ones((N, N, 3)) * np.array([1.0, 0.64, 0.20])  # a little deeper than gold's own colour: in a pile, gold mirrors gold
     colour *= (0.90 + 0.14 * cloud)[..., None]
     colour *= (0.95 + 0.08 * skin)[..., None]
     colour = blend(colour, (0.62, 0.36, 0.10), pit * 0.7)

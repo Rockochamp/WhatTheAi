@@ -105,7 +105,11 @@ real walls, with the same engine and the same steps as the page.
   rings, fibres and a knot for the wood, clouds of cement, sand and air holes
   for the concrete, brushing, mill scale and scratches for the steel, the
   beads of expanded polystyrene, the skin of cast gold. Each is seeded and
-  repeats without a seam, and every block shows another part of it.
+  repeats without a seam, and every block shows another part of it. A metal
+  shows nothing of itself, only what is around it, and on white paper that
+  would be white: so steel and gold mirror a studio of strip lights and dark
+  boards (`#studio` in `render.js`), which lays a line of light across a
+  wall and lets a block flash as it turns.
 - **Sounds** are made on the spot: every material has its own voice.
 
 Nothing is fetched from another site while the game runs.
