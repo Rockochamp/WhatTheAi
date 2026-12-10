@@ -146,13 +146,11 @@ export class Stage {
     scene.background = new THREE.Color(PAPER);
     // What the blocks mirror and are lit by from all round: a bright room with the paper under it,
     // a large lamp to the upper left where the light comes from, and a few dark things for a metal to show.
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(this.#room(), 0.03).texture;
     scene.environmentIntensity = 0.62;
-    // A metal shows nothing of itself, only what is around it. On white paper under an even light that
-    // is white and nothing else, so steel and gold mirror a studio instead: see #studio.
-    this.studio = pmrem.fromScene(this.#studio(), 0.012).texture;
-    pmrem.dispose();
+    this.#surroundings();
+    // A phone takes the picture's memory away when the page lies in the background for long. three.js
+    // puts back what it drew from; what was drawn into, the surroundings, has to be made again.
+    canvas.addEventListener("webglcontextrestored", () => this.#surroundings());
 
     this.camera = new THREE.PerspectiveCamera(24, 1, 0.5, 400);
     this.turn = 0.25; // the camera stands to the left of what it shows, by this angle,
@@ -185,6 +183,24 @@ export class Stage {
     this.toy = null;
     this.capacity = 0;
     this.resize();
+  }
+
+  /**
+   * What the blocks mirror and are lit by from all round: the room, and for steel and gold a studio. A
+   * metal shows nothing of itself, only what is around it, and on white paper under an even light that
+   * is white and nothing else: see #studio.
+   */
+  #surroundings() {
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const before = [this.scene.environment, this.studio];
+    this.scene.environment = pmrem.fromScene(this.#room(), 0.03).texture;
+    this.studio = pmrem.fromScene(this.#studio(), 0.012).texture;
+    pmrem.dispose();
+    for (const texture of before) texture?.dispose();
+    if (this.blockMaterial?.envMap) {
+      this.blockMaterial.envMap = this.studio;
+      this.blockMaterial.needsUpdate = true;
+    }
   }
 
   /** The room around the stage, as the blocks see it. It is never seen itself. */
