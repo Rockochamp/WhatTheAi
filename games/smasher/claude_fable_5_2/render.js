@@ -358,12 +358,24 @@ export class Stage {
     const W = wall.width, H = wall.height;
     const u = clamp(Math.max(H, W * 0.6), 0.5, 3.2); // how large the writing is: it grows with the wall, within reason
     const stroke = clamp(0.012 * u, 0.008, 0.03), dash = clamp(0.09 * u, 0.05, 0.22), size = 0.16 * u + 0.03;
-    // What it is stands in the middle over the wall, and is often wider than the wall: by about this much on either side.
-    const over = Math.max(0, ((words.title?.length ?? 0) * size * 1.12 * 0.6 - W) / 2);
-    // Its height is written on the side it will be hit from, where the paper is free anyway, so that
-    // nothing has to be shown beyond the wall and the picture can be that much closer.
-    const pad = 0.2 * u, left = Math.max(1.5 * u + 0.5, over + 0.15 * u), right = Math.max(0.2 * u, over + 0.15 * u), top = 1.05 * u + 0.25;
-    this.planReach = right; // how far the drawing goes beyond the wall, for whoever aims the camera
+    // What it is stands in the middle over the wall. Where that is wider than the wall it is written in
+    // two lines, broken at the space nearest its middle; a small wall is still narrower than its name,
+    // by about `over` on either side.
+    const letter = size * 1.12 * 0.6; // about how wide a letter of it is written
+    let lines = [words.title ?? ""];
+    if (lines[0].length * letter > W + 0.3 * u && lines[0].includes(" ")) {
+      const all = lines[0];
+      let cut = -1;
+      for (let i = all.indexOf(" "); i >= 0; i = all.indexOf(" ", i + 1)) if (cut < 0 || Math.abs(i - all.length / 2) < Math.abs(cut - all.length / 2)) cut = i;
+      lines = [all.slice(0, cut), all.slice(cut + 1)];
+    }
+    const over = Math.max(0, (Math.max(...lines.map((line) => line.length)) * letter - W) / 2);
+    // Its height is written on the side it will be hit from, along the line that measures it, as on a
+    // drawing: so nothing has to be shown beyond the wall, the picture can be that much closer, and
+    // the number is out of the way of a toy that comes flying.
+    const pad = 0.2 * u, beside = pad + size * 1.5;
+    const left = Math.max(beside + 0.1 * u, over + 0.15 * u), right = Math.max(0.2 * u, over + 0.15 * u), top = 1.05 * u + 0.25 + (lines.length - 1) * size * 1.4;
+    this.planReach = { left: Math.max(beside, over), right: Math.max(0.2 * u, over) }; // how far the drawing goes beyond the wall on either side, for whoever aims the camera
     const wide = left + W + right, high = H + top;
     const scale = Math.min(300, 2048 / wide, 2048 / high);
     const canvas = this.planCanvas;
@@ -382,9 +394,9 @@ export class Stage {
     draw.text(words.width, W / 2, H + pad + size * 0.8, { size });
     // its height, beside it
     draw.span(-pad, 0, -pad, H, 0.05 * u, { width: stroke });
-    draw.text(words.height, -pad - size * 0.45, H / 2, { size, align: "right" });
+    draw.text(words.height, -pad - size * 0.8, H / 2, { size, turn: Math.PI / 2 });
     // and what it is, above that
-    draw.text(words.title, W / 2, H + pad + size * 2.25, { size: size * 1.12, weight: 700 });
+    lines.forEach((line, i) => draw.text(line, W / 2, H + pad + size * 2.25 + (lines.length - 1 - i) * size * 1.4, { size: size * 1.12, weight: 700 }));
     ctx.restore();
     const material = this.plan.material;
     material.map?.dispose();

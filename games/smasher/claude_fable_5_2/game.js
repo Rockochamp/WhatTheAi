@@ -357,7 +357,7 @@ function wholeScene() {
   const u = clamp(Math.max(wall.height, wall.width * 0.6), 0.5, 3.2);
   const pulled = state === "aim" || state === "throw" ? pulling.power : 0;
   const reach = 0.3 + SLING.pull * pulled + Math.max(...toyOf(plan.toy).size) * 0.55; // how far back the toy's far end is
-  return { x0: -reach, x1: wallX + wall.width + (stage?.planReach ?? 0.5) + 0.15, y0: -0.25, y1: Math.max(wall.height + 0.75 * u + 0.5, SLING.y + 1.5) };
+  return { x0: -reach, x1: wallX + wall.width + (stage?.planReach?.right ?? 0.5) + 0.2, y0: -0.25, y1: Math.max(wall.height + 0.9 * u + 0.5, SLING.y + 1.5) };
 }
 
 function applyLanguage() {
@@ -436,10 +436,12 @@ function tickBuild(dt) {
     $("laid").textContent = figure(b.laid);
     if (!reduced && b.laid - before >= 3) stage.jolt(0.012);
   }
-  // the camera stays on what is being built, and steps back as it grows
+  // The camera stays on what is being built, and steps back as it grows. To either side it shows what
+  // is written round the wall: its height to the left, and whatever of its name is wider than it is.
   const rows = Math.max(1, Math.ceil(b.laid / smash.wall.cols));
   const high = Math.max(1.5, rows * BLOCK + 1.0), reach = Math.max(smash.wall.width, 1.6);
-  stage.look({ x0: smash.wallX - 0.8, x1: smash.wallX + reach + 0.8, y0: -0.2, y1: high }, { closest: 460 });
+  const { left = 0.5, right = 0.5 } = stage.planReach ?? {};
+  stage.look({ x0: smash.wallX - left - 0.12, x1: smash.wallX + reach + right + 0.12, y0: -0.2, y1: high }, { closest: 460 });
   if (b.clock >= b.ends) {
     sfx.built();
     startAim();
