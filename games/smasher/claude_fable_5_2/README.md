@@ -24,8 +24,10 @@ The four boxes of the plan's flow are the game.
    arrow keys and press Space). The further the pull, the faster the throw:
    half of the screen's shorter side is all of the sling, and all of the
    sling is several hundred km/h. A pull straight back goes at the middle of
-   the wall; the finger's way up or down from there raises or lowers it. The
-   pen draws where the throw will go and how fast the toy will leave.
+   the wall's face, however hard it is; back and down goes higher up the
+   wall and back and up lower, an eighth of a turn reaching its top or its
+   foot, and a steeper pull down goes over it. The pen draws where the throw
+   will go and how fast the toy will leave.
 
 A toy at 800 km/h is in the wall three hundredths of a second after it was
 let go, so time is shown as slowly as the eye needs: nothing near the wall

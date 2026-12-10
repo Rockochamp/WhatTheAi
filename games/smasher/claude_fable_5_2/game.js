@@ -485,11 +485,17 @@ function letGo() {
   setState("throw");
   showHud();
 }
-const LEAN = 0.6; // how much of the finger's straying from level the sling follows
-/** The elevation at which a pull this long meets the middle of the wall; where it does not reach that far, the one that gets furthest. */
-function level(power) {
-  const pull = clamp(power, SLING.least, 1);
-  return aimAt(smash.toyKind, smash.wallX + 0.05, Math.max(0.15, smash.wall.height * 0.5), pull) ?? 0.62;
+/**
+ * The elevation a pull of this length asks for. A pull straight back is a throw at the middle of the wall's
+ * face, however hard: a fast one flies level and a slow one has to be lobbed, and the sling leans as that
+ * takes. `lean` is how far the finger strays from straight back, in radians: back and down is higher up the
+ * wall, back and up lower, and an eighth of a turn reaches its top or its foot. Further down than that goes
+ * over the wall. Where the pull does not reach that far, it is the throw that gets furthest.
+ */
+function aimFor(power, lean) {
+  const high = smash.wall.height, middle = Math.max(0.15, high / 2), part = lean / (Math.PI / 4);
+  const y = part > 1 ? high + (part - 1) * 8 : part > 0 ? middle + part * Math.max(0, high - 0.05 - middle) : middle + Math.max(part, -1) * (middle - 0.1);
+  return aimAt(smash.toyKind, smash.wallX + 0.05, y, clamp(power, SLING.least, 1)) ?? 0.62;
 }
 /** The keyboard's aim: the first key sets a throw that meets the wall, the arrows change it. */
 function keyAim(dPower, dAngle) {
@@ -748,6 +754,7 @@ function frame(now) {
   if (!stage) return;
   let pace = 3.2;
   const seconds = now / 1000;
+  if (state !== "throw") stage.tempo = 1; // only a throw slows the stage's own time
   if (state === "plan") {
     // the toy waits in the pouch and looks about
     const kind = toyOf(plan.toy);
@@ -757,7 +764,6 @@ function frame(now) {
     stage.placeSling(SLING.x - 0.12, y, angle, Math.max(...kind.size) * 0.3);
     stage.look(wholeScene());
   } else if (smash) {
-    if (state !== "throw") stage.tempo = 1;
     if (state === "build") tickBuild(dt);
     else if (state === "aim") tickAim(dt);
     else if (state === "throw") {
@@ -800,12 +806,8 @@ function wire() {
     const full = Math.min(240, Math.min(innerWidth, innerHeight) * 0.5);
     const dx = (e.clientX - pulling.x) / full, dy = (e.clientY - pulling.y) / full;
     const power = Math.hypot(dx, dy);
-    // A pull straight back is a throw at the middle of the wall, however hard: a fast one flies level and
-    // a slow one has to be lobbed, and the sling leans as that takes. Pulled back and down, it goes higher,
-    // back and up, lower: by a little more than half of how far the finger strays from level. A pull
-    // forward is no pull.
-    const lean = Math.atan2(dy, -dx);
-    setPull(dx > 0.2 * power ? 0 : power, power < 0.02 ? pulling.angle : level(power) + LEAN * lean);
+    // How far back says how hard, and which way where on the wall (aimFor). A pull forward is no pull.
+    setPull(dx > 0.2 * power ? 0 : power, power < 0.02 ? pulling.angle : aimFor(power, Math.atan2(dy, -dx)));
     $("hint").textContent = t("pull");
   });
   const up = (e) => {
