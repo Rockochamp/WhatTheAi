@@ -357,7 +357,13 @@ export class Stage {
   showPlan(wall, x, words) {
     const W = wall.width, H = wall.height;
     const u = clamp(Math.max(H, W * 0.6), 0.5, 3.2); // how large the writing is: it grows with the wall, within reason
-    const pad = 0.2 * u, left = 0.25 * u, right = 1.5 * u + 0.5, top = 1.05 * u + 0.25;
+    const stroke = clamp(0.012 * u, 0.008, 0.03), dash = clamp(0.09 * u, 0.05, 0.22), size = 0.16 * u + 0.03;
+    // What it is stands in the middle over the wall, and is often wider than the wall: by about this much on either side.
+    const over = Math.max(0, ((words.title?.length ?? 0) * size * 1.12 * 0.6 - W) / 2);
+    // Its height is written on the side it will be hit from, where the paper is free anyway, so that
+    // nothing has to be shown beyond the wall and the picture can be that much closer.
+    const pad = 0.2 * u, left = Math.max(1.5 * u + 0.5, over + 0.15 * u), right = Math.max(0.2 * u, over + 0.15 * u), top = 1.05 * u + 0.25;
+    this.planReach = right; // how far the drawing goes beyond the wall, for whoever aims the camera
     const wide = left + W + right, high = H + top;
     const scale = Math.min(300, 2048 / wide, 2048 / high);
     const canvas = this.planCanvas;
@@ -368,7 +374,6 @@ export class Stage {
     ctx.save();
     ctx.translate(left * scale, 0);
     const draw = pen(ctx, scale, canvas.height, 5);
-    const stroke = clamp(0.012 * u, 0.008, 0.03), dash = clamp(0.09 * u, 0.05, 0.22), size = 0.16 * u + 0.03;
     draw.line(0, 0, 0, H, { width: stroke, dash });
     draw.line(0, H, W, H, { width: stroke, dash });
     draw.line(W, H, W, 0, { width: stroke, dash });
@@ -376,10 +381,10 @@ export class Stage {
     draw.span(0, H + pad, W, H + pad, 0.05 * u, { width: stroke });
     draw.text(words.width, W / 2, H + pad + size * 0.8, { size });
     // its height, beside it
-    draw.span(W + pad, 0, W + pad, H, 0.05 * u, { width: stroke });
-    draw.text(words.height, W + pad + size * 0.45, H / 2, { size, align: "left" });
+    draw.span(-pad, 0, -pad, H, 0.05 * u, { width: stroke });
+    draw.text(words.height, -pad - size * 0.45, H / 2, { size, align: "right" });
     // and what it is, above that
-    draw.text(words.title, 0, H + pad + size * 2.25, { size: size * 1.12, align: "left", weight: 700 });
+    draw.text(words.title, W / 2, H + pad + size * 2.25, { size: size * 1.12, weight: 700 });
     ctx.restore();
     const material = this.plan.material;
     material.map?.dispose();

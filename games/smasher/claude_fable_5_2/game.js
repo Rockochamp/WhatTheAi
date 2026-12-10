@@ -348,11 +348,16 @@ function drawPlan() {
   drawn = key;
   stage.showPlan(wall, wallX, { title, width: metres(wall.width), height: metres(wall.height) });
 }
-/** What the camera looks at while the sling is aimed: the sling, with room to pull it back, and the whole wall with what is written round it. */
+/**
+ * What the camera looks at while the sling is aimed: the sling, with the room the pull takes at this
+ * moment, and the whole wall with what is written round it. So the picture is as close as it can be,
+ * and steps back as the sling is drawn back.
+ */
 function wholeScene() {
   const u = clamp(Math.max(wall.height, wall.width * 0.6), 0.5, 3.2);
-  const reach = SLING.pull + Math.max(...toyOf(plan.toy).size) * 0.55 + 0.15; // how far back the toy's far end gets
-  return { x0: -reach, x1: wallX + wall.width + 0.9 * u + 0.7, y0: -0.25, y1: Math.max(wall.height + 0.75 * u + 0.5, SLING.y + 1.5) };
+  const pulled = state === "aim" || state === "throw" ? pulling.power : 0;
+  const reach = 0.3 + SLING.pull * pulled + Math.max(...toyOf(plan.toy).size) * 0.55; // how far back the toy's far end is
+  return { x0: -reach, x1: wallX + wall.width + (stage?.planReach ?? 0.5) + 0.15, y0: -0.25, y1: Math.max(wall.height + 0.75 * u + 0.5, SLING.y + 1.5) };
 }
 
 function applyLanguage() {
