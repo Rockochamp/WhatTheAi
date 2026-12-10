@@ -7,7 +7,7 @@ import {
   rankings,
   player,
   bindNameField,
-} from "./records.js?v=8";
+} from "./records.js?v=9";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("core");

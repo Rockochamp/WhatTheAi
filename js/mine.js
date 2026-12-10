@@ -13,7 +13,7 @@
 import { ask, isLiveSite } from "./common/api.js?v=1";
 import { createDevice, dayKey } from "./common/device.js?v=3";
 import { count, screenOf, visitOf } from "./common/count.js?v=2";
-import { BOARDS } from "./rankings/boards.js?v=3";
+import { BOARDS } from "./rankings/boards.js?v=4";
 import { hasOneBest, orderOf, resultOf } from "./rankings/result.js?v=1";
 
 const figure = new Intl.NumberFormat("en-US");

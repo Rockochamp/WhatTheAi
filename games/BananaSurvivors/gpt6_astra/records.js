@@ -3,7 +3,7 @@
 // (js/rankings). Only the list of this browser tab's rounds, which numbers
 // the runs, is kept here.
 import { createRankings, player, bindNameField, isLiveSite } from "../../../js/rankings/rankings.js?v=6";
-import { BOARDS } from "../../../js/rankings/boards.js?v=3";
+import { BOARDS } from "../../../js/rankings/boards.js?v=4";
 
 export const BOARD = BOARDS["banana_survivors/gpt6_astra"];
 export const SESSION_KEY = "banana_astra_session_v3",

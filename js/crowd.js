@@ -13,7 +13,7 @@
 // nothing. Every link works without this file.
 import { ask, isLiveSite } from "./common/api.js?v=1";
 import { createDevice } from "./common/device.js?v=3";
-import { BOARDS } from "./rankings/boards.js?v=3";
+import { BOARDS } from "./rankings/boards.js?v=4";
 import { ANONYMOUS, cleanName, nameAllowed } from "./rankings/names.js?v=2";
 import { resultOf } from "./rankings/result.js?v=1";
 

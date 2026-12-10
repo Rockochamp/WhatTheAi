@@ -28,7 +28,7 @@
 import { createDevice, dayKey, nextVersion, pathOf, readsVersion } from "../common/device.js?v=3";
 import { count, screenOf, visitOf } from "../common/count.js?v=2";
 import { dareLink, dareOf, dareable, readDare, standing, targetOf } from "../common/dare.js?v=1";
-import { BOARDS } from "../rankings/boards.js?v=3";
+import { BOARDS } from "../rankings/boards.js?v=4";
 import { orderOf, resultOf } from "../rankings/result.js?v=1";
 import { BODY, DISPLAY, KEPT_INSIDE, inkOn, theme, wantFonts } from "../rankings/panel.js?v=4";
 

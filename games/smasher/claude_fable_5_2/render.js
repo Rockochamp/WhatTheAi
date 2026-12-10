@@ -1,0 +1,1001 @@
+// Project Smasher — Claude Fable 5.2 edition. The picture.
+//
+// The game began as a plan drawn with a ballpoint pen on a sheet of paper, and
+// that is where it is played: on the paper. The floor and the wall behind are
+// the sheet, and everything written on it (the outline of the wall to build,
+// its measurements, the metres along the floor, the path a throw will take)
+// is drawn the way the plan was, in blue pen. On the paper stands what is
+// real: the toys, which are photos of the real ones raised into a relief, and
+// the blocks, lit and shadowed as the materials they are made of.
+//
+// Drawn with three.js (lib/three.bundle.js). Nothing here decides anything:
+// the rules and the physics are in sim.js, and this file shows what they say.
+import * as THREE from "./lib/three.bundle.js?v=1";
+import { BLOCK, SLING, TOYS, MATERIALS } from "./sim.js?v=1";
+
+/** The pen. */
+export const INK = "#2440b3";
+const PAPER = "#e8e8e3";
+/** The sheet behind the blocks stands this far behind their middle, in metres. */
+const BACK = -0.62;
+/** How far the sling's two prongs stand apart, to the front and to the back. */
+const PRONG = 0.46;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/**
+ * How each material is drawn, beyond its three pictures: whether it is a
+ * metal, how much of the room it mirrors, how much one block differs from the
+ * next, and what comes off it when it is hit: dust of its own colour, or
+ * sparks.
+ */
+const LOOKS = {
+  styrofoam: { metal: 0, room: 0.6, bump: 1.3, vary: 0.03, warm: -0.012, dust: [0.97, 0.98, 0.99], crumbs: true },
+  wood: { metal: 0, room: 0.35, bump: 1.0, vary: 0.13, warm: 0.05, dust: [0.74, 0.58, 0.38] },
+  concrete: { metal: 0, room: 0.3, bump: 1.2, vary: 0.09, warm: 0.012, dust: [0.63, 0.63, 0.61] },
+  steel: { metal: 1, room: 1.0, gloss: 0.45, bump: 0.45, vary: 0.05, warm: 0.0, dust: [0.5, 0.52, 0.55], sparks: [1.0, 0.72, 0.28] },
+  gold: { metal: 1, room: 1.0, gloss: 0.4, bump: 0.38, vary: 0.03, warm: 0.02, dust: [0.8, 0.62, 0.25], sparks: [1.0, 0.86, 0.45] },
+};
+
+/** A small seedable generator, so that a wall looks the same every time it is laid. */
+function dice(seed) {
+  let a = seed >>> 0 || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ------------------------------------------------------------------ the pen */
+
+/**
+ * Draws on a canvas the way a hand does with a ballpoint: lines that are not
+ * quite straight, drawn once, a little heavier where the pen slows down.
+ * Everything is given in metres; `scale` is pixels per metre and `flip` the
+ * canvas height, so that y points up as it does on the stage.
+ */
+function pen(ctx, scale, height, seed = 7) {
+  const rnd = dice(seed);
+  const X = (x) => x * scale, Y = (y) => height - y * scale;
+  ctx.strokeStyle = INK;
+  ctx.fillStyle = INK;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const self = {
+    line(x1, y1, x2, y2, { width = 0.014, dash = 0 } = {}) {
+      const ax = X(x1), ay = Y(y1), bx = X(x2), by = Y(y2);
+      const length = Math.hypot(bx - ax, by - ay);
+      if (dash) {
+        // a dashed line is many short strokes, none of them exactly as long as the last
+        const step = dash * scale;
+        const n = Math.max(1, Math.round(length / (step * 1.7)));
+        for (let i = 0; i < n; i++) {
+          const from = (i + 0.08 * rnd()) / n, to = (i + 0.56 + 0.1 * rnd()) / n;
+          self.line(x1 + (x2 - x1) * from, y1 + (y2 - y1) * from, x1 + (x2 - x1) * Math.min(1, to), y1 + (y2 - y1) * Math.min(1, to), { width });
+        }
+        return;
+      }
+      const parts = Math.max(1, Math.round(length / 26));
+      const nx = -(by - ay) / (length || 1), ny = (bx - ax) / (length || 1);
+      const wobble = Math.min(1.6, 0.012 * scale);
+      ctx.lineWidth = Math.max(1.2, width * scale * (0.9 + 0.2 * rnd()));
+      ctx.globalAlpha = 0.86 + 0.1 * rnd();
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      for (let i = 1; i <= parts; i++) {
+        const t = i / parts, off = i === parts ? 0 : (rnd() - 0.5) * 2 * wobble;
+        ctx.lineTo(ax + (bx - ax) * t + nx * off, ay + (by - ay) * t + ny * off);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    },
+    /** A measurement: a line with a short stroke across each end. */
+    span(x1, y1, x2, y2, tick, options) {
+      self.line(x1, y1, x2, y2, options);
+      const length = Math.hypot(x2 - x1, y2 - y1) || 1;
+      const nx = (-(y2 - y1) / length) * tick, ny = ((x2 - x1) / length) * tick;
+      self.line(x1 - nx, y1 - ny, x1 + nx, y1 + ny, options);
+      self.line(x2 - nx, y2 - ny, x2 + nx, y2 + ny, options);
+    },
+    text(words, x, y, { size = 0.16, align = "center", weight = 600, turn = 0 } = {}) {
+      ctx.save();
+      ctx.translate(X(x), Y(y));
+      ctx.rotate(-turn + (rnd() - 0.5) * 0.02);
+      ctx.font = `${weight} ${Math.round(size * scale)}px "Shantell Sans", "Comic Sans MS", cursive`;
+      ctx.textAlign = align;
+      ctx.textBaseline = "middle";
+      ctx.globalAlpha = 0.92;
+      ctx.fillText(words, 0, 0);
+      ctx.restore();
+    },
+  };
+  return self;
+}
+
+/** A canvas as a picture on the stage. */
+function sheetOf(canvas) {
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.generateMipmaps = true;
+  return texture;
+}
+
+/* ---------------------------------------------------------------- the stage */
+
+export class Stage {
+  /**
+   * @param {HTMLCanvasElement} canvas
+   * @param {{ reduced?: boolean, light?: boolean }} options  `reduced`: the visitor asked for less movement
+   *   (no shake); `light`: draw with fewer pixels and a smaller shadow, for a phone.
+   */
+  constructor(canvas, { reduced = false, light = false } = {}) {
+    this.canvas = canvas;
+    this.reduced = reduced;
+    this.lightweight = light;
+    const renderer = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" }));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    const scene = (this.scene = new THREE.Scene());
+    scene.background = new THREE.Color(PAPER);
+    // What the blocks mirror and are lit by from all round: a bright room with the paper under it,
+    // a large lamp to the upper left where the light comes from, and a few dark things for a metal to show.
+    scene.environmentIntensity = 0.62;
+    this.#surroundings();
+    // A phone takes the picture's memory away when the page lies in the background for long. three.js
+    // puts back what it drew from; what was drawn into, the surroundings, has to be made again.
+    canvas.addEventListener("webglcontextrestored", () => this.#surroundings());
+
+    this.camera = new THREE.PerspectiveCamera(24, 1, 0.5, 400);
+    this.turn = 0.25; // the camera stands to the left of what it shows, by this angle,
+    this.lift = 0.21; // and above it: so a block shows its top and its side, not only its face
+    this.view = { cx: 4, cy: 2, s: 60 };
+    this.goal = { ...this.view };
+    this.insets = { top: 0, right: 0, bottom: 0, left: 0 };
+    this.shake = 0;
+    this.clock = 0;
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xcfd5e6, 0.42));
+    const sun = (this.sun = new THREE.DirectionalLight(0xfffbf4, 3.0));
+    sun.castShadow = true;
+    const size = light ? 1536 : 2048;
+    sun.shadow.mapSize.set(size, size);
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.012;
+    sun.shadow.radius = 2.2;
+    scene.add(sun, sun.target);
+
+    this.#paper();
+    this.#sling();
+    this.#dust();
+    this.#path();
+
+    this.loader = new THREE.TextureLoader();
+    this.pictures = new Map(); // material id → its three textures
+    this.figures = new Map(); // toy id → its mesh
+    this.blocks = null;
+    this.toy = null;
+    this.capacity = 0;
+    this.resize();
+  }
+
+  /**
+   * What the blocks mirror and are lit by from all round: the room, and for steel and gold a studio. A
+   * metal shows nothing of itself, only what is around it, and on white paper under an even light that
+   * is white and nothing else: see #studio.
+   */
+  #surroundings() {
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const before = [this.scene.environment, this.studio];
+    this.scene.environment = pmrem.fromScene(this.#room(), 0.03).texture;
+    this.studio = pmrem.fromScene(this.#studio(), 0.012).texture;
+    pmrem.dispose();
+    for (const texture of before) texture?.dispose();
+    if (this.blockMaterial?.envMap) {
+      this.blockMaterial.envMap = this.studio;
+      this.blockMaterial.needsUpdate = true;
+    }
+  }
+
+  /** The room around the stage, as the blocks see it. It is never seen itself. */
+  #room() {
+    const room = new THREE.Scene();
+    // paper below, a pale wall at eye level, a bright ceiling
+    const shell = new THREE.Mesh(
+      new THREE.SphereGeometry(60, 48, 24),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        vertexShader: "varying vec3 vWay; void main() { vWay = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+        fragmentShader: `varying vec3 vWay;
+          void main() {
+            float up = normalize(vWay).y;
+            // the paper, bright, up to where it ends; a darker band of far wall above it; then the room getting lighter to the ceiling
+            vec3 colour = mix(vec3(0.96, 0.96, 0.95), vec3(0.3, 0.32, 0.38), smoothstep(-0.03, 0.03, up));
+            colour = mix(colour, vec3(1.0, 1.02, 1.08), smoothstep(0.1, 0.7, up));
+            gl_FragColor = vec4(colour, 1.0);
+          }`,
+      }),
+    );
+    room.add(shell);
+    const lamp = (width, height, brightness, from, tint = [1, 1, 1]) => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ color: new THREE.Color(tint[0] * brightness, tint[1] * brightness, tint[2] * brightness), side: THREE.DoubleSide }));
+      mesh.position.set(...from);
+      mesh.lookAt(0, 0, 0);
+      room.add(mesh);
+    };
+    lamp(26, 18, 7, [-24, 30, 26], [1, 0.985, 0.96]); // where the light comes from
+    lamp(22, 30, 1.6, [34, 8, 22]); // a paler one opposite
+    lamp(40, 40, 2.2, [0, 44, 0]); // the ceiling
+    // dark uprights before and beside the stage: without something dark to mirror, a metal looks like plastic
+    for (const [x, z, w] of [[-14, 36, 5], [9, 38, 3], [30, 30, 6], [-36, 10, 7]]) lamp(w, 70, 0.04, [x, 0, z]);
+    return room;
+  }
+
+  /**
+   * What steel and gold mirror: the paper under them and behind them, a dark room above, and lamps as a
+   * photographer sets them up for metal: long strips, so that a line of light lies across a wall of
+   * blocks and runs over a block that turns, and dark boards, so that there is something for the
+   * bright to stand against. Like the room, it is never seen itself.
+   */
+  #studio() {
+    const studio = new THREE.Scene();
+    studio.add(
+      new THREE.Mesh(
+        new THREE.SphereGeometry(60, 64, 32),
+        new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          vertexShader: "varying vec3 vWay; void main() { vWay = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+          fragmentShader: `varying vec3 vWay;
+            // 1 on a line at a height (an angle above the horizon), fading to nothing half a width to either side
+            float strip(float up, float at, float reach) { return 1.0 - smoothstep(reach * 0.35, reach, abs(up - at)); }
+            void main() {
+              vec3 way = normalize(vWay);
+              float up = asin(clamp(way.y, -1.0, 1.0));
+              float front = way.z; // 1 towards whoever looks at the stage, -1 behind it
+              float around = atan(way.x, way.z);
+              // under the horizon the paper, as a metal sees it: dim towards its far edge, bright only straight below
+              float paper = 0.11 + 0.5 * (1.0 - smoothstep(-0.8, -0.3, up));
+              // above it a dark room that gets lighter to its ceiling
+              float room = mix(0.04, 0.7, smoothstep(0.55, 1.25, up));
+              float light = up < 0.0 ? paper : room;
+              // behind the stage the sheet stands up, white, as high as it goes: the tops of the blocks show it
+              light = mix(light, 0.6, smoothstep(0.15, 0.6, -front) * (1.0 - smoothstep(0.4, 0.62, up)) * step(0.0, up));
+              // Strips of light in front of the stage, low, where the faces of a wall look: a narrow one that
+              // lays a bright line across them, and a broad soft one under it.
+              float ahead = smoothstep(-0.1, 0.5, front);
+              light += 2.0 * strip(up, -0.15, 0.045) * ahead;
+              light += 0.5 * strip(up, -0.31, 0.15) * ahead;
+              // a high one for whatever turns, and one behind for the tops
+              light += 5.0 * strip(up, 0.55, 0.09) * smoothstep(-0.5, 0.2, front);
+              light += 1.2 * strip(up, 0.24, 0.05) * smoothstep(0.2, 0.7, -front);
+              // dark boards to the left and right of whoever looks: what a turning block passes on its way to the light
+              float board = max(strip(around, 1.05, 0.2), strip(around, -1.25, 0.26)) * (1.0 - smoothstep(0.55, 0.75, abs(up)));
+              light *= mix(1.0, 0.12, board);
+              // where the light comes from, upper left in front
+              light += 16.0 * smoothstep(0.955, 0.99, dot(way, normalize(vec3(-0.42, 0.72, 0.55))));
+              gl_FragColor = vec4(vec3(1.0, 0.99, 0.975) * light, 1.0);
+            }`,
+        }),
+      ),
+    );
+    return studio;
+  }
+
+  /* ------------------------------------------------------------ the paper */
+
+  #paper() {
+    // A faint grain, so that the sheet is paper and not a flat colour.
+    const grain = document.createElement("canvas");
+    grain.width = grain.height = 256;
+    const g = grain.getContext("2d");
+    const pixels = g.createImageData(256, 256);
+    const rnd = dice(11);
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      const v = 246 + Math.round((rnd() + rnd() - 1) * 6);
+      pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = v;
+      pixels.data[i + 3] = 255;
+    }
+    g.putImageData(pixels, 0, 0);
+    const fibre = sheetOf(grain);
+    fibre.wrapS = fibre.wrapT = THREE.RepeatWrapping;
+    fibre.repeat.set(260, 30);
+    // Not the white of a new sheet: sketching paper, a shade darker, so that what is white on it (styrofoam, a highlight) still shows.
+    const paper = new THREE.MeshStandardMaterial({ color: 0xe3e4e0, map: fibre, roughness: 0.96, metalness: 0, envMapIntensity: 0.5 });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(700, 80), paper);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(150, 0, 40 + BACK);
+    floor.receiveShadow = true;
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(700, 90), paper);
+    wall.position.set(150, 45, BACK);
+    wall.receiveShadow = true;
+    this.scene.add(floor, wall);
+
+    // The metres along the foot of the sheet, counted from the sling: a stroke for each, a longer one and a number every five.
+    const perMetre = 180, span = 16, high = 0.56;
+    this.ruler = new THREE.Group();
+    for (let part = 0; part < 4; part++) {
+      const from = -8 + part * span;
+      const canvas = document.createElement("canvas");
+      canvas.width = span * perMetre;
+      canvas.height = Math.round(high * perMetre);
+      const draw = pen(canvas.getContext("2d"), perMetre, canvas.height, 31 + part);
+      draw.line(0, 0.012, span, 0.012, { width: 0.012 });
+      for (let m = 0; m <= span; m++) {
+        const metres = from + m, five = metres % 5 === 0;
+        if (m === 0 && part > 0) continue; // the stroke where two parts meet is drawn once
+        draw.line(m, 0.012, m, five ? 0.17 : 0.085, { width: five ? 0.014 : 0.011 });
+        if (five && m > 0 && m < span) draw.text(metres === 0 ? "0" : `${metres} m`, m, 0.36, { size: 0.25 });
+      }
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(span, high), new THREE.MeshBasicMaterial({ map: sheetOf(canvas), transparent: true, depthWrite: false, toneMapped: false }));
+      strip.position.set(from + span / 2, high / 2, BACK + 0.004);
+      strip.renderOrder = 1;
+      this.ruler.add(strip);
+    }
+    this.scene.add(this.ruler);
+
+    // The plan of the wall, drawn where it will stand.
+    this.planCanvas = document.createElement("canvas");
+    this.plan = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
+    this.plan.renderOrder = 2;
+    this.plan.visible = false;
+    this.scene.add(this.plan);
+  }
+
+  /**
+   * Draws the wall that is going to be built as the plan had it: its outline in dashes, its width
+   * above it and its height beside it, and what it will be made of.
+   * @param {{ width: number, height: number }} wall
+   * @param {number} x  where its left foot stands
+   * @param {{ title: string, width: string, height: string }} words
+   */
+  showPlan(wall, x, words) {
+    const W = wall.width, H = wall.height;
+    const u = clamp(Math.max(H, W * 0.6), 0.5, 3.2); // how large the writing is: it grows with the wall, within reason
+    const stroke = clamp(0.012 * u, 0.008, 0.03), dash = clamp(0.09 * u, 0.05, 0.22), size = 0.16 * u + 0.03;
+    // What it is stands in the middle over the wall. Where that is wider than the wall it is written in
+    // two lines, broken at the space nearest its middle; a small wall is still narrower than its name,
+    // by about `over` on either side.
+    const letter = size * 1.12 * 0.6; // about how wide a letter of it is written
+    let lines = [words.title ?? ""];
+    if (lines[0].length * letter > W + 0.3 * u && lines[0].includes(" ")) {
+      const all = lines[0];
+      let cut = -1;
+      for (let i = all.indexOf(" "); i >= 0; i = all.indexOf(" ", i + 1)) if (cut < 0 || Math.abs(i - all.length / 2) < Math.abs(cut - all.length / 2)) cut = i;
+      lines = [all.slice(0, cut), all.slice(cut + 1)];
+    }
+    const over = Math.max(0, (Math.max(...lines.map((line) => line.length)) * letter - W) / 2);
+    // Its height is written on the side it will be hit from, along the line that measures it, as on a
+    // drawing: so nothing has to be shown beyond the wall, the picture can be that much closer, and
+    // the number is out of the way of a toy that comes flying.
+    const pad = 0.2 * u, beside = pad + size * 1.5;
+    const left = Math.max(beside + 0.1 * u, over + 0.15 * u), right = Math.max(0.2 * u, over + 0.15 * u), top = 1.05 * u + 0.25 + (lines.length - 1) * size * 1.4;
+    this.planReach = { left: Math.max(beside, over), right: Math.max(0.2 * u, over) }; // how far the drawing goes beyond the wall on either side, for whoever aims the camera
+    const wide = left + W + right, high = H + top;
+    const scale = Math.min(300, 2048 / wide, 2048 / high);
+    const canvas = this.planCanvas;
+    canvas.width = Math.ceil(wide * scale);
+    canvas.height = Math.ceil(high * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.translate(left * scale, 0);
+    const draw = pen(ctx, scale, canvas.height, 5);
+    draw.line(0, 0, 0, H, { width: stroke, dash });
+    draw.line(0, H, W, H, { width: stroke, dash });
+    draw.line(W, H, W, 0, { width: stroke, dash });
+    // its width, above it
+    draw.span(0, H + pad, W, H + pad, 0.05 * u, { width: stroke });
+    draw.text(words.width, W / 2, H + pad + size * 0.8, { size });
+    // its height, beside it
+    draw.span(-pad, 0, -pad, H, 0.05 * u, { width: stroke });
+    draw.text(words.height, -pad - size * 0.8, H / 2, { size, turn: Math.PI / 2 });
+    // and what it is, above that
+    lines.forEach((line, i) => draw.text(line, W / 2, H + pad + size * 2.25 + (lines.length - 1 - i) * size * 1.4, { size: size * 1.12, weight: 700 }));
+    ctx.restore();
+    const material = this.plan.material;
+    material.map?.dispose();
+    material.map = sheetOf(canvas);
+    material.needsUpdate = true;
+    this.plan.scale.set(wide, high, 1);
+    this.plan.position.set(x - left + wide / 2, high / 2, BACK + 0.006);
+    this.plan.visible = true;
+  }
+
+  /* ------------------------------------------------------------ the sling */
+
+  #sling() {
+    const wood = new THREE.MeshStandardMaterial({ color: 0x9a6a3c, roughness: 0.62, metalness: 0 });
+    const rubber = new THREE.MeshStandardMaterial({ color: 0xc23a2c, roughness: 0.55, metalness: 0 });
+    const leather = new THREE.MeshStandardMaterial({ color: 0x4a3222, roughness: 0.8, metalness: 0 });
+    this.slingWood = wood;
+    const group = new THREE.Group();
+    const post = (from, to, radius) => {
+      const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.86, radius, a.distanceTo(b), 14), wood);
+      mesh.position.copy(a).lerp(b, 0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+    };
+    const fork = SLING.y - 0.9, tip = SLING.y + 0.07;
+    post([SLING.x, 0, 0], [SLING.x, fork, 0], 0.12);
+    post([SLING.x, fork - 0.06, 0], [SLING.x, tip, PRONG], 0.085);
+    post([SLING.x, fork - 0.06, 0], [SLING.x, tip, -PRONG], 0.085);
+    const foot = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.95, 0.13, 1.25, 2, 0.04), wood);
+    foot.position.set(SLING.x, 0.065, 0);
+    foot.castShadow = foot.receiveShadow = true;
+    group.add(foot);
+    for (const z of [PRONG, -PRONG]) {
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.1, 18, 14), wood);
+      knob.position.set(SLING.x, tip + 0.03, z);
+      knob.castShadow = true;
+      group.add(knob);
+      // where a band is tied on
+      const tie = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.092, 0.11, 16), rubber);
+      tie.position.set(SLING.x, tip - 0.07, z * 0.965);
+      tie.rotation.x = Math.sign(z) * 0.44;
+      group.add(tie);
+    }
+    // Two bands from the prongs to the pouch. Each is a strip one metre long, stretched and turned every frame.
+    this.bands = [PRONG, -PRONG].map((z) => {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(1, 0.07, 0.018), rubber);
+      band.geometry.translate(0.5, 0, 0);
+      band.castShadow = true;
+      band.userData.from = new THREE.Vector3(SLING.x, tip - 0.07, z * 0.96);
+      group.add(band);
+      return band;
+    });
+    this.pouch = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.035, 0.26, 0.36, 2, 0.015), leather);
+    this.pouch.castShadow = true;
+    group.add(this.pouch);
+    this.scene.add(group);
+    this.slingAt = { x: SLING.x, y: SLING.y, angle: 0 };
+    this.swing = null; // after a throw the pouch swings out and back
+  }
+
+  /**
+   * Where the pouch is: behind the toy, on the line of the throw. `x`, `y` is the toy's middle, `angle` the
+   * elevation of the throw, `back` how far behind the middle the pouch sits.
+   */
+  placeSling(x, y, angle, back = 0.3) {
+    this.slingAt = { x: x - Math.cos(angle) * back, y: y - Math.sin(angle) * back, angle };
+    this.swing = null;
+  }
+  /** The toy has left: the pouch snaps past the fork and swings out. */
+  snapSling(angle) {
+    this.swing = { angle, age: 0 };
+  }
+
+  #drawSling(dt) {
+    let { x, y, angle } = this.slingAt;
+    if (this.swing) {
+      const s = this.swing;
+      s.age += dt;
+      const out = 0.55 * Math.exp(-s.age * 3.2) * Math.cos(s.age * 21) + 0.12;
+      x = SLING.x + Math.cos(s.angle) * out;
+      y = SLING.y + Math.sin(s.angle) * out - 0.35 * (1 - Math.exp(-s.age * 2.2));
+      angle = s.angle;
+    }
+    this.pouch.position.set(x, y, 0);
+    this.pouch.rotation.set(0, 0, angle);
+    const to = new THREE.Vector3();
+    for (const band of this.bands) {
+      const from = band.userData.from;
+      to.set(x, y, Math.sign(from.z) * 0.16);
+      const length = from.distanceTo(to);
+      band.position.copy(from);
+      band.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), to.clone().sub(from).normalize());
+      // a band that is pulled long gets thin
+      const thin = clamp(1.15 / Math.sqrt(Math.max(0.6, length)), 0.5, 1.4);
+      band.scale.set(length, thin, thin);
+    }
+  }
+
+  /* --------------------------------------------------------------- the toy */
+
+  /** Shows this toy: loads its picture and its relief the first time, and builds the solid figure from them. */
+  async showToy(id) {
+    const kind = TOYS.find((t) => t.id === id) ?? TOYS[0];
+    let figure = this.figures.get(kind.id);
+    if (!figure) {
+      const [picture, relief] = await Promise.all([this.loader.loadAsync(kind.image), this.loader.loadAsync(kind.relief)]);
+      picture.colorSpace = THREE.SRGBColorSpace;
+      picture.anisotropy = 4;
+      figure = this.#figure(kind, picture, relief.image);
+      relief.dispose();
+      this.figures.set(kind.id, figure);
+    }
+    if (this.wanted && this.wanted !== kind.id) return; // another toy was asked for while this one loaded
+    if (this.toy) this.scene.remove(this.toy);
+    this.toy = figure;
+    this.toyKind = kind;
+    this.scene.add(figure);
+  }
+  /** Says which toy is wanted, so that a slow one arriving late does not replace it. */
+  want(id) {
+    this.wanted = id;
+  }
+
+  /**
+   * A toy as a solid thing: its photo laid over a surface that is raised where the toy was nearer to the
+   * camera. Only the part of the surface the toy covers is kept.
+   */
+  #figure(kind, picture, relief) {
+    const [w, h] = kind.size;
+    const across = Math.max(36, Math.round((150 * w) / Math.max(w, h))), down = Math.max(36, Math.round((150 * h) / Math.max(w, h)));
+    // The relief and the picture's transparency, read at the corners of the grid.
+    const canvas = document.createElement("canvas");
+    canvas.width = across + 1;
+    canvas.height = down + 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(relief, 0, 0, canvas.width, canvas.height);
+    const height = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(picture.image, 0, 0, canvas.width, canvas.height);
+    const cover = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    const at = (i, j) => j * (across + 1) + i;
+    const position = new Float32Array((across + 1) * (down + 1) * 3), uv = new Float32Array((across + 1) * (down + 1) * 2);
+    for (let j = 0; j <= down; j++)
+      for (let i = 0; i <= across; i++) {
+        const k = at(i, j);
+        position[k * 3] = (i / across - 0.5) * w + kind.middle[0];
+        position[k * 3 + 1] = (0.5 - j / down) * h + kind.middle[1];
+        position[k * 3 + 2] = (height[k * 4] / 255 - 0.3) * kind.deep;
+        uv[k * 2] = i / across;
+        uv[k * 2 + 1] = 1 - j / down;
+      }
+    const index = [];
+    for (let j = 0; j < down; j++)
+      for (let i = 0; i < across; i++) {
+        const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1);
+        if (Math.max(cover[a * 4 + 3], cover[b * 4 + 3], cover[c * 4 + 3], cover[d * 4 + 3]) < 12) continue;
+        index.push(a, c, b, b, c, d);
+      }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
+    geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    // A photo already carries the light it was taken in. So the figure shows mostly the photo as it is, and
+    // the stage's light only models it: enough for it to turn like a solid and to stand in a shadow.
+    const material = new THREE.MeshStandardMaterial({
+      map: picture,
+      color: 0xbdbdbd,
+      emissive: 0xffffff,
+      emissiveMap: picture,
+      emissiveIntensity: 0.3,
+      roughness: 0.5,
+      metalness: 0,
+      envMapIntensity: 0.4,
+      alphaTest: 0.5,
+      alphaToCoverage: true,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = true;
+    mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ map: picture, alphaTest: 0.5, side: THREE.DoubleSide });
+    const figure = new THREE.Group();
+    figure.add(mesh);
+    return figure;
+  }
+
+  /** Puts the toy where it is: its middle, the angle it lies at, and how far it leans out of the sheet (drawing only). */
+  placeToy(x, y, angle, lean = 0) {
+    if (!this.toy) return;
+    this.toy.position.set(x, y, 0);
+    this.toy.rotation.set(0, 0, angle);
+    this.toy.children[0].rotation.set(0, lean, 0);
+  }
+
+  /* ------------------------------------------------------------ the blocks */
+
+  /** Loads a material's three pictures (once) and gives them to the blocks. */
+  async showMaterial(id) {
+    const kind = MATERIALS.find((m) => m.id === id) ?? MATERIALS[1];
+    let pictures = this.pictures.get(kind.id);
+    if (!pictures) {
+      const [map, normalMap, roughnessMap] = await Promise.all(["", "-n", "-r"].map((part) => this.loader.loadAsync(`art/${kind.id}${part}.webp`)));
+      for (const texture of [map, normalMap, roughnessMap]) {
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.anisotropy = 4;
+      }
+      map.colorSpace = THREE.SRGBColorSpace;
+      pictures = { map, normalMap, roughnessMap };
+      this.pictures.set(kind.id, pictures);
+    }
+    if (this.wantedMaterial && this.wantedMaterial !== kind.id) return;
+    const look = LOOKS[kind.id];
+    this.look_ = look;
+    this.materialKind = kind;
+    const material = this.#blockMaterial();
+    Object.assign(material, pictures);
+    material.metalness = look.metal;
+    material.envMap = look.metal ? this.studio : null; // a metal mirrors the studio, everything else is lit by the room
+    material.envMapIntensity = look.room;
+    material.roughness = look.gloss ?? 1;
+    material.normalScale.setScalar(look.bump);
+    material.needsUpdate = true;
+    if (this.blocks) this.#dress();
+  }
+  wantMaterial(id) {
+    this.wantedMaterial = id;
+  }
+
+  #blockMaterial() {
+    if (this.blockMaterial) return this.blockMaterial;
+    const material = (this.blockMaterial = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }));
+    // Every block shows another part of its material's picture: a block-sized cut-out, moved by `aPatch`.
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute vec2 aPatch;")
+        .replace(
+          "#include <uv_vertex>",
+          `#include <uv_vertex>
+#ifdef USE_MAP
+  vMapUv += aPatch;
+#endif
+#ifdef USE_NORMALMAP
+  vNormalMapUv += aPatch;
+#endif
+#ifdef USE_ROUGHNESSMAP
+  vRoughnessMapUv += aPatch;
+#endif`,
+        );
+    };
+    material.customProgramCacheKey = () => "smasher-block";
+    return material;
+  }
+
+  /**
+   * Gets as many blocks ready as the wall has. Each gets what makes it this block and no other: the part of
+   * the material's picture it shows, a shade of its own, and how far it stands forward or back of its neighbours.
+   */
+  layWall(count) {
+    if (!this.blocks || count > this.capacity) {
+      if (this.blocks) {
+        this.scene.remove(this.blocks);
+        this.blocks.geometry.dispose();
+      }
+      this.capacity = Math.max(count, 64);
+      // A block's edges are rounded, as real ones are; finer for a handful of blocks than for a thousand.
+      const geometry = new THREE.RoundedBoxGeometry(BLOCK, BLOCK, BLOCK, 1, BLOCK * 0.055);
+      // Each of its six sides shows another half of the picture, so no two sides of a block look alike.
+      const uv = geometry.attributes.uv, perSide = uv.count / 6;
+      const SIDES = [[0.5, 0.0], [0.0, 0.5], [0.25, 0.5], [0.75, 0.25], [0.0, 0.0], [0.5, 0.5]];
+      for (let i = 0; i < uv.count; i++) {
+        const side = SIDES[Math.floor(i / perSide)];
+        uv.setXY(i, uv.getX(i) * 0.5 + side[0], uv.getY(i) * 0.5 + side[1]);
+      }
+      geometry.setAttribute("aPatch", new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * 2), 2));
+      const blocks = (this.blocks = new THREE.InstancedMesh(geometry, this.#blockMaterial(), this.capacity));
+      blocks.castShadow = blocks.receiveShadow = true;
+      blocks.frustumCulled = false;
+      blocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.depth = new Float32Array(this.capacity);
+      this.scene.add(blocks);
+    }
+    this.count = count;
+    this.blocks.count = 0;
+    const rnd = dice(20261210);
+    const patch = this.blocks.geometry.attributes.aPatch;
+    for (let i = 0; i < count; i++) {
+      patch.setXY(i, rnd(), rnd());
+      this.depth[i] = (rnd() - 0.5) * 0.028;
+    }
+    patch.needsUpdate = true;
+    this.#dress();
+  }
+
+  /** Gives every block its shade: none is quite the colour of the next. */
+  #dress() {
+    const look = this.look_ ?? LOOKS.wood;
+    const rnd = dice(977);
+    const colour = new THREE.Color();
+    for (let i = 0; i < this.count; i++) {
+      const light = 1 - look.vary + 2 * look.vary * rnd(), warm = (rnd() - 0.5) * 2 * look.warm;
+      colour.setRGB(light * (1 + warm), light, light * (1 - warm));
+      this.blocks.setColorAt(i, colour);
+    }
+    if (this.blocks.instanceColor) this.blocks.instanceColor.needsUpdate = true;
+  }
+
+  /**
+   * The wall while it is being built. `spots` are the blocks' places (x, y per block, from the wall's left
+   * foot), `x` where that foot stands, `laid` how many are there so far and `ages` how long each has been
+   * there, in seconds: a new block pops up small, overshoots and drops into its place.
+   */
+  showBuilding(spots, x, laid, ages) {
+    const m = this.blocks.instanceMatrix.array;
+    for (let i = this.settled ?? 0; i < laid; i++) {
+      const t = clamp(ages[i] / 0.24, 0, 1);
+      // out a little too far, and back
+      const pop = t >= 1 ? 1 : 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
+      const drop = (1 - t) ** 2 * BLOCK * 0.9;
+      const k = i * 16;
+      m[k] = m[k + 5] = m[k + 10] = pop;
+      m[k + 1] = m[k + 2] = m[k + 4] = m[k + 6] = m[k + 8] = m[k + 9] = m[k + 3] = m[k + 7] = m[k + 11] = 0;
+      m[k + 12] = x + spots[i * 2];
+      m[k + 13] = spots[i * 2 + 1] + drop;
+      m[k + 14] = this.depth[i];
+      m[k + 15] = 1;
+      if (t >= 1 && i === (this.settled ?? 0)) this.settled = i + 1;
+    }
+    this.blocks.count = laid;
+    this.blocks.instanceMatrix.needsUpdate = true;
+  }
+  /** Starts a wall over: nothing is laid yet. */
+  clearWall() {
+    this.settled = 0;
+    if (this.blocks) this.blocks.count = 0;
+  }
+
+  /**
+   * The blocks where the physics has them: `place` and `before` hold x, y and angle per block for this step
+   * and the last, `t` says how far between the two the picture is.
+   */
+  showBlocks(place, before, t) {
+    const m = this.blocks.instanceMatrix.array, n = this.count;
+    for (let i = 0; i < n; i++) {
+      const p = i * 3, k = i * 16;
+      const x = before[p] + (place[p] - before[p]) * t, y = before[p + 1] + (place[p + 1] - before[p + 1]) * t;
+      let turn = place[p + 2] - before[p + 2];
+      if (turn > Math.PI) turn -= 2 * Math.PI;
+      else if (turn < -Math.PI) turn += 2 * Math.PI;
+      const a = before[p + 2] + turn * t, c = Math.cos(a), s = Math.sin(a);
+      m[k] = c;
+      m[k + 1] = s;
+      m[k + 4] = -s;
+      m[k + 5] = c;
+      m[k + 10] = 1;
+      m[k + 2] = m[k + 3] = m[k + 6] = m[k + 7] = m[k + 8] = m[k + 9] = m[k + 11] = 0;
+      m[k + 12] = x;
+      m[k + 13] = y;
+      m[k + 14] = this.depth[i];
+      m[k + 15] = 1;
+    }
+    this.blocks.count = n;
+    this.blocks.instanceMatrix.needsUpdate = true;
+  }
+
+  /* -------------------------------------------------------- dust and sparks */
+
+  #dust() {
+    const MOST = 700;
+    const make = (blending) => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(MOST * 3), 3));
+      geometry.setAttribute("aColor", new THREE.BufferAttribute(new Float32Array(MOST * 3), 3));
+      geometry.setAttribute("aLook", new THREE.BufferAttribute(new Float32Array(MOST * 2), 2)); // size in metres, opacity
+      const material = new THREE.ShaderMaterial({
+        uniforms: { uPixels: { value: 1 } },
+        vertexShader: `attribute vec3 aColor; attribute vec2 aLook; uniform float uPixels; varying vec3 vColor; varying float vAlpha;
+          void main() { vec4 eye = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * eye; gl_PointSize = aLook.x * uPixels / -eye.z; vColor = aColor; vAlpha = aLook.y; }`,
+        fragmentShader: `varying vec3 vColor; varying float vAlpha;
+          void main() {
+            float d = length(gl_PointCoord - 0.5);
+            float a = (1.0 - smoothstep(0.12, 0.5, d)) * vAlpha;
+            if (a < 0.004) discard;
+            gl_FragColor = vec4(vColor, a);
+            #include <colorspace_fragment>
+          }`,
+        transparent: true,
+        depthWrite: false,
+        blending,
+      });
+      const points = new THREE.Points(geometry, material);
+      points.frustumCulled = false;
+      points.renderOrder = 5;
+      this.scene.add(points);
+      return points;
+    };
+    this.puffs = { points: make(THREE.NormalBlending), live: [], most: MOST };
+    this.sparks = { points: make(THREE.AdditiveBlending), live: [], most: MOST };
+  }
+
+  /**
+   * Something was hit at (x, y). `strength` is 0 to 1. Dust of the material's colour rises, crumbs come off
+   * styrofoam, and metal throws sparks.
+   */
+  burst(x, y, strength = 0.5, toward = 0) {
+    const look = this.look_ ?? LOOKS.wood;
+    const rnd = Math.random;
+    const dust = Math.round(3 + strength * 9);
+    for (let i = 0; i < dust && this.puffs.live.length < this.puffs.most; i++) {
+      const angle = rnd() * Math.PI * 2, speed = (0.3 + rnd() * 1.4) * (0.5 + strength);
+      this.puffs.live.push({
+        x: x + (rnd() - 0.5) * 0.2, y: y + (rnd() - 0.5) * 0.2, z: (rnd() - 0.5) * 0.3,
+        vx: Math.cos(angle) * speed + toward * 0.6, vy: Math.abs(Math.sin(angle)) * speed * 0.8 + 0.2, vz: (rnd() - 0.3) * 0.8,
+        size: 0.16 + rnd() * 0.3 * (0.6 + strength), grow: 0.5 + rnd() * 0.6, life: 0, span: 0.7 + rnd() * 0.9, alpha: look.sparks ? 0.14 : 0.3, colour: look.dust, pull: -0.2, drag: 2.2,
+      });
+    }
+    if (look.crumbs)
+      for (let i = 0; i < dust && this.puffs.live.length < this.puffs.most; i++) {
+        const angle = rnd() * Math.PI * 2, speed = 1 + rnd() * 4 * (0.4 + strength);
+        this.puffs.live.push({
+          x, y, z: (rnd() - 0.5) * 0.2, vx: Math.cos(angle) * speed + toward * 1.5, vy: Math.sin(angle) * speed + 1.5, vz: (rnd() - 0.3) * 2,
+          size: 0.025 + rnd() * 0.035, grow: 0, life: 0, span: 1.2 + rnd() * 1.2, alpha: 0.95, colour: [1, 1, 1], pull: 3.5, drag: 1.6, floor: true,
+        });
+      }
+    if (look.sparks) {
+      const count = Math.round(4 + strength * 22);
+      for (let i = 0; i < count && this.sparks.live.length < this.sparks.most; i++) {
+        const angle = rnd() * Math.PI * 2, speed = 2 + rnd() * 9 * (0.4 + strength);
+        this.sparks.live.push({
+          x, y, z: (rnd() - 0.5) * 0.2, vx: Math.cos(angle) * speed + toward * 2, vy: Math.sin(angle) * speed + 1, vz: (rnd() - 0.4) * 3,
+          size: 0.03 + rnd() * 0.035, grow: -0.02, life: 0, span: 0.25 + rnd() * 0.55, alpha: 1, colour: look.sparks, pull: 9.81, drag: 0.6, floor: true,
+        });
+      }
+    }
+  }
+
+  #drawDust(dt) {
+    for (const set of [this.puffs, this.sparks]) {
+      const position = set.points.geometry.attributes.position, colour = set.points.geometry.attributes.aColor, look = set.points.geometry.attributes.aLook;
+      let n = 0;
+      for (const p of set.live) {
+        p.life += dt;
+        if (p.life >= p.span) continue;
+        const slow = Math.exp(-p.drag * dt);
+        p.vx *= slow;
+        p.vy = p.vy * slow - p.pull * dt;
+        p.vz *= slow;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        if (p.floor && p.y < 0.02) {
+          p.y = 0.02;
+          p.vy = Math.abs(p.vy) * 0.3;
+          p.vx *= 0.6;
+        }
+        const age = p.life / p.span;
+        position.setXYZ(n, p.x, Math.max(p.y, 0.02), p.z);
+        colour.setXYZ(n, p.colour[0], p.colour[1], p.colour[2]);
+        look.setXY(n, Math.max(0.005, p.size + p.grow * p.life), p.alpha * (1 - age) ** 1.4 * Math.min(1, p.life * 30));
+        set.live[n++] = p;
+      }
+      set.live.length = n;
+      set.points.geometry.setDrawRange(0, n);
+      position.needsUpdate = colour.needsUpdate = look.needsUpdate = true;
+    }
+  }
+
+  /* ------------------------------------------------------- the throw's path */
+
+  #path() {
+    const DASHES = 40;
+    const dash = new THREE.PlaneGeometry(1, 1);
+    this.path = new THREE.InstancedMesh(dash, new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }), DASHES);
+    this.path.count = 0;
+    this.path.frustumCulled = false;
+    this.path.renderOrder = 4;
+    this.scene.add(this.path);
+  }
+  /** Draws where a throw would go, in pen strokes that get shorter the further ahead they are. `points` are [x, y]; null rubs it out. */
+  showPath(points) {
+    if (!points || points.length < 2) {
+      this.path.count = 0;
+      return;
+    }
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), at = new THREE.Vector3(), size = new THREE.Vector3(), axis = new THREE.Vector3(0, 0, 1);
+    const thick = clamp(3.2 / this.view.s, 0.018, 0.09); // a pen stroke about three pixels wide, whatever the zoom
+    let n = 0;
+    for (let i = 1; i < points.length - 1 && n < this.path.instanceMatrix.count; i++) {
+      const [ax, ay] = points[i], [bx, by] = points[i + 1];
+      const far = i / points.length;
+      at.set((ax + bx) / 2, (ay + by) / 2, 0.02);
+      q.setFromAxisAngle(axis, Math.atan2(by - ay, bx - ax));
+      size.set(Math.hypot(bx - ax, by - ay) * (0.62 - 0.3 * far), thick * (1 - 0.45 * far), 1);
+      this.path.setMatrixAt(n++, m.compose(at, q, size));
+    }
+    this.path.count = n;
+    this.path.instanceMatrix.needsUpdate = true;
+  }
+
+  /* ------------------------------------------------------------ the camera */
+
+  /** Fits the picture to the canvas's size on the page. */
+  resize() {
+    const box = this.canvas.getBoundingClientRect();
+    const width = Math.max(2, Math.round(box.width)), height = Math.max(2, Math.round(box.height));
+    const density = Math.min(window.devicePixelRatio || 1, this.lightweight ? 1.75 : 2);
+    this.width = width;
+    this.height = height;
+    this.renderer.setPixelRatio(density);
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+  }
+  /** How much of each edge of the picture is covered by something else, in pixels. What matters is shown beside it. */
+  setInsets(insets) {
+    Object.assign(this.insets, insets);
+  }
+  /**
+   * Looks at a part of the stage: the rectangle from (x0, y0) to (x1, y1), as large as fits beside what
+   * covers the picture. `snap` goes there at once, without travelling. `closest` is the most pixels a metre may get.
+   */
+  look({ x0, x1, y0, y1 }, { snap = false, closest = 380 } = {}) {
+    const { top, right, bottom, left } = this.insets;
+    const wide = Math.max(60, this.width - left - right), high = Math.max(60, this.height - top - bottom);
+    const s = Math.min(closest, wide / Math.max(0.1, x1 - x0), high / Math.max(0.1, y1 - y0));
+    // Where the picture is taller than what it shows (a phone held upright), the floor lies lower than
+    // the middle: what flies needs the room above, and nothing happens under the floor.
+    const spare = Math.max(0, high / s - (y1 - y0));
+    this.goal = { s, cx: (x0 + x1) / 2 - (left - right) / 2 / s, cy: (y0 + y1) / 2 + (top - bottom) / 2 / s + spare * 0.17 };
+    if (snap) this.view = { ...this.goal };
+  }
+  /** Lets the picture tremble: `amount` in metres. */
+  jolt(amount) {
+    if (!this.reduced) this.shake = Math.min(0.35, Math.max(this.shake, amount));
+  }
+
+  #aim(dt, pace) {
+    const k = 1 - Math.exp(-dt * pace);
+    const v = this.view, g = this.goal;
+    v.cx += (g.cx - v.cx) * k;
+    v.cy += (g.cy - v.cy) * k;
+    v.s *= Math.exp(Math.log(g.s / v.s) * k); // zooming is a matter of ratios
+    this.shake *= Math.exp(-dt * 7);
+    const sx = this.shake * Math.sin(this.clock * 61), sy = this.shake * Math.cos(this.clock * 53);
+    const camera = this.camera;
+    // The camera looks straight at the sheet, so that what is level stays level and what is upright stays
+    // upright; but it stands to the left of what it shows and above it, and its picture is taken from the
+    // side of its view (as a view camera's is, with the lens shifted). So every block shows its top and
+    // its near side as well as its face.
+    const distance = this.height / v.s / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    const aside = distance * Math.tan(this.turn), above = distance * Math.tan(this.lift);
+    camera.position.set(v.cx + sx - aside, v.cy + sy + above, distance);
+    camera.rotation.set(0, 0, 0);
+    camera.setViewOffset(this.width, this.height, aside * v.s, above * v.s, this.width, this.height);
+    camera.near = Math.max(0.3, distance * 0.3);
+    camera.far = distance * 2.5 + 120;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    // The light comes from the upper left and from the front, so shadows fall to the right, onto the floor and the sheet behind.
+    // Its shadow covers what the camera sees and a little more.
+    const halfWide = this.width / v.s / 2 + 2.5, halfHigh = this.height / v.s / 2 + 2.5;
+    const sun = this.sun, reach = Math.max(halfWide, halfHigh);
+    sun.target.position.set(v.cx, Math.max(0, v.cy), 0);
+    sun.position.set(v.cx - 0.42 * 60, Math.max(0, v.cy) + 0.72 * 60, 0.55 * 60);
+    const shade = sun.shadow.camera;
+    shade.left = -reach;
+    shade.right = reach;
+    shade.top = reach;
+    shade.bottom = -reach;
+    shade.near = 5;
+    shade.far = 140;
+    shade.updateProjectionMatrix();
+    for (const set of [this.puffs, this.sparks]) set.points.material.uniforms.uPixels.value = (this.height * this.renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360));
+  }
+
+  /** The point of the blocks' plane under a place on the page (from clientX, clientY). */
+  toWorld(clientX, clientY) {
+    const box = this.canvas.getBoundingClientRect();
+    const ray = new THREE.Vector3(((clientX - box.left) / box.width) * 2 - 1, -(((clientY - box.top) / box.height) * 2 - 1), 0.5).unproject(this.camera).sub(this.camera.position);
+    const t = -this.camera.position.z / ray.z;
+    return { x: this.camera.position.x + ray.x * t, y: this.camera.position.y + ray.y * t };
+  }
+  /** Where a point of the stage is on the page, in pixels from the canvas's top left. */
+  toScreen(x, y, z = 0) {
+    const p = new THREE.Vector3(x, y, z).project(this.camera);
+    return { x: ((p.x + 1) / 2) * this.width, y: ((1 - p.y) / 2) * this.height };
+  }
+  /** How many pixels a metre is, where the picture is now. */
+  get scale() {
+    return this.view.s;
+  }
+
+  /** Draws one picture. `pace` is how quickly the camera follows what it was told to look at. */
+  frame(dt, pace = 3.2) {
+    this.clock += dt;
+    this.#aim(dt, pace);
+    this.#drawSling(dt);
+    this.#drawDust(dt);
+    this.renderer.render(this.scene, this.camera);
+  }
+}

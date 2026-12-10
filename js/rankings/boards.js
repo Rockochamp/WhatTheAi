@@ -37,6 +37,7 @@ const KEN = { game: "Ken.AI", color: "#3b4bd8", noun: { en: ["life", "lives"] } 
 const RACER = { game: "Leos Smash Racer", color: "#ef4444", noun: { en: ["race", "races"], de: ["Rennen", "Rennen"] } };
 const FIRE = { game: "Leo’s Fire Evolution", color: "#f08c1a" };
 const GLUE = { game: "Glue It Wrong", color: "#7aa5c9", noun: { en: ["run", "runs"], de: ["Runde", "Runden"] } };
+const SMASHER = { game: "Project Smasher", color: "#2440b3", noun: { en: ["smash", "smashes"], de: ["Smash", "Smashes"] } };
 
 /** The Claude editions all kept their device records under the same kind of key. */
 const claude = (slug) => ({
@@ -110,6 +111,10 @@ const boards = {
   /* Glue It Wrong */
   // A run is both wrong builds and the proper fix; its points are the three rides' together.
   "glue_it_wrong/claude_fable_5_2": { ...GLUE, edition: "Claude Fable 5.2" },
+
+  /* Project Smasher */
+  // A smash is one throw at one wall; a point is a kilogram of block moved a metre.
+  "smasher/claude_fable_5_2": { ...SMASHER, edition: "Claude Fable 5.2" },
 };
 
 /** @type {Record<string, object>} */

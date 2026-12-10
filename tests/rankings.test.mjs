@@ -899,7 +899,7 @@ test("the list reads in German where the game does", async () => {
 
 test("every board is listed once, under the address the service knows it by", async () => {
   const ids = Object.keys(BOARDS);
-  assert.equal(ids.length, 24);
+  assert.equal(ids.length, 25);
   const db = fakeService();
   for (const id of ids) {
     const board = BOARDS[id];

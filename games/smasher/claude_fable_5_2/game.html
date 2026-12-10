@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#e8e8e3" />
+    <link rel="icon" href="/images/favicon.ico" />
+    <link rel="preload" href="/fonts/shantell-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="game.css?v=1" />
+    <script type="module" src="game.js?v=1"></script>
+<title>Project Smasher — Claude Fable 5.2 | What the Ai</title>
+<meta name="description" content="Play Project Smasher by Claude Fable 5.2: sling a real toy at a wall of up to 1,000 blocks of styrofoam, wood, concrete, steel or gold. Real physics, free." />
+<link rel="canonical" href="https://whatthe.ai/games/smasher/claude_fable_5_2/game.html" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="What the Ai" />
+<meta property="og:title" content="Project Smasher — Claude Fable 5.2 | What the Ai" />
+<meta property="og:description" content="Play Project Smasher by Claude Fable 5.2: sling a real toy at a wall of up to 1,000 blocks of styrofoam, wood, concrete, steel or gold. Real physics, free." />
+<meta property="og:url" content="https://whatthe.ai/games/smasher/claude_fable_5_2/game.html" />
+<meta property="og:locale" content="en_US" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Project Smasher — Claude Fable 5.2 | What the Ai" />
+<meta name="twitter:description" content="Play Project Smasher by Claude Fable 5.2: sling a real toy at a wall of up to 1,000 blocks of styrofoam, wood, concrete, steel or gold. Real physics, free." />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image" content="https://whatthe.ai/images/share/smasher-fable.jpg" />
+<meta name="twitter:image" content="https://whatthe.ai/images/share/smasher-fable.jpg" />
+<script type="application/ld+json" id="page-structured-data">{"@context": "https://schema.org", "@graph": [{"@type": "VideoGame", "name": "Project Smasher — Claude Fable 5.2", "url": "https://whatthe.ai/games/smasher/claude_fable_5_2/game.html", "description": "Play Project Smasher by Claude Fable 5.2: sling a real toy at a wall of up to 1,000 blocks of styrofoam, wood, concrete, steel or gold. Real physics, free.", "image": "https://whatthe.ai/images/smasher-fable.webp", "inLanguage": "en", "isAccessibleForFree": true, "applicationCategory": "GameApplication", "operatingSystem": "Any (web browser)", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "publisher": {"@id": "https://whatthe.ai/#publisher"}, "genre": "Physics", "gamePlatform": "Web browser", "playMode": "SinglePlayer", "isPartOf": {"@type": "CollectionPage", "@id": "https://whatthe.ai/games/smasher/index.html#page", "name": "Project Smasher", "url": "https://whatthe.ai/games/smasher/index.html"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "What the Ai", "item": "https://whatthe.ai/"}, {"@type": "ListItem", "position": 2, "name": "Project Smasher", "item": "https://whatthe.ai/games/smasher/index.html"}, {"@type": "ListItem", "position": 3, "name": "Claude Fable 5.2", "item": "https://whatthe.ai/games/smasher/claude_fable_5_2/game.html"}]}]}</script>
+<script type="application/json" id="whattheai-edition">{"title":"Project Smasher","hub":"/games/smasher/index.html","color":"#2440b3","app":false,"here":"/games/smasher/claude_fable_5_2/game.html","versions":[{"key":"smasher/claude_fable_5_2","model":"Claude Fable 5.2","path":"/games/smasher/claude_fable_5_2/game.html","thumb":"/images/thumbs/smasher-fable.webp","board":"smasher/claude_fable_5_2"}]}</script>
+<script type="module" src="/js/sign/sign.js?v=5"></script>
+</head>
+  <body>
+    <main class="game" id="game" data-state="plan">
+      <canvas id="stage" aria-label="A sling, a toy and a wall of blocks on a sheet of paper">Project Smasher needs a browser that can draw in 3D.</canvas>
+
+      <header class="bar">
+        <whattheai-sign></whattheai-sign>
+        <nav aria-label="Game options">
+          <button class="chip" id="btn-ranks" type="button" data-t="ranks">Rankings</button>
+          <button class="chip" id="btn-lang" type="button" aria-label="Sprache wechseln: Deutsch">DE</button>
+          <button class="chip icon" id="btn-sound" type="button" aria-pressed="true" aria-label="Sound">
+            <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6L12 18.6V5.4L7.6 9.5z" /><path d="M15.4 9.2a4 4 0 0 1 0 5.6M18 6.6a7.6 7.6 0 0 1 0 10.8" /></svg>
+            <svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6L12 18.6V5.4L7.6 9.5z" /><path d="M16 9.5l4.6 5M20.6 9.5l-4.6 5" /></svg>
+          </button>
+        </nav>
+      </header>
+
+      <!-- The four boxes of the plan's "Flow", in the order they happen. -->
+      <ol class="flow" id="flow" aria-label="The plan">
+        <li data-step="toy" data-t="stepToy">Pick a toy</li>
+        <li data-step="blocks" data-t="stepBlocks">Set the blocks</li>
+        <li data-step="build" data-t="stepBuild">Watch it build</li>
+        <li data-step="smash" data-t="stepSmash">Smash</li>
+      </ol>
+
+      <section class="sheet" id="plan" aria-labelledby="title">
+        <h1 id="title">Project: <span class="ruled">Smasher</span></h1>
+        <p class="lede" data-t="lede">Pick a toy, say how many blocks, watch the wall go up. Then pull back and let go.</p>
+
+        <fieldset class="toys">
+          <legend data-t="who">Who smashes?</legend>
+          <div class="row" id="toys"></div>
+          <p class="facts"><b id="toy-name"></b> <span id="toy-facts"></span><span class="tail" id="toy-tail"></span></p>
+        </fieldset>
+
+        <div class="many">
+          <label for="count" data-t="many">How many blocks?</label>
+          <div class="dial">
+            <button class="step" id="btn-fewer" type="button" aria-label="One block fewer">−</button>
+            <output id="count-out" for="count">150</output>
+            <button class="step" id="btn-more" type="button" aria-label="One block more">+</button>
+          </div>
+          <input type="range" id="count" min="0" max="1000" step="1" value="387" />
+          <div class="picks" id="picks" role="group" aria-label="A round number"></div>
+        </div>
+
+        <fieldset class="stuff">
+          <legend data-t="made">Made of</legend>
+          <div class="row" id="stuff"></div>
+          <p class="facts" id="wall-facts"></p>
+        </fieldset>
+
+        <div class="go">
+          <button class="primary" id="btn-build" type="button" data-t="build">Build the wall</button>
+          <button class="name" id="btn-name" type="button"></button>
+        </div>
+        <p class="fine"><span class="turn" data-t="turn">Turn the phone sideways for a bigger picture.</span> <span data-t="fine">The physics is real: the weights, the sling, the air. A point is a kilogram of block moved a metre.</span></p>
+        <whattheai-shortlist class="shortlist" id="shortlist" tone="light"></whattheai-shortlist>
+        <p class="credit">Made with Claude Fable 5.2</p>
+      </section>
+
+      <div class="hud" id="hud" hidden>
+        <p class="count" id="tally"><strong id="laid">0</strong> <span id="of"></span></p>
+        <p class="hint" id="hint"></p>
+        <button class="chip quit" id="btn-quit" type="button" data-t="quit">New plan</button>
+      </div>
+      <p class="tag" id="tag" hidden></p>
+      <p class="sr" id="say" role="status"></p>
+      <p class="wait" id="wait" role="status" data-t="loading">Getting the blocks out…</p>
+
+      <section class="sheet" id="result" hidden aria-labelledby="verdict">
+        <h2 id="verdict"></h2>
+        <p class="score"><strong id="score">0</strong> <span data-t="points">points</span></p>
+        <dl class="numbers" id="numbers"></dl>
+        <p class="status" id="save-status" role="status"></p>
+        <div class="go">
+          <button class="primary" id="btn-again" type="button" data-t="again">Again</button>
+          <button class="ghost" id="btn-new" type="button" data-t="quit">New plan</button>
+        </div>
+      </section>
+    </main>
+
+    <noscript>Project Smasher needs JavaScript. The <a href="/games/smasher/index.html">guide</a> explains the game.</noscript>
+  </body>
+</html>

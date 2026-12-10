@@ -100,7 +100,7 @@ test("the rankings are imported under one address everywhere, and each edition's
       if (!addresses.has(target)) addresses.set(target, new Map());
       addresses.get(target).set(entry.file, query);
     }
-  for (const [module, version] of [["js/rankings/rankings.js", "?v=6"], ["js/rankings/boards.js", "?v=3"]]) {
+  for (const [module, version] of [["js/rankings/rankings.js", "?v=6"], ["js/rankings/boards.js", "?v=4"]]) {
     const versions = new Set(addresses.get(module)?.values());
     assert.deepEqual([...versions], [version], `${module} is imported as ${[...versions].join(" and ")}`);
   }

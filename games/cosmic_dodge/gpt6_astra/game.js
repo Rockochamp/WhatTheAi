@@ -14,7 +14,7 @@ import {
   rankings,
   player,
   bindNameField,
-} from "./records.js?v=11";
+} from "./records.js?v=12";
 const $ = (id) => document.getElementById(id),
   canvas = $("space"),
   stage = $("stage");

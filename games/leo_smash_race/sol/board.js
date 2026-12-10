@@ -3,7 +3,7 @@
 // panel are the site's own (js/rankings). A racer drives under the name they
 // have on the whole site, and every finished race goes to its board by itself.
 import { createRankings, words, player } from '../../../js/rankings/rankings.js?v=6';
-import { BOARDS } from '../../../js/rankings/boards.js?v=3';
+import { BOARDS } from '../../../js/rankings/boards.js?v=4';
 import { COURSES, RACERS } from './sim.js?v=2';
 
 export const BOARD = BOARDS['leo_smash_race/sol'];
