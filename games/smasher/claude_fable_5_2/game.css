@@ -1,0 +1,1072 @@
+/* Project Smasher — Claude Fable 5.2 edition.
+   The game is played on the sheet of paper its plan was drawn on, so the page
+   is that sheet: paper, and a blue ballpoint pen. Whatever the page says or
+   asks is written in pen, with the plan's own devices: a ruled line under a
+   heading, a box around a step, an arrow to the next. Only the toys and the
+   blocks are solid. One thing is not ink: the button that builds or throws,
+   which is the red of the sling's bands. */
+@font-face {
+  font-family: "Shantell Sans";
+  src: url("/fonts/shantell-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 300 800;
+  font-display: swap;
+}
+:root {
+  --paper: #fbfbf7;
+  --desk: #e8e8e3;
+  --ink: #2440b3;
+  --deep: #172a78;
+  --pencil: #5d6687;
+  --faint: rgba(36, 64, 179, 0.22);
+  --wash: rgba(36, 64, 179, 0.08);
+  --band: #c8372a;
+  --band-deep: #a32a1f;
+  --hand: "Shantell Sans", "Comic Sans MS", "Chalkboard SE", cursive;
+  /* A box drawn by hand has no two corners alike. */
+  --box: 15px 19px 13px 21px / 19px 13px 21px 15px;
+  --blob: 47% 53% 51% 49% / 54% 47% 53% 46%;
+  --bar: 56px;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--desk);
+  color: var(--deep);
+  font: 500 16px/1.4 var(--hand);
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+[hidden] {
+  display: none !important;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  margin: -1px;
+}
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.game {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.game[data-state="aim"] #stage {
+  cursor: grab;
+}
+.game[data-state="aim"].pulling #stage {
+  cursor: grabbing;
+}
+
+/* ---------- the bar: the way home, and three small things ---------- */
+.bar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: var(--bar);
+  padding: 8px max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+  padding-top: max(8px, env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 5;
+}
+.bar > * {
+  pointer-events: auto;
+}
+.bar nav {
+  display: flex;
+  gap: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 13px;
+  border: 2px solid var(--ink);
+  border-radius: var(--box);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 650;
+  font-size: 15px;
+  line-height: 1;
+}
+.chip:hover {
+  background: #fff;
+}
+.chip:active {
+  translate: 0 1px;
+}
+.chip.icon {
+  width: 42px;
+  padding: 0;
+}
+#btn-sound[aria-pressed="true"] .off,
+#btn-sound[aria-pressed="false"] .on {
+  display: none;
+}
+.chip svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- the flow: the plan's four boxes, with an arrow from each to the next ---------- */
+.flow {
+  position: absolute;
+  top: calc(var(--bar) + max(6px, env(safe-area-inset-top)));
+  left: calc(var(--sheet, 0px) + (100% - var(--sheet, 0px)) / 2);
+  width: max-content;
+  translate: -50% 0;
+  /* four boxes in a row, whatever the language and however narrow the screen: the page measures them (--fit) */
+  scale: var(--fit, 1);
+  transform-origin: 50% 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pencil);
+  white-space: nowrap;
+  z-index: 3;
+  pointer-events: none;
+}
+.flow li {
+  position: relative;
+  padding: 3px 9px 4px;
+  border: 1.6px solid var(--faint);
+  border-radius: var(--box);
+  background: rgba(251, 251, 247, 0.94);
+}
+.flow li + li::before {
+  /* the arrow, drawn as the pen draws one: a stroke and two short ones at its tip */
+  content: "";
+  position: absolute;
+  left: -20px;
+  top: 50%;
+  width: 17px;
+  height: 10px;
+  translate: 0 -50%;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 10'%3E%3Cpath d='M1 5.3c4-.5 9-.4 14.4-.2M11.6 1.6c1.4 1.3 2.6 2.4 4 3.5-1.6 1-3 2-4.3 3.4' fill='none' stroke='%232440b3' stroke-opacity='.55' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.flow li.now {
+  color: var(--paper);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.flow li.done {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+/* ---------- a sheet: the plan, and the result ---------- */
+.sheet {
+  position: absolute;
+  z-index: 4;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 20px 26px 0 0 / 24px 18px 0 0;
+  box-shadow: 0 -10px 34px rgba(23, 42, 120, 0.16);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: min(61%, 560px);
+  padding: 14px max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  border-bottom: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sheet h1,
+.sheet h2 {
+  margin: 0;
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.sheet h1 {
+  font-size: clamp(26px, 7.4vw, 36px);
+}
+.sheet h2 {
+  font-size: clamp(22px, 6.4vw, 30px);
+}
+/* a line ruled under a word, by hand: not quite level, a little heavier where it ends */
+.ruled {
+  padding-bottom: 0.14em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 8' preserveAspectRatio='none'%3E%3Cpath d='M2 4.6C40 3 90 5.4 132 3.8c26-1 46 .2 66 1' fill='none' stroke='%232440b3' stroke-width='2.6' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") left bottom / 100% 0.22em no-repeat;
+}
+.lede {
+  margin: 6px 0 0;
+  color: var(--pencil);
+  font-size: 15px;
+  max-width: 44ch;
+}
+fieldset {
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+legend,
+.many label {
+  padding: 0;
+  font-weight: 700;
+  font-size: 17px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  margin-top: 7px;
+}
+.facts {
+  margin: 6px 0 0;
+  min-height: 1.4em;
+  font-size: 15px;
+  color: var(--deep);
+}
+.facts b {
+  font-weight: 750;
+}
+
+/* the toys: their photos, and a ring drawn round the one that is chosen */
+.toys .row {
+  align-items: start;
+}
+.toys .row button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2.4px solid transparent;
+  border-radius: var(--blob);
+  background: none;
+}
+.toys .row img {
+  position: absolute;
+  inset: 9%;
+  width: 82%;
+  height: 82%;
+  object-fit: contain;
+  filter: drop-shadow(2px 4px 3px rgba(23, 42, 120, 0.28));
+  transition: scale 0.16s;
+  pointer-events: none;
+}
+.toys .row button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--wash);
+}
+.toys .row button[aria-pressed="true"] img {
+  scale: 1.12;
+}
+
+/* the number of blocks: the number itself, a pen line to slide along, a few round numbers */
+.many {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 10px;
+}
+.dial {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#count-out {
+  min-width: 3.1ch;
+  text-align: center;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.step {
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--ink);
+  border-radius: var(--blob);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0 0 3px;
+}
+.step:active {
+  background: var(--wash);
+}
+#count {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 36px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  -webkit-appearance: none;
+  touch-action: pan-y;
+}
+#count::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+#count::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+#count::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -13px;
+  border: 3px solid var(--ink);
+  border-radius: var(--blob);
+  background: var(--paper);
+  box-shadow: 1px 3px 0 rgba(23, 42, 120, 0.25);
+}
+#count::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border: 3px solid var(--ink);
+  border-radius: var(--blob);
+  background: var(--paper);
+}
+.picks {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+}
+.picks button {
+  flex: 1 1 0;
+  min-height: 34px;
+  padding: 0 4px;
+  border: 1.6px solid var(--faint);
+  border-radius: var(--box);
+  background: none;
+  color: var(--ink);
+  font-weight: 650;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.picks button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--wash);
+}
+
+/* what the blocks are made of: a piece of each, and what a block of it weighs */
+.stuff .row button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--pencil);
+}
+.stuff .row i {
+  display: block;
+  width: min(100%, 58px);
+  aspect-ratio: 1;
+  border: 2.4px solid transparent;
+  border-radius: 9px 12px 8px 13px / 12px 8px 13px 9px;
+  background-size: 210%;
+  background-position: 30% 62%;
+  box-shadow: inset -5px -6px 9px rgba(0, 0, 0, 0.2), inset 4px 5px 7px rgba(255, 255, 255, 0.4), 2px 4px 5px rgba(23, 42, 120, 0.25);
+  outline: 2.4px solid transparent;
+  outline-offset: 3px;
+}
+.stuff .row button[aria-pressed="true"] {
+  color: var(--ink);
+}
+.stuff .row button[aria-pressed="true"] i {
+  outline-color: var(--ink);
+}
+.stuff .row small {
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the button that makes something happen, and what stands beside it */
+.go {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  position: sticky;
+  bottom: calc(-1 * max(14px, env(safe-area-inset-bottom)));
+  padding: 8px 0 max(14px, env(safe-area-inset-bottom));
+  margin-bottom: calc(-1 * max(14px, env(safe-area-inset-bottom)));
+  background: linear-gradient(rgba(251, 251, 247, 0), var(--paper) 9px);
+  z-index: 1;
+}
+.primary {
+  flex: 1 0 auto;
+  white-space: nowrap;
+  min-height: 54px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: var(--box);
+  background: var(--band);
+  color: #fff;
+  font-size: 21px;
+  font-weight: 750;
+  box-shadow: 0 4px 0 var(--band-deep);
+}
+.primary:hover {
+  filter: brightness(1.06);
+}
+.primary:active {
+  translate: 0 3px;
+  box-shadow: 0 1px 0 var(--band-deep);
+}
+.primary:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+.name,
+.ghost {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 2px solid var(--ink);
+  border-radius: var(--box);
+  background: none;
+  color: var(--ink);
+  font-weight: 650;
+  font-size: 15px;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fine {
+  margin: 12px 0 0;
+  font-size: 13.5px;
+  color: var(--pencil);
+  max-width: 52ch;
+}
+/* only said to someone who holds a phone upright */
+.turn {
+  display: none;
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .turn {
+    display: inline;
+    font-weight: 650;
+    color: var(--ink);
+  }
+}
+.shortlist {
+  display: block;
+  margin-top: 12px;
+  --rows: 5;
+}
+.shortlist:not(:defined) {
+  display: none;
+}
+
+/* ---------- while something is happening: a count, a hint, a way out ---------- */
+.hud {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 0 max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 4px 12px;
+  pointer-events: none;
+  z-index: 3;
+  color: var(--ink);
+}
+.hud .count {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.1;
+}
+.hud .count strong {
+  font-size: clamp(40px, 12vw, 64px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.hud .hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  min-height: 1.4em;
+}
+.hud .quit {
+  pointer-events: auto;
+  grid-row: 1;
+  grid-column: 2;
+  align-self: end;
+}
+/* what the pen writes beside the toy: how fast it would leave */
+.tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  padding: 1px 8px 2px;
+  font-size: 19px;
+  font-weight: 750;
+  color: var(--ink);
+  background: rgba(251, 251, 247, 0.78);
+  border-radius: var(--box);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 3;
+  will-change: transform;
+}
+.wait {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  translate: -50% -50%;
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 18px;
+  font-weight: 650;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: var(--box);
+  z-index: 6;
+  transition: opacity 0.25s;
+}
+.game.ready .wait {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------- the result ---------- */
+#result .score {
+  margin: 4px 0 0;
+  font-size: 19px;
+  font-weight: 650;
+  color: var(--ink);
+}
+#result .score strong {
+  font-size: clamp(44px, 13vw, 66px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.numbers {
+  margin: 8px 0 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  font-size: 15.5px;
+}
+.numbers dt {
+  color: var(--pencil);
+}
+.numbers dd {
+  margin: 0;
+  font-weight: 700;
+  color: var(--deep);
+  font-variant-numeric: tabular-nums;
+}
+.status {
+  margin: 8px 0 0;
+  min-height: 1.4em;
+  font-size: 14.5px;
+  color: var(--pencil);
+}
+/* who made it: the last line of the plan, or, where the plan lies beside the stage, in the stage's corner */
+.credit {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--pencil);
+  opacity: 0.8;
+}
+
+/* ---------- a wide screen: the sheet lies beside the stage, not under it ---------- */
+@media (min-width: 860px), (orientation: landscape) and (min-width: 620px) {
+  .sheet {
+    left: max(12px, env(safe-area-inset-left));
+    right: auto;
+    top: calc(var(--bar) + 10px);
+    bottom: 12px;
+    width: min(390px, 42vw);
+    max-height: none;
+    padding: 16px 18px 14px;
+    border: 2px solid var(--ink);
+    border-radius: 20px 26px 18px 24px / 24px 18px 26px 20px;
+    box-shadow: 8px 12px 30px rgba(23, 42, 120, 0.16);
+  }
+  #result {
+    top: auto;
+    max-height: calc(100% - var(--bar) - 22px);
+  }
+  .go {
+    bottom: -14px;
+    padding-bottom: 14px;
+    margin-bottom: -14px;
+  }
+  .flow {
+    font-size: 14px;
+    gap: 26px;
+  }
+  .hud {
+    padding-left: max(22px, env(safe-area-inset-left));
+  }
+  .credit {
+    position: fixed;
+    right: max(14px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    margin: 0;
+    pointer-events: none;
+  }
+}
+@media (min-width: 860px) and (max-height: 760px), (orientation: landscape) and (min-width: 620px) and (max-height: 760px) {
+  /* Beside the stage on a screen that is not high (most laptops): what the flow's boxes say already is
+     not said twice, and a toy's line stays one line. */
+  .lede,
+  .facts .tail {
+    display: none;
+  }
+  fieldset,
+  .many {
+    margin-top: 10px;
+  }
+  .row {
+    margin-top: 5px;
+  }
+}
+@media (min-width: 860px) and (max-height: 660px), (orientation: landscape) and (min-width: 620px) and (max-height: 660px) {
+  /* and on a low one, everything a size smaller: all three choices and the button, without a scroll */
+  .sheet {
+    top: calc(var(--bar) + 4px);
+    bottom: 8px;
+    padding: 12px 18px 10px;
+  }
+  .sheet h1 {
+    font-size: 30px;
+  }
+  #wall-facts {
+    display: none;
+  }
+  .toys .row {
+    justify-content: space-between;
+  }
+  .toys .row button {
+    flex: 0 0 auto;
+    width: min(18%, 54px);
+  }
+  #count {
+    height: 30px;
+  }
+  .picks button {
+    min-height: 30px;
+  }
+  .stuff .row i {
+    width: min(100%, 46px);
+  }
+  .go {
+    margin-top: 8px;
+  }
+  .primary {
+    min-height: 50px;
+  }
+}
+@media (max-width: 859px) and (orientation: portrait), (max-width: 619px) {
+  /* The sheet lies under the stage: a phone held upright, or a narrow window. The stage keeps a strip at
+     the top for the toy on its sling and the wall's outline, and all that is chosen lies under it
+     without a scroll: the toy, the number, the material and the button. What the flow's four boxes say
+     already is not said twice. */
+  .lede {
+    display: none;
+  }
+  .sheet {
+    max-height: min(100% - var(--bar) - 150px, 610px);
+    padding-top: 11px;
+  }
+  .sheet h1 {
+    font-size: 25px;
+  }
+  fieldset,
+  .many {
+    margin-top: 8px;
+  }
+  legend,
+  .many label {
+    font-size: 16px;
+  }
+  .row {
+    margin-top: 4px;
+  }
+  .toys .row {
+    justify-content: space-between;
+  }
+  .toys .row button {
+    flex: 0 0 auto;
+    width: min(18%, 62px);
+  }
+  .facts {
+    margin-top: 3px;
+    font-size: 14.5px;
+  }
+  .facts .tail {
+    display: none; /* a toy's line stays one line */
+  }
+  #count {
+    height: 30px;
+  }
+  #count-out {
+    font-size: clamp(22px, 7.3vw, 27px);
+  }
+  .step {
+    width: 34px;
+    height: 34px;
+  }
+  .picks button {
+    min-height: 30px;
+    font-size: 14px;
+  }
+  .stuff .row i {
+    width: min(100%, 46px);
+  }
+  .stuff .row button {
+    gap: 2px;
+    font-size: 12.5px;
+  }
+  .stuff .row small {
+    font-size: 11.5px;
+  }
+  .go {
+    margin-top: 6px;
+  }
+  .primary {
+    min-height: 50px;
+  }
+}
+@media (min-width: 521px) and (max-width: 859px) and (orientation: portrait) {
+  /* a tablet held upright: the sheet keeps a phone's width, in the middle */
+  .sheet {
+    left: 50%;
+    right: auto;
+    translate: -50% 0;
+    width: min(100%, 560px);
+  }
+}
+@media (max-width: 859px) and (orientation: portrait) and (max-height: 690px), (max-width: 619px) and (max-height: 690px) {
+  /* A short one, or a browser with its bars out: everything a size smaller, and the stage's strip too.
+     The sum of the wall is left to the stage's drawing, where it is written over the outline. */
+  .sheet {
+    max-height: calc(100% - var(--bar) - 124px);
+  }
+  #wall-facts {
+    display: none;
+  }
+  .sheet h1 {
+    font-size: 22px;
+  }
+  .toys .row button {
+    width: min(16%, 52px);
+  }
+  .stuff .row i {
+    width: min(100%, 40px);
+  }
+}
+@media (max-width: 480px) {
+  .flow {
+    font-size: 11.5px;
+    gap: 17px;
+  }
+  .flow li {
+    padding: 2px 6px 3px;
+  }
+  .flow li + li::before {
+    left: -16px;
+    width: 14px;
+  }
+  .chip {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 380px) {
+  /* the narrowest phones: the site's sign and the three buttons share one line */
+  .bar nav {
+    gap: 4px;
+  }
+  .chip {
+    min-height: 38px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .chip.icon {
+    width: 38px;
+    padding: 0;
+  }
+}
+@media (max-width: 340px) {
+  .chip {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .chip.icon {
+    width: 34px;
+  }
+}
+@media (max-height: 520px) {
+  .sheet h1 {
+    font-size: 24px;
+  }
+  .lede {
+    display: none;
+  }
+  fieldset,
+  .many {
+    margin-top: 8px;
+  }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  /* A phone held sideways: wide and very low. A sheet beside the stage would need a scroll to reach the
+     materials, so the plan lies under the stage as it does on an upright phone: its three choices side
+     by side, the heading on the line of the button, and nothing else. The round numbers, the small
+     print and the list of the best are left to the upright phone; the rankings keep their button. */
+  #plan {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    max-height: calc(100% - var(--bar) - 40px);
+    padding: 9px max(18px, env(safe-area-inset-right)) max(9px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+    border-bottom: 0;
+    border-radius: 20px 26px 0 0 / 24px 18px 0 0;
+    box-shadow: 0 -10px 34px rgba(23, 42, 120, 0.16);
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr);
+    column-gap: 20px;
+    align-items: start;
+  }
+  #plan .toys {
+    grid-area: 1 / 1;
+  }
+  #plan .many {
+    grid-area: 1 / 2;
+    grid-template-columns: 1fr;
+    justify-items: start;
+    gap: 3px;
+  }
+  #plan .stuff {
+    grid-area: 1 / 3;
+  }
+  #plan fieldset,
+  #plan .many {
+    margin-top: 0;
+  }
+  #plan h1 {
+    grid-area: 2 / 1;
+    align-self: center;
+    font-size: 22px;
+    white-space: nowrap;
+  }
+  #plan .go {
+    grid-area: 2 / 2 / auto / 4;
+    position: static;
+    justify-content: flex-end;
+    margin: 6px 0 0;
+    padding: 0;
+    background: none;
+  }
+  #plan .primary {
+    flex: 0 1 auto;
+    min-height: 44px;
+    font-size: 19px;
+  }
+  #plan .name {
+    min-height: 40px;
+  }
+  #plan .picks,
+  #plan .fine,
+  #plan .shortlist,
+  #plan .credit,
+  #plan #wall-facts,
+  #plan .facts .tail {
+    display: none;
+  }
+  #plan legend,
+  #plan .many label {
+    font-size: 15px;
+  }
+  #plan .row {
+    margin-top: 3px;
+  }
+  #plan .toys .row {
+    gap: 4px;
+    justify-content: space-between;
+  }
+  #plan .toys .row button {
+    flex: 0 0 auto;
+    width: min(18.6%, 48px);
+  }
+  #plan .facts {
+    margin-top: 2px;
+    font-size: 13.5px;
+    line-height: 1.25;
+  }
+  #plan .dial {
+    gap: 3px;
+  }
+  #plan #count {
+    height: 30px;
+  }
+  #plan #count-out {
+    font-size: 24px;
+  }
+  #plan .step {
+    width: 32px;
+    height: 32px;
+  }
+  #plan .stuff .row {
+    gap: 2px;
+  }
+  #plan .stuff .row i {
+    width: min(100%, 40px);
+  }
+  #plan .stuff .row button {
+    gap: 4px;
+    font-size: 11.5px;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+  }
+  #plan .stuff .row small {
+    font-size: 11px;
+  }
+  /* while the plan is made, the flow's boxes give their line to the stage */
+  .game[data-state="plan"] .flow {
+    display: none;
+  }
+  /* The result keeps its place beside the stage, and is laid out to be low: the verdict and the points
+     on one line, everything else a size smaller, nothing to scroll. */
+  #result {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 14px;
+    align-items: center;
+    width: min(430px, 60vw);
+    bottom: max(8px, env(safe-area-inset-bottom));
+    max-height: calc(100% - var(--bar) - 10px);
+    padding: 10px 16px;
+  }
+  #result h2 {
+    font-size: 21px;
+  }
+  #result .score {
+    margin: 0;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  #result .score strong {
+    font-size: 38px;
+  }
+  #result .numbers,
+  #result .status,
+  #result .go {
+    grid-column: 1 / -1;
+  }
+  #result .numbers {
+    margin-top: 4px;
+    font-size: 14px;
+    gap: 0 12px;
+  }
+  #result .status {
+    margin-top: 3px;
+    min-height: 0;
+    font-size: 13px;
+  }
+  #result .go {
+    position: static;
+    margin: 6px 0 0;
+    padding: 0;
+    background: none;
+  }
+  #result .primary {
+    min-height: 44px;
+    font-size: 19px;
+  }
+  #result .ghost {
+    min-height: 40px;
+  }
+}
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 699px) {
+  /* and a small one held sideways: five names do not fit side by side, so only the chosen material says what it is */
+  #plan .stuff .row button {
+    white-space: nowrap;
+  }
+  #plan .stuff .row button:not([aria-pressed="true"]) span,
+  #plan .stuff .row button:not([aria-pressed="true"]) small {
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

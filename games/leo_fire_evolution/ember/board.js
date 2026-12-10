@@ -4,7 +4,7 @@
 // player has on the whole site, and every finished trail goes to its board by
 // itself.
 import { createRankings, words, player } from '../../../js/rankings/rankings.js?v=6';
-import { BOARDS } from '../../../js/rankings/boards.js?v=3';
+import { BOARDS } from '../../../js/rankings/boards.js?v=4';
 import { points, worlds } from './worlds.js';
 
 export const BOARD = BOARDS['leo_fire_evolution/ember'];

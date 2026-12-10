@@ -1,0 +1,857 @@
+// Project Smasher — Claude Fable 5.2 edition. The page around the smash: the
+// plan (which toy, how many blocks, made of what), the wall going up block by
+// block, the pull on the sling, and what the smash was worth.
+import { prefs, runId, clamp, Sound } from "../../../js/fable/kit.js?v=1";
+import { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, BLOCK, STEP, wallOf, wallStart, launchSpeed, flightPath, aimAt, toyOf, materialOf } from "./sim.js?v=1";
+import { Stage } from "./render.js?v=1";
+import { rankings, rules, makeRecord, player, WORDS } from "./records.js?v=1";
+
+const $ = (id) => document.getElementById(id);
+const store = prefs("smasherFable.");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const coarse = matchMedia("(pointer: coarse)").matches;
+const beside = matchMedia("(min-width: 860px), (orientation: landscape) and (min-width: 620px)"); // where the page is laid out anew
+const sound = new Sound();
+const game = $("game");
+const bar = document.querySelector(".bar");
+const query = new URLSearchParams(location.search);
+
+// ---------- words, in English and German ----------
+const TEXT = {
+  en: {
+    title: "Project Smasher, Claude Fable 5.2 edition",
+    lede: "Pick a toy, say how many blocks, watch the wall go up. Then pull back and let go.",
+    stepToy: "Pick a toy",
+    stepBlocks: "Set the blocks",
+    stepBuild: "Watch it build",
+    stepSmash: "Smash",
+    who: "Who smashes?",
+    many: "How many blocks?",
+    made: "Made of",
+    build: "Build the wall",
+    fine: "The physics is real: the weights, the sling, the air. A point is a kilogram of block moved a metre.",
+    ranks: "Rankings",
+    points: "points",
+    again: "Again",
+    quit: "New plan",
+    loading: "Getting the blocks out…",
+    broken: "This browser cannot draw the game in 3D.",
+    fewer: "One block fewer",
+    more: "One block more",
+    round: "A round number",
+    turn: "Turn the phone sideways for a bigger picture.",
+    toyFacts: (kg, kmh) => `${kg}, up to ${kmh} km/h`,
+    toyTail: " off the sling",
+    wallFacts: (n, material, each, all) => (n === 1 ? `One block of ${material}: ${each}.` : `${n} blocks of ${material}, ${each} each: a wall of ${all}.`),
+    planTitle: (n, material) => (n === 1 ? `1 block of ${material}` : `${n} blocks of ${material}`),
+    each: (weight) => weight,
+    of: (n) => `of ${n}`,
+    blocksLeft: (n, all) => `${n === 1 ? "block" : "blocks"}, ${all}`,
+    smashedSoFar: "smashed",
+    hurry: coarse ? "Tap to hurry it up" : "Click or press Space to hurry it up",
+    pull: coarse ? "Pull back anywhere, then let go" : "Drag back anywhere and let go. Or aim with the arrow keys and press Space.",
+    further: "Pull further",
+    kmh: (v) => `${v} km/h`,
+    verdicts: ["Missed. The wall never noticed.", "Not a block moved.", "A scratch.", "A dent.", "A proper hole.", "Wrecked.", "Flattened. Not a block where it stood."],
+    numbers: { smashed: "Smashed", moved: "Knocked out of place", far: "Furthest block", hit: "Hit the wall at", left: "Left the sling at" },
+    smashedOf: (n, all) => `${n} of ${all} ${all === 1 ? "block" : "blocks"}`,
+    best: "New best on this device!",
+    nothing: "Nothing moved, so there is nothing to rank.",
+    itself: "This smash played itself. It is not saved.",
+    sayPlan: "The plan. Pick a toy, the number of blocks and what they are made of.",
+    sayBuild: (n) => `Building a wall of ${n}.`,
+    sayAim: "The wall stands. Pull the sling back and let go.",
+    sayDone: (n, all, score) => `${n} of ${all} smashed, ${score} points.`,
+    langLabel: "Sprache wechseln: Deutsch",
+    langButton: "DE",
+    soundLabel: "Sound",
+  },
+  de: {
+    title: "Project Smasher, Claude Fable 5.2 Edition",
+    lede: "Wähl ein Spielzeug, sag wie viele Klötze, schau der Mauer beim Wachsen zu. Dann zieh auf und lass los.",
+    stepToy: "Spielzeug wählen",
+    stepBlocks: "Klötze wählen",
+    stepBuild: "Bauen lassen",
+    stepSmash: "Smash",
+    who: "Wer kracht rein?",
+    many: "Wie viele Klötze?",
+    made: "Aus",
+    build: "Mauer bauen",
+    fine: "Die Physik ist echt: die Gewichte, die Schleuder, die Luft. Ein Punkt ist ein Kilogramm Klotz, einen Meter weit bewegt.",
+    ranks: "Rangliste",
+    points: "Punkte",
+    again: "Nochmal",
+    quit: "Neuer Plan",
+    loading: "Die Klötze werden geholt…",
+    broken: "Dieser Browser kann das Spiel nicht in 3D zeichnen.",
+    fewer: "Ein Klotz weniger",
+    more: "Ein Klotz mehr",
+    round: "Eine runde Zahl",
+    turn: "Dreh das Handy quer, dann ist das Bild grösser.",
+    toyFacts: (kg, kmh) => `${kg}, bis zu ${kmh} km/h`,
+    toyTail: " ab Schleuder",
+    wallFacts: (n, material, each, all) => (n === 1 ? `Ein Klotz aus ${material}: ${each}.` : `${n} Klötze aus ${material}, je ${each}: eine Mauer von ${all}.`),
+    planTitle: (n, material) => (n === 1 ? `1 Klotz aus ${material}` : `${n} Klötze aus ${material}`),
+    each: (weight) => weight,
+    of: (n) => `von ${n}`,
+    blocksLeft: (n, all) => `${n === 1 ? "Klotz" : "Klötze"}, ${all}`,
+    smashedSoFar: "umgehauen",
+    hurry: coarse ? "Tippen, dann geht es schneller" : "Klicken oder Leertaste, dann geht es schneller",
+    pull: coarse ? "Irgendwo aufziehen, dann loslassen" : "Irgendwo aufziehen und loslassen. Oder mit den Pfeiltasten zielen und die Leertaste drücken.",
+    further: "Weiter aufziehen",
+    kmh: (v) => `${v} km/h`,
+    verdicts: ["Daneben. Die Mauer hat nichts gemerkt.", "Kein Klotz hat sich bewegt.", "Ein Kratzer.", "Eine Delle.", "Ein ordentliches Loch.", "Zertrümmert.", "Dem Erdboden gleich. Kein Klotz steht, wo er stand."],
+    numbers: { smashed: "Umgehauen", moved: "Vom Platz gestossen", far: "Weitester Klotz", hit: "Traf die Mauer mit", left: "Verliess die Schleuder mit" },
+    smashedOf: (n, all) => `${n} von ${all} ${all === 1 ? "Klotz" : "Klötzen"}`,
+    best: "Neuer Rekord auf diesem Gerät!",
+    nothing: "Nichts hat sich bewegt, also gibt es nichts zu werten.",
+    itself: "Dieser Smash hat sich selbst gespielt. Er wird nicht gespeichert.",
+    sayPlan: "Der Plan. Wähl ein Spielzeug, die Anzahl Klötze und woraus sie sind.",
+    sayBuild: (n) => `Eine Mauer aus ${n} wird gebaut.`,
+    sayAim: "Die Mauer steht. Zieh die Schleuder auf und lass los.",
+    sayDone: (n, all, score) => `${n} von ${all} umgehauen, ${score} Punkte.`,
+    langLabel: "Switch language: English",
+    langButton: "EN",
+    soundLabel: "Ton",
+  },
+};
+let lang = store.get("lang") || ((navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en");
+const t = (key) => TEXT[lang][key] ?? TEXT.en[key];
+const names = () => WORDS[lang] ?? WORDS.en;
+rules.lang = () => lang; // the rankings speak the page's language
+const locale = () => (lang === "de" ? "de-CH" : "en-US");
+const figure = (n, digits = 0) => n.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
+/** A weight as it is said: 200 g, 3.8 kg, 576 kg, 62.8 t. */
+function weight(kg) {
+  if (kg < 1) return `${figure(Math.round(kg * 1000))} g`;
+  if (kg < 1000) return `${figure(kg, kg < 100 && kg % 1 > 0.04 ? 1 : 0)} kg`;
+  return `${figure(kg / 1000, kg < 100000 ? 1 : 0)} t`;
+}
+const metres = (m) => `${figure(m, m < 10 ? 2 : 1)} m`;
+const kmh = (speed) => Math.round(speed * 3.6);
+
+// ---------- the plan ----------
+const demo = query.has("demo");
+const plan = {
+  toy: toyOf(query.get("toy") ?? store.get("toy") ?? "dragon").id,
+  material: materialOf(query.get("material") ?? store.get("material") ?? "wood").id,
+  count: clamp(Math.round(Number(query.get("n") ?? store.get("count")) || COUNT.start), COUNT.min, COUNT.max),
+};
+// The slider is finer at its lower end: one more block matters among ten and not among nine hundred.
+const CURVE = 2.2;
+const fromSlider = (v) => Math.round(1 + (COUNT.max - 1) * (v / 1000) ** CURVE);
+const toSlider = (n) => Math.round(1000 * ((n - 1) / (COUNT.max - 1)) ** (1 / CURVE));
+const PICKS = [1, 10, 50, 150, 500, 1000];
+
+let stage = null;
+let state = "plan";
+let smash = null;
+let wall = wallOf(plan.count);
+let wallX = wallStart(wall);
+let nameButton = null,
+  bestSmashes = null;
+let record = null,
+  result = null;
+let itself = false; // the smash on the page plays itself (?demo)
+const say = (text) => ($("say").textContent = text);
+
+function setState(next) {
+  state = game.dataset.state = next;
+  $("plan").hidden = next !== "plan";
+  $("result").hidden = next !== "done";
+  $("hud").hidden = !["build", "aim", "throw"].includes(next);
+  $("tag").hidden = next !== "aim";
+  const at = { plan: 0, build: 2, aim: 3, throw: 3, done: 4 }[next];
+  [...$("flow").children].forEach((step, i) => {
+    step.classList.toggle("now", next === "plan" ? i < 2 : i === at);
+    step.classList.toggle("done", next !== "plan" && i < at);
+  });
+  measure();
+}
+/** Tells the stage how much of the picture the page covers, so that it shows what matters beside it. */
+function measure() {
+  const sheet = state === "plan" ? $("plan") : state === "done" ? $("result") : null;
+  const box = sheet?.getBoundingClientRect();
+  const aside = !!box && box.left < innerWidth * 0.12 && box.right < innerWidth * 0.75; // the sheet lies beside the stage, at its left, not under it
+  const taken = aside ? Math.round(box.right) : 0;
+  game.style.setProperty("--sheet", `${taken}px`); // the flow's boxes stand over what is left of the stage
+  const flow = $("flow");
+  flow.style.setProperty("--fit", Math.min(1, (innerWidth - taken - 14) / Math.max(1, flow.offsetWidth)).toFixed(3)); // and are made to fit there
+  if (!stage) return;
+  const top = Math.max(flow.getBoundingClientRect().bottom, bar.getBoundingClientRect().bottom - 6) + 8; // under the flow, or under the buttons where it is not shown
+  if (!box) stage.setInsets({ top, left: 12, right: 12, bottom: $("hud").hidden ? 16 : 108 });
+  else if (aside) stage.setInsets({ top, left: box.right + 12, right: 12, bottom: 16 });
+  else stage.setInsets({ top, left: 8, right: 8, bottom: innerHeight - box.top + 4 });
+}
+
+// ---------- sounds: all made on the spot ----------
+const later = (s) => sound.now + s;
+let lastKnock = 0;
+const sfx = {
+  tap: () => sound.tone({ freq: 520, dur: 0.05, type: "triangle", gain: 0.08 }),
+  /** A block is set down: the further the wall has got, the higher it sounds. */
+  pop(progress) {
+    const freq = 210 + 520 * progress + Math.random() * 30;
+    sound.tone({ freq, to: freq * 1.5, dur: 0.055, type: "triangle", gain: 0.085 });
+    sound.noise({ dur: 0.03, gain: 0.03, freq: 2600, type: "highpass" });
+  },
+  built() {
+    [523, 659, 784].forEach((freq, i) => sound.tone({ freq, dur: 0.14, type: "triangle", gain: 0.09, at: later(i * 0.07) }));
+  },
+  /** The bands creak as they are pulled. */
+  creak: (power) => sound.tone({ freq: 90 + 260 * power, to: 110 + 300 * power, dur: 0.05, type: "sawtooth", gain: 0.035 }),
+  twang(power) {
+    sound.tone({ freq: 190 + 120 * power, to: 70, dur: 0.32, type: "sawtooth", gain: 0.12 });
+    sound.noise({ dur: 0.34, gain: 0.1 + 0.1 * power, freq: 500, to: 2200, q: 1.2 });
+  },
+  /** One block against another, or against the floor: every material has its own voice. */
+  knock(material, strength) {
+    const g = 0.03 + 0.09 * strength, wobble = 0.85 + Math.random() * 0.4;
+    if (material === "styrofoam") {
+      sound.noise({ dur: 0.07, gain: g * 0.9, freq: 900 * wobble, to: 480, q: 1.4 });
+      if (Math.random() < 0.3) sound.tone({ freq: 1500 * wobble, to: 900, dur: 0.06, type: "sine", gain: g * 0.35 });
+    } else if (material === "wood") {
+      sound.tone({ freq: 560 * wobble, to: 420 * wobble, dur: 0.07, type: "triangle", gain: g * 1.3 });
+      sound.noise({ dur: 0.03, gain: g * 0.7, freq: 2400, type: "highpass" });
+    } else if (material === "concrete") {
+      sound.noise({ dur: 0.13, gain: g * 1.5, freq: 420 * wobble, to: 160, type: "lowpass" });
+      sound.tone({ freq: 130 * wobble, to: 80, dur: 0.1, type: "sine", gain: g * 1.4 });
+    } else {
+      // metal rings: a few tones that do not belong to one chord
+      const base = (material === "gold" ? 1250 : 760) * wobble, long = material === "gold" ? 0.22 : 0.5;
+      for (const [ratio, part] of [[1, 1], [2.76, 0.55], [5.4, 0.3]]) sound.tone({ freq: base * ratio, dur: long * (0.6 + 0.4 / ratio), type: "sine", gain: g * 0.7 * part });
+      sound.noise({ dur: 0.025, gain: g * 0.8, freq: 5200, type: "highpass" });
+    }
+  },
+  /** The toy meets the wall. */
+  impact(material, hard) {
+    sound.tone({ freq: 95, to: 38, dur: 0.42, type: "sine", gain: 0.2 + 0.25 * hard });
+    sound.noise({ dur: 0.28, gain: 0.14 + 0.16 * hard, freq: 900, to: 180, type: "lowpass" });
+    for (let i = 0; i < 4; i++) setTimeout(() => sfx.knock(material, 0.5 + 0.5 * hard), i * 28);
+  },
+  thud: (hard) => sound.tone({ freq: 120, to: 60, dur: 0.14, type: "sine", gain: 0.06 + 0.12 * hard }),
+  result(good) {
+    const notes = good > 0.6 ? [392, 523, 659, 784] : good > 0 ? [392, 494, 587] : [330, 262];
+    notes.forEach((freq, i) => sound.tone({ freq, dur: 0.2, type: "triangle", gain: 0.1, at: later(i * 0.11) }));
+  },
+};
+function showSound() {
+  $("btn-sound").setAttribute("aria-pressed", String(!sound.muted));
+  $("btn-sound").setAttribute("aria-label", t("soundLabel"));
+}
+sound.muted = store.get("muted") === "1";
+const wake = () => sound.unlock();
+
+// ---------- the plan sheet ----------
+function buildSheet() {
+  $("toys").replaceChildren(
+    ...TOYS.map((toy) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.toy = toy.id;
+      const picture = document.createElement("img");
+      picture.width = toy.pixels[0];
+      picture.height = toy.pixels[1];
+      picture.src = toy.image;
+      picture.alt = "";
+      button.append(picture);
+      button.addEventListener("click", () => {
+        wake();
+        sfx.tap();
+        plan.toy = toy.id;
+        store.set("toy", toy.id);
+        showPlan();
+        stage?.want(toy.id);
+        stage?.showToy(toy.id);
+      });
+      return button;
+    }),
+  );
+  $("stuff").replaceChildren(
+    ...MATERIALS.map((material) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.material = material.id;
+      const piece = document.createElement("i");
+      piece.style.backgroundImage = `url("art/${material.id}.webp")`;
+      button.append(piece, document.createElement("span"), document.createElement("small"));
+      button.addEventListener("click", () => {
+        wake();
+        sfx.knock(material.id, 0.7);
+        plan.material = material.id;
+        store.set("material", material.id);
+        showPlan();
+        stage?.wantMaterial(material.id);
+        stage?.showMaterial(material.id);
+      });
+      return button;
+    }),
+  );
+  $("picks").replaceChildren(
+    ...PICKS.map((n) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.count = n;
+      button.textContent = figure(n);
+      button.addEventListener("click", () => setCount(n));
+      return button;
+    }),
+  );
+}
+let ticked = 0;
+function setCount(n) {
+  wake();
+  const before = plan.count;
+  plan.count = clamp(Math.round(n), COUNT.min, COUNT.max);
+  store.set("count", plan.count);
+  // it ticks as it changes, but not more often than can be heard
+  if (plan.count !== before && performance.now() - ticked > 45) {
+    ticked = performance.now();
+    sfx.pop((plan.count / COUNT.max) ** 0.4);
+  }
+  showPlan();
+}
+let drawn = ""; // the plan the stage has drawn
+function showPlan() {
+  const toy = toyOf(plan.toy), material = materialOf(plan.material), words = names();
+  wall = wallOf(plan.count);
+  wallX = wallStart(wall);
+  for (const button of $("toys").children) {
+    const mine = button.dataset.toy === plan.toy;
+    button.setAttribute("aria-pressed", String(mine));
+    button.setAttribute("aria-label", words.toys[button.dataset.toy]);
+    button.title = words.toys[button.dataset.toy];
+  }
+  $("toy-name").textContent = words.toys[toy.id];
+  $("toy-facts").textContent = t("toyFacts")(weight(toy.mass), kmh(launchSpeed(toy, 1)));
+  $("toy-tail").textContent = t("toyTail"); // left out where a line has no room for it
+  for (const button of $("stuff").children) {
+    const kind = materialOf(button.dataset.material);
+    button.setAttribute("aria-pressed", String(kind.id === plan.material));
+    button.children[1].textContent = words.materials[kind.id];
+    button.children[2].textContent = weight(kind.mass);
+  }
+  for (const button of $("picks").children) button.setAttribute("aria-pressed", String(Number(button.dataset.count) === plan.count));
+  $("count-out").textContent = figure(plan.count);
+  const slider = $("count");
+  if (fromSlider(Number(slider.value)) !== plan.count) slider.value = toSlider(plan.count);
+  slider.setAttribute("aria-valuetext", t("planTitle")(plan.count, words.materials[material.id]));
+  $("wall-facts").textContent = t("wallFacts")(plan.count, words.materials[material.id], weight(material.mass), weight(material.mass * plan.count));
+  drawPlan();
+}
+/** The wall to be built, drawn on the sheet behind where it will stand. Drawn again only when it has changed. */
+function drawPlan() {
+  if (!stage) return;
+  const title = t("planTitle")(plan.count, names().materials[plan.material]);
+  const key = `${title}|${lang}`;
+  if (key === drawn) return;
+  drawn = key;
+  stage.showPlan(wall, wallX, { title, width: metres(wall.width), height: metres(wall.height) });
+}
+/** What the camera looks at while the sling is aimed: the sling, with room to pull it back, and the whole wall with what is written round it. */
+function wholeScene() {
+  const u = clamp(Math.max(wall.height, wall.width * 0.6), 0.5, 3.2);
+  const reach = SLING.pull + Math.max(...toyOf(plan.toy).size) * 0.55 + 0.15; // how far back the toy's far end gets
+  return { x0: -reach, x1: wallX + wall.width + 0.9 * u + 0.7, y0: -0.25, y1: Math.max(wall.height + 0.75 * u + 0.5, SLING.y + 1.5) };
+}
+
+function applyLanguage() {
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
+  $("btn-lang").textContent = t("langButton");
+  $("btn-lang").setAttribute("aria-label", t("langLabel"));
+  $("btn-fewer").setAttribute("aria-label", t("fewer"));
+  $("btn-more").setAttribute("aria-label", t("more"));
+  $("picks").setAttribute("aria-label", t("round"));
+  for (const button of $("picks").children) button.textContent = figure(Number(button.dataset.count));
+  showSound();
+  nameButton?.refresh();
+  bestSmashes?.refresh();
+  showPlan();
+  if (state === "done") showResult();
+  if (state === "build" || state === "aim" || state === "throw") showHud();
+  document.title ||= t("title"); // the site writes the page's title; this is for a copy without one
+  measure();
+}
+
+// ---------- building ----------
+// A wall of one block is there in half a second, one of a thousand in a little over five: the more
+// blocks, the faster they come, and within a wall they come faster and faster.
+const buildTime = (n) => 0.55 + 1.55 * Math.log10(n);
+const building = { born: new Float32Array(COUNT.max), ages: new Float32Array(COUNT.max), laid: 0, clock: 0, pace: 1, ends: 0, popped: 0 };
+let stepCost = 1; // what one step of the physics takes on this device, in milliseconds
+let waiting = false;
+
+async function startBuild(pace = 1) {
+  if (waiting) return;
+  wake();
+  waiting = true;
+  $("btn-build").disabled = true;
+  game.classList.remove("ready");
+  try {
+    await loadPhysics();
+  } finally {
+    waiting = false;
+    $("btn-build").disabled = false;
+    game.classList.add("ready");
+  }
+  smash?.free();
+  smash = new Smash({ toy: plan.toy, material: plan.material, count: plan.count });
+  wall = smash.wall;
+  wallX = smash.wallX;
+  smash.aim(0, 0.35);
+  drawPlan();
+  stage.layWall(smash.count);
+  stage.clearWall();
+  const n = smash.count, whole = buildTime(n);
+  for (let i = 0; i < n; i++) building.born[i] = 0.3 + (whole - 0.3) * (i / n) ** 0.62;
+  Object.assign(building, { laid: 0, clock: 0, pace, ends: building.born[n - 1] + 0.5, popped: 0 });
+  record = result = null;
+  setState("build");
+  showHud();
+  say(t("sayBuild")(n));
+}
+function hurry() {
+  if (state === "build") building.pace = Math.max(building.pace, 5);
+}
+function tickBuild(dt) {
+  const b = building, n = smash.count;
+  b.clock += dt * b.pace;
+  const before = b.laid;
+  while (b.laid < n && b.born[b.laid] <= b.clock) b.laid++;
+  for (let i = stage.settled ?? 0; i < b.laid; i++) b.ages[i] = b.clock - b.born[i];
+  stage.showBuilding(smash.wall.spots, smash.wallX, b.laid, b.ages);
+  if (b.laid > before) {
+    // every block is heard while they come one by one; once they come in a rush, the rush is
+    const due = performance.now();
+    if (due - b.popped > 34) {
+      b.popped = due;
+      sfx.pop(b.laid / n);
+    }
+    $("laid").textContent = figure(b.laid);
+    if (!reduced && b.laid - before >= 3) stage.jolt(0.012);
+  }
+  // the camera stays on what is being built, and steps back as it grows
+  const rows = Math.max(1, Math.ceil(b.laid / smash.wall.cols));
+  const high = Math.max(1.5, rows * BLOCK + 1.0), reach = Math.max(smash.wall.width, 1.6);
+  stage.look({ x0: smash.wallX - 0.8, x1: smash.wallX + reach + 0.8, y0: -0.2, y1: high }, { closest: 460 });
+  if (b.clock >= b.ends) {
+    sfx.built();
+    startAim();
+  }
+}
+
+// ---------- aiming ----------
+const pulling = { on: false, id: null, x: 0, y: 0, power: 0, angle: 0.35, creaked: 0 };
+function startAim() {
+  setState("aim");
+  smash.aim(0, 0.35);
+  Object.assign(pulling, { on: false, power: 0, angle: 0.35 });
+  showHud();
+  say(t("sayAim"));
+  if (itself) playItself();
+}
+function setPull(power, angle) {
+  const allowed = smash.aim(power, angle);
+  pulling.power = allowed.power;
+  pulling.angle = allowed.angle;
+  if (Math.abs(allowed.power - pulling.creaked) > 0.045) {
+    pulling.creaked = allowed.power;
+    sfx.creak(allowed.power);
+  }
+}
+function letGo() {
+  if (state !== "aim") return;
+  if (!smash.release()) {
+    // hardly pulled: that was not a throw
+    setPull(0, pulling.angle);
+    $("hint").textContent = t("further");
+    return;
+  }
+  slow = null;
+  hitAt = null;
+  shownSmashed = -1;
+  stage.showPath(null);
+  setState("throw");
+  showHud();
+}
+/** The keyboard's aim: the first key sets a throw that meets the wall, the arrows change it. */
+function keyAim(dPower, dAngle) {
+  if (state !== "aim") return;
+  if (pulling.power < SLING.least) {
+    const kind = smash.toyKind;
+    const angle = aimAt(kind, smash.wallX + 0.05, Math.max(0.15, smash.wall.height * 0.55), 0.9) ?? 0.5;
+    setPull(0.9, angle);
+  } else setPull(clamp(pulling.power + dPower, SLING.least, 1), pulling.angle + dAngle);
+}
+function tickAim(dt) {
+  smash.advance(dt, maxSteps()); // the wall stands still, and the engine finds that out
+  const kind = smash.toyKind;
+  const strong = pulling.power >= SLING.least;
+  stage.showPath(strong ? flightPath(kind, pulling.power, pulling.angle, { seconds: 1.5, every: 0.045 }).filter(([x]) => x < smash.wallX + smash.wall.width + 1) : null);
+  const tag = $("tag");
+  tag.hidden = !strong;
+  if (strong) {
+    const at = stage.toScreen(smash.toy[0], smash.toy[1] + Math.max(...kind.size) * 0.5 + 0.25);
+    tag.textContent = t("kmh")(kmh(smash.speed));
+    tag.style.transform = `translate(${Math.round(clamp(at.x - 40, 6, innerWidth - 110))}px, ${Math.round(Math.max(64, at.y - 30))}px)`;
+  }
+  stage.look(wholeScene());
+}
+
+// ---------- the throw ----------
+let slow = null; // the moment after the toy meets the wall is shown slowly: { age } in real seconds
+let hitAt = null;
+let shownSmashed = -1,
+  countedAt = 0;
+const maxSteps = () => clamp(Math.floor(11 / stepCost), 1, 8);
+function tickThrow(dt) {
+  let pace = 1;
+  if (slow) {
+    slow.age += dt;
+    const back = clamp((slow.age - 0.55) / 0.6, 0, 1);
+    pace = 0.07 + (1 - 0.07) * back * back * (3 - 2 * back);
+    if (back >= 1) slow = null;
+  }
+  const began = performance.now();
+  const steps = smash.advance(dt * pace, maxSteps());
+  if (steps) stepCost += ((performance.now() - began) / steps - stepCost) * 0.2;
+  const material = smash.material.id;
+  let bursts = 0;
+  for (const e of smash.drain()) {
+    if (e.type === "release") sfx.twang(e.power);
+    else if (e.type === "throw") stage.snapSling(smash.pull.angle);
+    else if (e.type === "impact") {
+      const hard = clamp(e.energy / 30000, 0.1, 1);
+      slow = { age: 0 };
+      hitAt = { x: e.x, y: e.y };
+      sfx.impact(material, hard);
+      stage.burst(e.x + 0.35, e.y, 1, 1);
+      stage.jolt(0.05 + 0.22 * hard);
+    } else if (e.type === "bump") {
+      if (e.speed > 2) sfx.thud(clamp(e.speed / 20, 0, 1));
+      if (e.floor && e.speed > 4) stage.burst(e.x, 0.06, 0.35);
+    } else if (e.type === "knock") {
+      const strength = clamp(e.jolt / 9, 0.08, 1), due = performance.now();
+      if (bursts++ < 3) stage.burst(e.x, e.y, strength * 0.8);
+      if (due - lastKnock > 42) {
+        lastKnock = due;
+        sfx.knock(material, strength);
+      }
+      if (e.din > 60 * smash.material.mass) stage.jolt(0.02);
+    }
+  }
+  // what the camera does: it keeps the whole throw in the picture, goes close when the toy meets the wall,
+  // and then steps back to take in everything that came off it
+  if (slow && hitAt && !reduced) stage.look({ x0: hitAt.x - 2.2, x1: hitAt.x + 3.4, y0: Math.max(-0.3, hitAt.y - 1.9), y1: hitAt.y + 1.9 }, { closest: 300 });
+  else if (hitAt) stage.look(damage());
+  else stage.look(wholeScene());
+  if (performance.now() - countedAt > 120) {
+    countedAt = performance.now();
+    const now = smash.result().smashed;
+    if (now !== shownSmashed) $("laid").textContent = figure((shownSmashed = now));
+  }
+  if (smash.done) finish();
+}
+/** The wall and everything that came off it, as far as it is worth looking. */
+function damage() {
+  let x0 = smash.wallX - 1, x1 = smash.wallX + smash.wall.width + 1, y1 = smash.wall.height + 0.8;
+  const place = smash.place, far = smash.wallX + smash.wall.width + 11, near = smash.wallX - 7;
+  for (let i = 0; i < smash.count; i++) {
+    const x = place[i * 3];
+    if (x > x1 - 0.6 && x < far) x1 = x + 0.6;
+    else if (x < x0 + 0.6 && x > near) x0 = x - 0.6;
+    y1 = Math.max(y1, Math.min(place[i * 3 + 1] + 0.6, smash.wall.height + 4));
+  }
+  return { x0, x1, y0: -0.25, y1: Math.max(y1, 1.6) };
+}
+
+// ---------- the end ----------
+function finish() {
+  result = smash.result();
+  setState("done");
+  showResult();
+  const share = result.smashed / result.blocks;
+  sfx.result(result.score > 0 ? share : 0);
+  say(t("sayDone")(result.smashed, result.blocks, figure(result.score)));
+  const status = $("save-status");
+  status.textContent = "";
+  if (itself) status.textContent = t("itself");
+  else if (result.score < 1) status.textContent = t("nothing");
+  else {
+    // Every smash that moved something is kept on this device and, on whatthe.ai, goes to the rankings by itself.
+    const mine = (record = makeRecord(result, player.recordName, runId()));
+    rankings.finish(mine, {
+      onStatus: (message, _state, outcome) => record === mine && (status.textContent = [outcome.improved ? t("best") : "", message].filter(Boolean).join(" ")),
+    });
+  }
+  if (!itself) $("btn-again").focus({ preventScroll: true });
+  else setTimeout(() => state === "done" && itself && nextDemo(), 4200);
+}
+function showResult() {
+  if (!result) return;
+  const r = result, share = r.smashed / r.blocks;
+  const verdict = !r.hit ? 0 : r.smashed === 0 ? 1 : share >= 1 ? 6 : share >= 0.6 ? 5 : share >= 0.25 ? 4 : share >= 0.05 ? 3 : 2;
+  $("verdict").textContent = t("verdicts")[verdict];
+  $("score").textContent = figure(r.score);
+  const n = t("numbers");
+  const rows = [[n.smashed, t("smashedOf")(figure(r.smashed), figure(r.blocks))]];
+  if (r.smashed) rows.push([n.moved, weight(r.weight)], [n.far, metres(r.far)]);
+  rows.push(r.hit ? [n.hit, t("kmh")(kmh(r.hit.speed))] : [n.left, t("kmh")(kmh(r.speed))]);
+  $("numbers").replaceChildren(
+    ...rows.flatMap(([term, value]) => {
+      const dt = document.createElement("dt"), dd = document.createElement("dd");
+      dt.textContent = term;
+      dd.textContent = value;
+      return [dt, dd];
+    }),
+  );
+}
+function showHud() {
+  if (!smash) return;
+  const n = smash.count;
+  if (state === "build") {
+    $("laid").textContent = figure(building.laid);
+    $("of").textContent = t("of")(figure(n));
+    $("hint").textContent = t("hurry");
+  } else if (state === "aim") {
+    $("laid").textContent = figure(n);
+    $("of").textContent = t("blocksLeft")(n, weight(smash.material.mass * n));
+    $("hint").textContent = t("pull");
+  } else if (state === "throw") {
+    $("laid").textContent = figure(Math.max(0, shownSmashed));
+    $("of").textContent = t("smashedSoFar");
+    $("hint").textContent = "";
+  }
+}
+function toPlan() {
+  itself = false;
+  setState("plan");
+  stage?.clearWall();
+  stage?.showPath(null);
+  showPlan();
+  say(t("sayPlan"));
+}
+
+// ---------- a smash that plays itself: ?demo ----------
+// The page builds a wall, pulls the sling and lets go, over and over, each time with another toy and
+// another wall. Nothing of it is saved. ?demo&toy=hero&material=steel&n=40 begins with that one.
+const DEMOS = [["dragon", "wood", 150], ["hero", "styrofoam", 400], ["blue", "concrete", 60], ["teal", "steel", 36], ["alien", "wood", 30], ["dragon", "gold", 12]];
+let demoAt = 0;
+function nextDemo() {
+  const [toy, material, count] = DEMOS[demoAt++ % DEMOS.length];
+  Object.assign(plan, { toy, material, count });
+  showPlan();
+  stage.want(toy);
+  stage.wantMaterial(material);
+  Promise.all([stage.showToy(toy), stage.showMaterial(material)]).then(() => startBuild(1.3));
+}
+function playItself() {
+  const kind = smash.toyKind;
+  const power = 0.95;
+  const angle = aimAt(kind, smash.wallX + 0.05, Math.max(0.15, smash.wall.height * 0.6), power) ?? 0.5;
+  const began = performance.now();
+  const draw = () => {
+    if (state !== "aim" || !itself) return;
+    const age = (performance.now() - began) / 1000;
+    if (age < 0.5) return requestAnimationFrame(draw); // a breath before the pull
+    const part = clamp((age - 0.5) / 1.1, 0, 1);
+    setPull(power * (1 - (1 - part) ** 3), angle);
+    if (age < 2.0) requestAnimationFrame(draw);
+    else letGo();
+  };
+  requestAnimationFrame(draw);
+}
+
+// ---------- the picture, sixty times a second ----------
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (!stage) return;
+  let pace = 3.2;
+  const seconds = now / 1000;
+  if (state === "plan") {
+    // the toy waits in the pouch and looks about
+    const kind = toyOf(plan.toy);
+    const angle = 0.3, lead = kind.lead === null ? 0 : angle + kind.lead;
+    const y = SLING.y + 0.025 * Math.sin(seconds * 2.1);
+    stage.placeToy(SLING.x - 0.12, y, lead, reduced ? 0 : 0.2 * Math.sin(seconds * 1.1));
+    stage.placeSling(SLING.x - 0.12, y, angle, Math.max(...kind.size) * 0.3);
+    stage.look(wholeScene());
+  } else if (smash) {
+    if (state === "build") tickBuild(dt);
+    else if (state === "aim") tickAim(dt);
+    else if (state === "throw") {
+      tickThrow(dt);
+      pace = slow ? 5 : 2.4;
+    } else if (state === "done") stage.look(damage());
+    if (state !== "build") stage.showBlocks(smash.place, smash.before, state === "throw" ? smash.between : 1);
+    const kind = smash.toyKind, k = state === "throw" ? smash.between : 1;
+    const x = smash.toyBefore[0] + (smash.toy[0] - smash.toyBefore[0]) * k, y = smash.toyBefore[1] + (smash.toy[1] - smash.toyBefore[1]) * k;
+    let turn = smash.toy[2] - smash.toyBefore[2];
+    if (turn > Math.PI) turn -= 2 * Math.PI;
+    else if (turn < -Math.PI) turn += 2 * Math.PI;
+    const held = smash.phase === "aim" || smash.phase === "stroke";
+    stage.placeToy(x, y, smash.toyBefore[2] + turn * k, reduced ? 0 : held ? 0.16 * Math.sin(seconds * 1.3) : 0.12 * Math.sin(seconds * 2.2));
+    if (held) stage.placeSling(x, y, smash.pull.angle, Math.max(...kind.size) * 0.3);
+  }
+  if (peek) {
+    stage.setInsets({ top: 0, left: 0, right: 0, bottom: 0 });
+    stage.look(peek, { closest: 4000, snap: true });
+  }
+  stage.frame(dt, pace);
+}
+
+// ---------- hands ----------
+function wire() {
+  const canvas = $("stage");
+  canvas.addEventListener("pointerdown", (e) => {
+    wake();
+    if (state === "build") return hurry();
+    if (state !== "aim" || itself || pulling.on) return;
+    e.preventDefault();
+    Object.assign(pulling, { on: true, id: e.pointerId, x: e.clientX, y: e.clientY });
+    canvas.setPointerCapture?.(e.pointerId);
+    game.classList.add("pulling");
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!pulling.on || e.pointerId !== pulling.id || state !== "aim") return;
+    // The sling follows the finger from wherever it came down. A third of the screen's shorter side is a full pull.
+    const full = Math.min(innerWidth, innerHeight) * 0.34;
+    const dx = (e.clientX - pulling.x) / full, dy = (e.clientY - pulling.y) / full;
+    const power = Math.hypot(dx, dy);
+    // pulled back and down, the throw goes forward and up; a pull forward is no pull
+    const angle = Math.atan2(dy, -dx);
+    setPull(dx > 0.2 * power ? 0 : power, power < 0.02 ? pulling.angle : angle);
+    $("hint").textContent = t("pull");
+  });
+  const up = (e) => {
+    if (!pulling.on || e.pointerId !== pulling.id) return;
+    pulling.on = false;
+    game.classList.remove("pulling");
+    if (e.type === "pointercancel") return setPull(0, pulling.angle);
+    letGo();
+  };
+  canvas.addEventListener("pointerup", up);
+  canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  addEventListener("keydown", (e) => {
+    if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
+    const button = e.target instanceof HTMLButtonElement;
+    if (e.key === "Escape" && state !== "plan") return toPlan();
+    if (state === "build" && (e.key === " " || e.key === "Enter") && !button) {
+      e.preventDefault();
+      wake();
+      return hurry();
+    }
+    if (state === "aim" && !itself) {
+      const step = { ArrowLeft: [0.05, 0], ArrowRight: [-0.05, 0], ArrowUp: [0, 0.03], ArrowDown: [0, -0.03] }[e.key];
+      if (step) {
+        e.preventDefault();
+        wake();
+        return keyAim(...step);
+      }
+      if ((e.key === " " || e.key === "Enter") && !button) {
+        e.preventDefault();
+        wake();
+        if (pulling.power < SLING.least) return keyAim(0, 0);
+        return letGo();
+      }
+    }
+  });
+
+  $("btn-build").addEventListener("click", () => startBuild());
+  $("btn-again").addEventListener("click", () => startBuild(1.7));
+  $("btn-new").addEventListener("click", toPlan);
+  $("btn-quit").addEventListener("click", toPlan);
+  $("btn-ranks").addEventListener("click", () => rankings.open());
+  $("btn-fewer").addEventListener("click", () => setCount(plan.count - 1));
+  $("btn-more").addEventListener("click", () => setCount(plan.count + 1));
+  $("count").addEventListener("input", (e) => setCount(fromSlider(Number(e.target.value))));
+  $("btn-lang").addEventListener("click", () => {
+    lang = lang === "de" ? "en" : "de";
+    store.set("lang", lang);
+    applyLanguage();
+  });
+  $("btn-sound").addEventListener("click", () => {
+    sound.setMuted(!sound.muted);
+    store.set("muted", sound.muted ? "1" : "0");
+    if (!sound.muted) {
+      wake();
+      sfx.tap();
+    }
+    showSound();
+  });
+  const fit = () => {
+    stage?.resize();
+    measure();
+  };
+  addEventListener("resize", fit);
+  addEventListener("orientationchange", fit);
+  beside.addEventListener?.("change", fit);
+  new ResizeObserver(measure).observe($("plan"));
+  new ResizeObserver(measure).observe($("result"));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) sound.suspend();
+    last = performance.now();
+  });
+}
+
+// ---------- off we go ----------
+async function begin() {
+  buildSheet();
+  wire();
+  applyLanguage();
+  setState("plan");
+  // The plan is written on the stage in the page's own hand, so that has to be there first.
+  await Promise.race([document.fonts.load('600 20px "Shantell Sans"'), new Promise((done) => setTimeout(done, 1500))]).catch(() => {});
+  document.fonts.ready.then(measure).catch(() => {}); // words in the page's own hand are as wide as that hand writes them
+  try {
+    stage = new Stage($("stage"), { reduced, light: coarse });
+  } catch (error) {
+    $("wait").textContent = t("broken");
+    $("btn-build").disabled = true;
+    console.error(error);
+    return;
+  }
+  measure();
+  drawPlan();
+  stage.look(wholeScene(), { snap: true });
+  stage.want(plan.toy);
+  stage.wantMaterial(plan.material);
+  loadPhysics().catch(() => {}); // fetched while the plan is made; the button waits for it if it has to
+  await Promise.all([stage.showToy(plan.toy), stage.showMaterial(plan.material)]);
+  game.classList.add("ready");
+  // The start card's "Playing as …" button opens the site's name sheet, and the list shows the best smashes.
+  nameButton = rankings.nameButton($("btn-name"));
+  bestSmashes = rankings.shortlist($("shortlist"));
+  say(t("sayPlan"));
+  requestAnimationFrame(frame);
+  if (demo) {
+    itself = true;
+    demoAt = DEMOS.findIndex(([toy, material]) => toy === plan.toy && material === plan.material);
+    if (demoAt < 0 || query.has("n")) startBuild(1.3).then(() => (demoAt = 0));
+    else nextDemo();
+  }
+}
+begin();
+// For the tests that play the page, and for anyone curious in the console: nothing the game itself uses.
+let peek = null; // a part of the stage to look at instead, from the console: __smasher.peek({ x0, x1, y0, y1 })
+let frames = 0,
+  since = performance.now();
+(function count() {
+  frames++;
+  requestAnimationFrame(count);
+})();
+window.__smasher = {
+  hit: () => !!smash?.impact,
+  fps: () => Math.round((frames * 1000) / (performance.now() - since)),
+  state: () => state,
+  result: () => result,
+  stepCost: () => stepCost,
+  peek: (rect) => ((peek = rect), rect || measure()),
+  retitle: (title) => stage.showPlan(wall, wallX, { title, width: metres(wall.width), height: metres(wall.height) }), // for the pictures the site shows of the game
+};
