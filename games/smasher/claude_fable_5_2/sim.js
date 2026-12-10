@@ -5,15 +5,16 @@
 // Everything is in SI units and to one scale: a block is a cube of 20 cm, a
 // toy weighs what the table below says, gravity is 9.81 m/s², the air has a
 // density of 1.2 kg/m³. The rigid bodies are Rapier's (lib/physics.bundle.js),
-// stepped 120 times a second; this file adds what the engine does not know:
-// the sling as a spring, the drag of the air, and what counts as smashed.
+// stepped 120 times a second, and more often the faster things are; this file
+// adds what the engine does not know: the sling as a spring, the drag of the
+// air, and what counts as smashed.
 // No DOM and no drawing, so the tests run the same smash in Node.
 import RAPIER from "./lib/physics.bundle.js?v=1";
 import { MEASURED } from "./toys.data.js?v=1";
 
-/** Raised when the rules change in a way that makes old results incomparable. */
-export const RULESET = 1;
-/** One step of the physics, in seconds. */
+/** Raised when the rules change in a way that makes old results incomparable. 2: the sling throws many times harder. */
+export const RULESET = 2;
+/** The longest step of the physics, in seconds. See stepFor for the shorter ones. */
 export const STEP = 1 / 120;
 export const GRAVITY = 9.81;
 /** Density of air, kg/m³. */
@@ -29,6 +30,33 @@ export const MOVED = BLOCK / 2;
 /** A block scores for the distance it was moved, up to this many metres. */
 export const REACH = 10;
 /**
+ * No step lets anything near the wall travel further than this, in metres: a quarter of a block.
+ * Blocks that pass through each other between two steps are the one thing a fast smash must not
+ * do, so a step is as short as the fastest thing there needs it, down to SHORTEST seconds: a toy
+ * at 860 km/h is stepped 4800 times a second on its way into the wall.
+ */
+export const TRAVEL = BLOCK / 4;
+export const SHORTEST = 1 / 5000;
+/**
+ * How often the engine goes over the contacts in one step: `most` times in the longest step, and in a
+ * shorter one as often as keeps each pass as short as those are, `least` times at least.
+ */
+export const PASSES = Object.freeze({ most: 8, least: 2 });
+/**
+ * How stiff two things touching are, as the frequency in hertz the engine springs them apart with.
+ * `least` is for the longest step, where it lets a wall thirty courses high stand still; a shorter
+ * pass can hold a stiffer contact, up to `most`, and then blocks give far less under a hard blow.
+ */
+export const STIFF = Object.freeze({ least: 240, most: 1500 });
+/**
+ * The stage: as far as there is anything to hit, or to see. It reaches `back` metres before the
+ * wall's foot and `beyond` metres past its end. Whatever leaves it has nothing left in its way, so
+ * its flight is finished on paper, with the sums the engine would have done, and it lies where it
+ * comes down. Up to `busy` metres above the wall's top a thing is near enough to hit something:
+ * those are the ones a step has to be short enough for.
+ */
+export const STAGE = Object.freeze({ back: 12, beyond: 16, busy: 6 });
+/**
  * When a round is over. The blocks are looked at every `every` seconds: once none of them has
  * moved more than `still` metres between two looks for `quiet` seconds, and the toy is slower
  * than `slow` m/s (it can no longer knock anything over), everything has come to rest. A pile
@@ -38,6 +66,8 @@ export const REACH = 10;
 export const REST = Object.freeze({ every: 0.25, still: 0.012, quiet: 1, slow: 0.8, longest: 16 });
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+/** How long a step may be while the fastest thing near the wall has this speed, m/s. */
+export const stepFor = (speed) => clamp(TRAVEL / Math.max(speed, 1e-6), SHORTEST, STEP);
 
 /**
  * What the blocks can be made of. `density` is the real one, in kg/m³, and
@@ -74,13 +104,15 @@ export const TOYS = [
 export const toyOf = (id) => TOYS.find((t) => t.id === id) ?? TOYS[1];
 
 /**
- * The sling: a spring. Pulled back all the way (`pull` metres) it holds
- * `energy` joules, and it gives them to the toy and to its own moving parts,
- * which weigh as much as `band` kilograms at the pouch. So a light toy leaves
- * fast and a heavy one slowly, with more momentum. `least` is the shortest
- * pull that still throws, as a part of the full one.
+ * The sling: a spring, and a strong one. Pulled back all the way (`pull`
+ * metres) it holds `energy` joules, and it gives them to the toy and to its
+ * own moving parts, which weigh as much as `band` kilograms at the pouch. So
+ * a light toy leaves fast and a heavy one slowly, with more momentum: at full
+ * pull the alien at 860 km/h, the truck at 339. The speed grows with the pull
+ * and the energy with its square: half the pull is a quarter of the blow.
+ * `least` is the shortest pull that still throws, as a part of the full one.
  */
-export const SLING = Object.freeze({ x: 0, y: 1.9, pull: 1.6, energy: 24000, band: 12, least: 0.18, low: -0.3, high: 1.45 });
+export const SLING = Object.freeze({ x: 0, y: 1.9, pull: 2.4, energy: 1.2e6, band: 30, least: 0.07, low: -0.3, high: 1.45 });
 /** The hall's floor. */
 export const FLOOR = Object.freeze({ friction: 0.6, bounce: 0.1 });
 
@@ -152,27 +184,53 @@ export function pullOf(toy, power, angle) {
 
 /**
  * Where a throw goes while nothing is in its way: points [x, y] every
- * `every` seconds, under gravity and the drag of the air, until the floor or
- * `seconds`. The same sums as the engine does, so the dots are where the toy
- * will be.
+ * `every` seconds (with 0, one for every step), under gravity and the drag
+ * of the air, until the floor, `seconds` or `reach` metres from the sling,
+ * and the point where it ends. The same sums as the engine does, in the same
+ * steps, so the dots are where the toy will be.
  */
-export function flightPath(toy, power, angle, { seconds = 2.5, every = 0.05 } = {}) {
+export function flightPath(toy, power, angle, { seconds = 2.5, every = 0.05, reach = Infinity } = {}) {
   const dir = heading(clampAngle(angle));
   const speed = launchSpeed(toy, power);
   const k = toyDrag(toy), g = GRAVITY * lift(toy.mass / (toy.hullArea * toy.deep));
   let x = SLING.x, y = SLING.y, vx = dir.x * speed, vy = dir.y * speed;
   const points = [[x, y]];
-  const per = Math.max(1, Math.round(every / STEP));
-  for (let i = 1; i * STEP <= seconds && y > 0; i++) {
+  // steps as long as the engine takes them at this speed, a point whenever `every` seconds are over, and one where it ends
+  let kept = true;
+  for (let t = 0, due = every; t < seconds && y > 0 && x <= reach; ) {
+    const dt = stepFor(Math.hypot(vx, vy));
+    vy -= g * dt;
+    const slow = 1 / (1 + dt * k * Math.hypot(vx, vy));
+    vx *= slow;
+    vy *= slow;
+    x += vx * dt;
+    y += vy * dt;
+    t += dt;
+    kept = t >= due - 1e-9;
+    if (kept) {
+      points.push([x, y]);
+      due += every;
+    }
+  }
+  if (!kept) points.push([x, y]);
+  return points;
+}
+
+/**
+ * Where a thing that flies at (x, y) with the velocity (vx, vy) comes down when nothing is in its
+ * way: the engine's sums again, to the floor. `k` is its drag, `g` the gravity it feels and `low`
+ * how high its middle is when it touches the floor.
+ */
+export function comesDown(x, y, vx, vy, k, g, low = 0) {
+  for (let i = 0; i < 6000 && (y > low || vy > 0); i++) {
     vy -= g * STEP;
     const slow = 1 / (1 + STEP * k * Math.hypot(vx, vy));
     vx *= slow;
     vy *= slow;
     x += vx * STEP;
     y += vy * STEP;
-    if (i % per === 0) points.push([x, y]);
   }
-  return points;
+  return [x, Math.max(y, low)];
 }
 
 /**
@@ -183,7 +241,7 @@ export function flightPath(toy, power, angle, { seconds = 2.5, every = 0.05 } = 
 export function aimAt(toy, x, y, power = 1) {
   const miss = (angle) => {
     // how far above (+) or below (−) the point the path passes it
-    const path = flightPath(toy, power, angle, { seconds: 6, every: STEP });
+    const path = flightPath(toy, power, angle, { seconds: 6, every: STEP, reach: x });
     for (let i = 1; i < path.length; i++) {
       if (path[i][0] >= x) {
         const [ax, ay] = path[i - 1], [bx, by] = path[i];
@@ -250,8 +308,11 @@ export const loadPhysics = () => (loading ??= RAPIER.init());
  * `phase` is "aim", "stroke" (the sling is throwing), "fly" or "done".
  * `place` holds x, y and angle of every block, `before` the same one step
  * earlier (to draw between two steps), `toy` and `toyBefore` those of the
- * toy. `drain()` gives what happened since it was last asked: the throw, the
- * toy meeting something, blocks knocking into each other.
+ * toy. A step is `dt` seconds long, and the next will be `next`: shorter the
+ * faster things are (stepFor). `out` marks the blocks that have flown off the
+ * stage (STAGE); their place is where they came down. `drain()` gives what
+ * happened since it was last asked: the throw, the toy meeting something,
+ * blocks knocking into each other.
  */
 export class Smash {
   constructor({ toy = "blue", material = "wood", count = COUNT.start } = {}) {
@@ -268,14 +329,18 @@ export class Smash {
     this.quiet = 0;
     this.looked = 0;
     this.events = [];
-    this.fastest = 0; // the fastest thing in the hall, m/s, after the last step
+    this.dt = STEP; // how long the last step was, in seconds
+    this.steps = 0;
+    this.busiest = 0; // the fastest thing that is near enough to the wall to hit something, m/s, after the last step
     this.awake = 0;
+    this.left = 0; // how many blocks have left the stage
+    this.toyOut = false;
 
     const world = (this.world = new RAPIER.World({ x: 0, y: -GRAVITY }));
     world.timestep = STEP;
     // Eight passes over stiff contacts: with fewer, or softer ones, a wall thirty courses high sags and sways by itself.
-    world.integrationParameters.numSolverIterations = 8;
-    world.integrationParameters.contact_natural_frequency = 240;
+    world.integrationParameters.numSolverIterations = PASSES.most;
+    world.integrationParameters.contact_natural_frequency = STIFF.least;
     this.queue = new RAPIER.EventQueue(true);
 
     const ground = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -2));
@@ -287,6 +352,7 @@ export class Smash {
     this.before = new Float32Array(n * 3);
     this.velocity = new Float32Array(n * 2);
     this.slowed = new Float32Array(n); // the damping each block was last given, for the air
+    this.out = new Uint8Array(n); // 1 for a block that has left the stage; `place` then holds where it came down
     this.bodies = new Array(n);
     this.blockDrag = dragOf(m.mass, BLOCK * BLOCK);
     this.airy = this.blockDrag > 0.004; // only where the air takes more than a hundredth of a g at 5 m/s is it worth a call per block
@@ -339,34 +405,68 @@ export class Smash {
     return true;
   }
 
+  /**
+   * How long the next step will be, in seconds. While nothing flies it is STEP; a toy on its way and
+   * blocks knocked about get steps as short as the fastest of them needs (stepFor), and the sling's
+   * stroke, which is over in a few hundredths of a second, is cut into a dozen.
+   */
+  get next() {
+    if (this.phase === "fly") return stepFor(this.busiest);
+    if (this.phase !== "stroke") return STEP;
+    const whole = strokeTime(this.toyKind), fine = Math.min(STEP, whole / 12);
+    // the step that lets the toy go is the first of its flight, and as long as that one is
+    return this.time - this.strokeAt + fine >= whole ? stepFor(launchSpeed(this.toyKind, this.pull.power)) : fine;
+  }
   /** One step of the physics. */
   step() {
-    this.time += STEP;
+    const dt = (this.dt = this.next);
+    this.world.timestep = dt;
+    // A shorter step is gone over less often, and its contacts are as much stiffer as its passes are shorter.
+    const passes = clamp(Math.ceil((PASSES.most * dt) / STEP), PASSES.least, PASSES.most);
+    this.world.integrationParameters.numSolverIterations = passes;
+    this.world.integrationParameters.contact_natural_frequency = Math.min(STIFF.most, (STIFF.least * STEP * passes) / (PASSES.most * dt));
+    this.time += dt;
+    this.steps++;
     this.before.set(this.place);
     this.toyBefore.set(this.toy);
     this.toyWas = this.toyVelocity; // what it flew at before this step: the speed it meets something with
     if (this.phase === "stroke") this.#stroke();
-    if (this.phase === "fly") this.toyBody.setLinearDamping(this.toyDrag * Math.hypot(this.toyVelocity.x, this.toyVelocity.y));
+    if (this.phase === "fly" && !this.toyOut) this.toyBody.setLinearDamping(this.toyDrag * Math.hypot(this.toyVelocity.x, this.toyVelocity.y));
     this.world.step(this.queue);
     this.#read();
     this.queue.drainCollisionEvents((a, b, started) => started && this.#met(a === this.toyCollider.handle ? b : a));
     if (this.phase === "fly") this.#rest();
   }
-  /** As many steps as fit into `seconds` (what is left over is kept for the next call). Returns how many it took. */
-  advance(seconds, most = 8) {
+  /**
+   * As many steps as fit into `seconds` (what is left over is kept for the next call). Returns how
+   * many it took: never more than `most`, and none after `budget` milliseconds of work. The step in
+   * which the toy first meets the wall is the last of its call, whatever time is left: whoever shows
+   * the smash may want to slow time from that very moment.
+   */
+  advance(seconds, most = 8, budget = Infinity) {
     this.spare += seconds;
-    let steps = 0;
-    while (this.spare >= STEP && steps < most && this.phase !== "done") {
+    const began = budget < Infinity ? performance.now() : 0;
+    let steps = 0, held = false;
+    while (this.phase !== "done" && this.spare >= this.next) {
+      if (steps >= most || (steps > 0 && budget < Infinity && performance.now() - began >= budget)) {
+        held = true;
+        break;
+      }
+      const met = this.impact;
+      this.spare -= this.next;
       this.step();
-      this.spare -= STEP;
       steps++;
+      if (this.impact !== met) {
+        held = true;
+        break;
+      }
     }
-    if (steps === most || this.phase === "done") this.spare = Math.min(this.spare, STEP);
+    if (held || this.phase === "done") this.spare = Math.min(this.spare, this.next);
     return steps;
   }
   /** How far the time has run into the next step, 0..1: where between `before` and `place` things are now. */
   get between() {
-    return clamp(this.spare / STEP, 0, 1);
+    return clamp(this.spare / this.next, 0, 1);
   }
   get done() {
     return this.phase === "done";
@@ -394,6 +494,7 @@ export class Smash {
     // A toy that stays upright on the sling is sent off with a slow tumble; the others fly as they lay.
     this.toyBody.setAngvel(t.lead === null ? -1.5 : 0, true);
     this.toyVelocity = { x: dir.x * speed, y: dir.y * speed };
+    this.busiest = speed;
     this.phase = "fly";
     this.thrownAt = this.time;
     this.thrown = { speed, angle: pull.angle, power: pull.power, energy: 0.5 * t.mass * speed * speed };
@@ -403,22 +504,29 @@ export class Smash {
   /** Reads back where everything that is awake has got to, and gives the light things their drag for the next step. */
   #read() {
     const { place, velocity, slowed, material } = this;
-    let fastest = 0, awake = 0, loudest = null, din = 0;
+    const flying = this.phase === "fly";
+    const back = this.wallX - STAGE.back, beyond = this.wallX + this.wall.width + STAGE.beyond, near = this.wall.height + STAGE.busy;
+    let busiest = 0, awake = 0, loudest = null, din = 0, leaving = null;
     this.world.forEachActiveRigidBody((body) => {
       const i = body.userData, at = body.translation(), v = body.linvel();
       const speed = Math.hypot(v.x, v.y);
+      const off = at.x < back || at.x > beyond;
       if (i < 0) {
         this.toy[0] = at.x;
         this.toy[1] = at.y;
         this.toy[2] = body.rotation();
         this.toyVelocity = v;
-        if (this.phase === "fly") fastest = Math.max(fastest, speed);
+        if (!flying) return;
+        if (off) (leaving ??= []).push(body);
+        // on its way to the wall the toy counts wherever it is: the pen's dots are stepped the same way
+        else if (!this.impact || at.y < near) busiest = Math.max(busiest, speed);
         return;
       }
       awake++;
       place[i * 3] = at.x;
       place[i * 3 + 1] = at.y;
       place[i * 3 + 2] = body.rotation();
+      if (off) return void (leaving ??= []).push(body);
       // A block that changed its velocity by more than gravity can in one step has knocked into something.
       const jolt = Math.hypot(v.x - velocity[i * 2], v.y - velocity[i * 2 + 1]);
       if (jolt > 1.1) {
@@ -428,15 +536,37 @@ export class Smash {
       }
       velocity[i * 2] = v.x;
       velocity[i * 2 + 1] = v.y;
-      fastest = Math.max(fastest, speed);
+      if (at.y < near) busiest = Math.max(busiest, speed);
       if (this.airy) {
         const drag = this.blockDrag * speed;
         if (Math.abs(drag - slowed[i]) > 0.02 + 0.1 * slowed[i]) body.setLinearDamping((slowed[i] = drag));
       }
     });
-    this.fastest = fastest;
+    if (leaving) for (const body of leaving) this.#leaves(body);
+    this.busiest = busiest;
     this.awake = awake;
     if (loudest) this.events.push({ ...loudest, din });
+  }
+
+  /** A thing has left the stage: there is nothing in its way any more, so where it comes down is worked out and it is put there. */
+  #leaves(body) {
+    const i = body.userData, at = body.translation(), v = body.linvel();
+    if (i < 0) {
+      const t = this.toyKind;
+      const [x, y] = comesDown(at.x, at.y, v.x, v.y, this.toyDrag, GRAVITY * lift(t.mass / (t.hullArea * t.deep)), clearance(t, this.toy[2]));
+      this.toy[0] = x;
+      this.toy[1] = y;
+      this.toyVelocity = { x: 0, y: 0 };
+      this.toyOut = true;
+    } else {
+      const [x, y] = comesDown(at.x, at.y, v.x, v.y, this.blockDrag, GRAVITY * lift(this.material.density), BLOCK / 2);
+      this.place[i * 3] = x;
+      this.place[i * 3 + 1] = y;
+      this.velocity[i * 2] = this.velocity[i * 2 + 1] = 0;
+      this.out[i] = 1;
+      this.left++;
+    }
+    body.setEnabled(false);
   }
 
   /** The toy has touched something. */
@@ -465,8 +595,8 @@ export class Smash {
       const slow = Math.hypot(this.toyVelocity.x, this.toyVelocity.y) < REST.slow;
       this.quiet = most < REST.still && slow ? this.quiet + REST.every : 0;
     }
-    // A toy that left the hall without touching anything is not waited for.
-    const gone = !this.impact && (this.toy[0] > this.wallX + this.wall.width + 60 || this.toy[0] < -60);
+    // A toy that left the stage without touching anything is not waited for.
+    const gone = !this.impact && this.toyOut;
     if (this.quiet >= REST.quiet || flown >= REST.longest || gone) {
       this.phase = "done";
       this.events.push({ type: "rest", after: flown });

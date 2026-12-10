@@ -139,17 +139,22 @@ const holds = ({ first = "1", long = 2320, key = " ", hold = 420, rest = 260 } =
     }
   };
 
-/** A sling: a key hurries along what is being set up, the arrow keys aim, and the throw is let go just as the three seconds begin. */
-const sling = ({ hurry = " ", aim = "ArrowLeft", fire = " ", shown = 350 } = {}) =>
+/**
+ * A sling: a key hurries along what is being set up, the arrow keys aim (and pull `harder` times further), and the throw
+ * is let go `shown` milliseconds after the three seconds were asked to begin. The recording itself begins a moment
+ * after the page was opened, so that is later in the clip than it reads; `tail` keeps the page open that much longer.
+ */
+const sling = ({ hurry = " ", aim = "ArrowLeft", fire = " ", shown = 350, harder = 0, tail = 0 } = {}) =>
   async function play(page, ms) {
     const began = Date.now();
     const begins = ms - SECONDS * 1000 - 400; // when the three seconds begin
     await page.keyboard.press(hurry);
     while (Date.now() - began < begins - 600 && (await page.evaluate(() => document.querySelector("[data-state]")?.dataset.state)) !== "aim") await wait(100);
     await page.keyboard.press(aim); // the first key finds a throw that meets the wall
+    for (let i = 0; i < harder; i++) await page.keyboard.press(aim);
     await wait(Math.max(0, begins + shown - (Date.now() - began))); // the pull is seen for a moment
     await page.keyboard.press(fire);
-    await wait(Math.max(0, ms - (Date.now() - began)));
+    await wait(Math.max(0, ms + tail - (Date.now() - began)));
   };
 
 /** Presses whichever of these buttons is there. */
@@ -200,9 +205,10 @@ const RECIPES = {
   "leo-fire-evolution": { start: [press("#start"), top], play: both(steer({ pointer: false, keys: ["ArrowRight", "ArrowUp", "ArrowRight", "ArrowDown"], hold: 400 }), turns([quietly("#cast")], 800)), from: 1.5 },
   // Glue It Wrong: the wheel is glued on top with just enough glue, the bike turns into a helicopter and flies off.
   "glue-it-wrong-fable": { start: [press("#btn-play")], play: holds(), from: 3 },
-  // Project Smasher: the wall of 150 wooden blocks is hurried up, the dragon truck is pulled back and let go. The three
-  // seconds are the throw, the moment it meets the wall (which the game shows slowly) and the wall coming down.
-  "smasher-fable": { start: [press("#btn-build")], play: sling(), from: 7, density: 0.5 },
+  // Project Smasher: the wall of 150 wooden blocks is hurried up, the dragon truck is pulled back all the way and let
+  // go. The three seconds are the pull, the throw, the moment it meets the wall (which the game shows slowly) and the
+  // wall flying apart.
+  "smasher-fable": { start: [press("#btn-build")], play: sling({ harder: 10, shown: 800, tail: 1200 }), from: 7, density: 0.5 },
   /* The apps: looked over, as a reader would */
   // Yes! I Said It. by Claude has a room of sample statements for a visitor who is not on whatthe.ai. The other
   // two boards are empty off the site, so they keep their still pictures.
