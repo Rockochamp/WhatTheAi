@@ -11,7 +11,7 @@
 // Drawn with three.js (lib/three.bundle.js). Nothing here decides anything:
 // the rules and the physics are in sim.js, and this file shows what they say.
 import * as THREE from "./lib/three.bundle.js?v=1";
-import { BLOCK, SLING, TOYS, MATERIALS } from "./sim.js?v=1";
+import { BLOCK, SLING, TOYS, MATERIALS } from "./sim.js?v=2";
 
 /** The pen. */
 export const INK = "#2440b3";
@@ -160,6 +160,7 @@ export class Stage {
     this.insets = { top: 0, right: 0, bottom: 0, left: 0 };
     this.shake = 0;
     this.clock = 0;
+    this.tempo = 1; // how fast time runs for what the stage moves by itself (dust, the sling's bands): the page slows it with the throw
 
     scene.add(new THREE.HemisphereLight(0xffffff, 0xcfd5e6, 0.42));
     const sun = (this.sun = new THREE.DirectionalLight(0xfffbf4, 3.0));
@@ -994,8 +995,8 @@ export class Stage {
   frame(dt, pace = 3.2) {
     this.clock += dt;
     this.#aim(dt, pace);
-    this.#drawSling(dt);
-    this.#drawDust(dt);
+    this.#drawSling(dt * this.tempo);
+    this.#drawDust(dt * this.tempo);
     this.renderer.render(this.scene, this.camera);
   }
 }

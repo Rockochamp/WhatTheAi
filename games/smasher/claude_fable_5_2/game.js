@@ -2,9 +2,9 @@
 // plan (which toy, how many blocks, made of what), the wall going up block by
 // block, the pull on the sling, and what the smash was worth.
 import { prefs, runId, clamp, Sound } from "../../../js/fable/kit.js?v=1";
-import { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, BLOCK, STEP, wallOf, wallStart, launchSpeed, flightPath, aimAt, toyOf, materialOf } from "./sim.js?v=1";
-import { Stage } from "./render.js?v=1";
-import { rankings, rules, makeRecord, player, WORDS } from "./records.js?v=1";
+import { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, STAGE, BLOCK, wallOf, wallStart, launchSpeed, flightPath, aimAt, toyOf, materialOf } from "./sim.js?v=2";
+import { Stage } from "./render.js?v=2";
+import { rankings, rules, makeRecord, player, WORDS } from "./records.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("smasherFable.");
@@ -49,7 +49,7 @@ const TEXT = {
     blocksLeft: (n, all) => `${n === 1 ? "block" : "blocks"}, ${all}`,
     smashedSoFar: "smashed",
     hurry: coarse ? "Tap to hurry it up" : "Click or press Space to hurry it up",
-    pull: coarse ? "Pull back anywhere, then let go" : "Drag back anywhere and let go. Or aim with the arrow keys and press Space.",
+    pull: coarse ? "Pull back anywhere. The further, the faster!" : "Drag back anywhere and let go: the further, the faster. Or aim with the arrow keys and press Space.",
     further: "Pull further",
     kmh: (v) => `${v} km/h`,
     verdicts: ["Missed. The wall never noticed.", "Not a block moved.", "A scratch.", "A dent.", "A proper hole.", "Wrecked.", "Flattened. Not a block where it stood."],
@@ -97,7 +97,7 @@ const TEXT = {
     blocksLeft: (n, all) => `${n === 1 ? "Klotz" : "Klötze"}, ${all}`,
     smashedSoFar: "umgehauen",
     hurry: coarse ? "Tippen, dann geht es schneller" : "Klicken oder Leertaste, dann geht es schneller",
-    pull: coarse ? "Irgendwo aufziehen, dann loslassen" : "Irgendwo aufziehen und loslassen. Oder mit den Pfeiltasten zielen und die Leertaste drücken.",
+    pull: coarse ? "Irgendwo aufziehen. Je weiter, desto schneller!" : "Irgendwo aufziehen und loslassen: je weiter, desto schneller. Oder mit den Pfeiltasten zielen und die Leertaste drücken.",
     further: "Weiter aufziehen",
     kmh: (v) => `${v} km/h`,
     verdicts: ["Daneben. Die Mauer hat nichts gemerkt.", "Kein Klotz hat sich bewegt.", "Ein Kratzer.", "Eine Delle.", "Ein ordentliches Loch.", "Zertrümmert.", "Dem Erdboden gleich. Kein Klotz steht, wo er stand."],
@@ -478,25 +478,34 @@ function letGo() {
   slow = null;
   hitAt = null;
   settling = 1;
+  tempo = Math.min(1, FLIGHT / smash.speed);
   shownSmashed = -1;
   stage.showPath(null);
   setState("throw");
   showHud();
+}
+const LEAN = 0.6; // how much of the finger's straying from level the sling follows
+/** The elevation at which a pull this long meets the middle of the wall; where it does not reach that far, the one that gets furthest. */
+function level(power) {
+  const pull = clamp(power, SLING.least, 1);
+  return aimAt(smash.toyKind, smash.wallX + 0.05, Math.max(0.15, smash.wall.height * 0.5), pull) ?? 0.62;
 }
 /** The keyboard's aim: the first key sets a throw that meets the wall, the arrows change it. */
 function keyAim(dPower, dAngle) {
   if (state !== "aim") return;
   if (pulling.power < SLING.least) {
     const kind = smash.toyKind;
-    const angle = aimAt(kind, smash.wallX + 0.05, Math.max(0.15, smash.wall.height * 0.55), 0.9) ?? 0.5;
-    setPull(0.9, angle);
+    const angle = aimAt(kind, smash.wallX + 0.05, Math.max(0.15, smash.wall.height * 0.55), 0.6) ?? 0.5;
+    setPull(0.6, angle);
   } else setPull(clamp(pulling.power + dPower, SLING.least, 1), pulling.angle + dAngle);
 }
 function tickAim(dt) {
-  smash.advance(dt, maxSteps()); // the wall stands still, and the engine finds that out
+  smash.advance(dt, MOST, BUDGET); // the wall stands still, and the engine finds that out
   const kind = smash.toyKind;
   const strong = pulling.power >= SLING.least;
-  stage.showPath(strong ? flightPath(kind, pulling.power, pulling.angle, { seconds: 1.5, every: 0.045 }).filter(([x]) => x < smash.wallX + smash.wall.width + 1) : null);
+  // The pen's strokes are about half a metre apart, however fast the throw: a slow one is drawn by the clock, as it was.
+  const every = clamp(0.55 / Math.max(smash.speed, 1), 0.002, 0.045);
+  stage.showPath(strong ? flightPath(kind, pulling.power, pulling.angle, { seconds: 1.5, every, reach: smash.wallX + smash.wall.width + 1 }) : null);
   const tag = $("tag");
   tag.hidden = !strong;
   if (strong) {
@@ -508,15 +517,27 @@ function tickAim(dt) {
 }
 
 // ---------- the throw ----------
+// A toy that leaves the sling at several hundred km/h is in the wall a few hundredths of a second later,
+// and what it knocks off is out of the picture as quickly. So time is shown as slowly as it takes for the
+// eye to follow. On its way the toy is seen at FLIGHT at most: a streak, a good deal faster than the first
+// sling ever threw, and at the wall a sixth of a second after it was let go. After that nothing near the
+// wall is seen moving faster than SHOWN, and for the moment the toy meets the wall time runs at a tenth
+// (DEEP) even of that: the fastest thing there, the toy going in or the blocks it sends off, is seen at
+// three metres a second.
+const FLIGHT = 70, SHOWN = 30; // m/s
+const DEEP = 0.1;
+const MOST = 80, BUDGET = 9; // steps of the physics in one picture, and the milliseconds they may take together
+let tempo = 1; // how fast time runs for what is on the move: 1 is as fast as it really is
+let showing = 1; // and how fast it runs in this picture, with the slow moment and the hurry at the end
 let slow = null; // the moment after the toy meets the wall is shown slowly: { age } in real seconds
 let hitAt = null;
 let shownSmashed = -1,
   countedAt = 0;
-const maxSteps = () => clamp(Math.floor(11 / stepCost), 1, 8);
 let settling = 1; // how fast the end of a smash is shown: see tickThrow
+let dust = 3; // how many puffs of dust may still rise in this picture
 /** The smash is as good as over: no more than a few stragglers (three in a hundred blocks, or the toy) are still faster than a walk. */
 function quiet() {
-  const place = smash.place, before = smash.before, most = (1.0 * STEP) ** 2;
+  const place = smash.place, before = smash.before, most = (1.0 * smash.dt) ** 2;
   let moving = 0;
   const dx = smash.toy[0] - smash.toyBefore[0], dy = smash.toy[1] - smash.toyBefore[1];
   if (dx * dx + dy * dy > most) moving++;
@@ -527,29 +548,46 @@ function quiet() {
   }
   return true;
 }
+/** How fast time may run for what there is to see: the toy on its way while it is in the picture, then whatever is fastest near the wall. */
+function timeFor() {
+  const of = (speed, seen) => Math.min(1, seen / Math.max(speed, 1e-6));
+  if (hitAt) return of(smash.busiest, SHOWN);
+  if (smash.phase === "stroke") return of(smash.speed, FLIGHT);
+  const view = wholeScene();
+  if (smash.toy[1] > view.y1 + 1.5 || smash.toy[0] > view.x1 + 1.5) return 1; // thrown out of the picture: nothing to follow until it comes back
+  return of(Math.hypot(smash.toyVelocity.x, smash.toyVelocity.y), FLIGHT);
+}
 function tickThrow(dt) {
-  let pace = 1;
+  // Time slows at once when something gets fast, and picks up again over a moment.
+  const wanted = timeFor();
+  tempo = wanted < tempo ? wanted : tempo + (wanted - tempo) * (1 - Math.exp(-dt * 7));
+  let pace = tempo;
   if (slow) {
     slow.age += dt;
     const back = clamp((slow.age - 0.55) / 0.6, 0, 1);
-    pace = 0.07 + (1 - 0.07) * back * back * (3 - 2 * back);
+    pace = tempo * (DEEP + (1 - DEEP) * back * back * (3 - 2 * back));
     if (back >= 1) slow = null;
   } else if (hitAt) {
     // Once hardly anything flies any more, what is left is waiting for the last block to lie still.
     // That is shown faster: the same steps, more of them in a picture.
     settling += ((quiet() ? 2.6 : 1) - settling) * (1 - Math.exp(-dt * 2.2));
-    pace = settling;
+    pace = tempo * settling;
   }
+  // The dust and the sling's bands slow down with the picture, but less: a moment that is held still has some life in it.
+  // And there is as much dust as that time allows, so a blow shown slowly is not buried in it.
+  showing = pace;
+  stage.tempo = clamp(Math.sqrt(pace), 0.2, 1);
+  dust = Math.min(3, dust + 180 * dt * stage.tempo);
   const began = performance.now();
-  const steps = smash.advance(dt * pace, maxSteps());
+  const steps = smash.advance(dt * pace, MOST, BUDGET);
   if (steps) stepCost += ((performance.now() - began) / steps - stepCost) * 0.2;
   const material = smash.material.id;
-  let bursts = 0;
   for (const e of smash.drain()) {
     if (e.type === "release") sfx.twang(e.power);
     else if (e.type === "throw") stage.snapSling(smash.pull.angle);
     else if (e.type === "impact") {
-      const hard = clamp(e.energy / 30000, 0.1, 1);
+      // how hard: by the speed it arrives with, as a part of what the sling can give the heaviest toy
+      const hard = clamp(Math.sqrt(e.energy / SLING.energy), 0.1, 1);
       slow = { age: 0 };
       hitAt = { x: e.x, y: e.y };
       sfx.impact(material, hard);
@@ -560,7 +598,10 @@ function tickThrow(dt) {
       if (e.floor && e.speed > 4) stage.burst(e.x, 0.06, 0.35);
     } else if (e.type === "knock") {
       const strength = clamp(e.jolt / 9, 0.08, 1), due = performance.now();
-      if (bursts++ < 3) stage.burst(e.x, e.y, strength * 0.8);
+      if (dust >= 1) {
+        dust--;
+        stage.burst(e.x, e.y, strength * 0.8);
+      }
       if (due - lastKnock > 42) {
         lastKnock = due;
         sfx.knock(material, strength);
@@ -580,10 +621,10 @@ function tickThrow(dt) {
   }
   if (smash.done) finish();
 }
-/** The wall and everything that came off it, as far as it is worth looking. */
+/** The wall and everything that came off it, as far as it is worth looking: what flew further has left the stage, or is about to. */
 function damage() {
   let x0 = smash.wallX - 1, x1 = smash.wallX + smash.wall.width + 1, y1 = smash.wall.height + 0.8;
-  const place = smash.place, far = smash.wallX + smash.wall.width + 11, near = smash.wallX - 7;
+  const place = smash.place, far = smash.wallX + smash.wall.width + STAGE.beyond - 5, near = smash.wallX - STAGE.back + 5;
   for (let i = 0; i < smash.count; i++) {
     const x = place[i * 3];
     if (x > x1 - 0.6 && x < far) x1 = x + 0.6;
@@ -708,6 +749,7 @@ function frame(now) {
     stage.placeSling(SLING.x - 0.12, y, angle, Math.max(...kind.size) * 0.3);
     stage.look(wholeScene());
   } else if (smash) {
+    if (state !== "throw") stage.tempo = 1;
     if (state === "build") tickBuild(dt);
     else if (state === "aim") tickAim(dt);
     else if (state === "throw") {
@@ -745,13 +787,17 @@ function wire() {
   });
   canvas.addEventListener("pointermove", (e) => {
     if (!pulling.on || e.pointerId !== pulling.id || state !== "aim") return;
-    // The sling follows the finger from wherever it came down. A third of the screen's shorter side is a full pull.
-    const full = Math.min(innerWidth, innerHeight) * 0.34;
+    // The sling follows the finger from wherever it came down. Half of the screen's shorter side is a full pull:
+    // a long way, so that the last of it is felt, and from the middle of a phone there is just room for it.
+    const full = Math.min(240, Math.min(innerWidth, innerHeight) * 0.5);
     const dx = (e.clientX - pulling.x) / full, dy = (e.clientY - pulling.y) / full;
     const power = Math.hypot(dx, dy);
-    // pulled back and down, the throw goes forward and up; a pull forward is no pull
-    const angle = Math.atan2(dy, -dx);
-    setPull(dx > 0.2 * power ? 0 : power, power < 0.02 ? pulling.angle : angle);
+    // A pull straight back is a throw at the middle of the wall, however hard: a fast one flies level and
+    // a slow one has to be lobbed, and the sling leans as that takes. Pulled back and down, it goes higher,
+    // back and up, lower: by a little more than half of how far the finger strays from level. A pull
+    // forward is no pull.
+    const lean = Math.atan2(dy, -dx);
+    setPull(dx > 0.2 * power ? 0 : power, power < 0.02 ? pulling.angle : level(power) + LEAN * lean);
     $("hint").textContent = t("pull");
   });
   const up = (e) => {
@@ -775,7 +821,7 @@ function wire() {
       return hurry();
     }
     if (state === "aim" && !itself) {
-      const step = { ArrowLeft: [0.05, 0], ArrowRight: [-0.05, 0], ArrowUp: [0, 0.03], ArrowDown: [0, -0.03] }[e.key];
+      const step = { ArrowLeft: [0.04, 0], ArrowRight: [-0.04, 0], ArrowUp: [0, 0.02], ArrowDown: [0, -0.02] }[e.key];
       if (step) {
         e.preventDefault();
         wake();
@@ -879,6 +925,7 @@ window.__smasher = {
   state: () => state,
   result: () => result,
   stepCost: () => stepCost,
+  tempo: () => (state === "throw" ? showing : 1),
   peek: (rect) => ((peek = rect), rect || measure()),
   retitle: (title) => stage.showPlan(wall, wallX, { title, width: metres(wall.width), height: metres(wall.height) }), // for the pictures the site shows of the game
 };

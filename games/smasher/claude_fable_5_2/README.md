@@ -21,10 +21,18 @@ The four boxes of the plan's flow are the game.
    drawn. One block is there in half a second; a thousand take a little over
    five, coming faster and faster. A tap hurries it up.
 4. **Smash.** Pull back anywhere on the picture and let go (or aim with the
-   arrow keys and press Space). The pen draws where the throw will go and
-   how fast the toy will leave. The moment it meets the wall is shown slowly,
-   and the end, when only a few blocks are still on the move, a little faster:
-   the same steps of the same physics, fewer or more of them in a picture.
+   arrow keys and press Space). The further the pull, the faster the throw:
+   half of the screen's shorter side is all of the sling, and all of the
+   sling is several hundred km/h. A pull straight back goes at the middle of
+   the wall; the finger's way up or down from there raises or lowers it. The
+   pen draws where the throw will go and how fast the toy will leave.
+
+A toy at 800 km/h is in the wall three hundredths of a second after it was
+let go, so time is shown as slowly as the eye needs: nothing near the wall
+is seen moving faster than 30 m/s, the toy goes into the wall at 3 m/s for
+half a second, and the end, when only a few blocks are still on the move,
+runs a little faster than it happened. It is always the same physics,
+fewer or more of its steps in a picture.
 
 When everything has come to rest the smash is worth its points, and goes to
 the rankings by itself.
@@ -39,8 +47,22 @@ right: the numbers below are all there is.
   With fewer, or with Rapier's default soft contacts, a wall thirty courses
   high sags by ten centimetres and sways by itself; with these it stands
   within five millimetres of where it was built and falls asleep in under a
-  second. The toy is checked continuously, so it cannot pass through a block
-  between two steps.
+  second.
+- **The faster, the shorter the steps.** Between two steps nothing near the
+  wall may travel further than a quarter of a block, or blocks would pass
+  through each other. So a step is as short as the fastest thing there needs
+  it, down to a five-thousandth of a second: the alien at full speed is
+  stepped 4800 times a second on its way into the wall, and a pile that only
+  settles 120 times, as before. A shorter step is gone over fewer times
+  (two at least) and its contacts are made stiffer by as much as its passes
+  are shorter, so blocks give under a hard blow by a few centimetres and no
+  more. Waking a sleeping wall with such steps moves no block by more than
+  a few millimetres.
+- **The stage ends** twelve metres before the wall and sixteen past it. A
+  block that flies off it has nothing left in its way, so its flight is
+  finished on paper, with the sums the engine would have done, and it lies
+  where it comes down: that is the "furthest block" of a result, which can
+  be hundreds of metres. Nobody waits for it to land.
 - **Blocks** have the real densities of their materials (25, 480, 2400, 7850
   and 19300 kg/m³), and coefficients of friction and restitution to match.
   A wall is laid in courses, every second one set over by two fifths of a
@@ -49,18 +71,23 @@ right: the numbers below are all there is.
 - **The toys** weigh what such toys would at the size they have here: 12 kg
   for the alien, 60 and 68 kg for the racers, 90 kg for the hero, 240 kg for
   the truck. Each collides with the convex outline of its own photo.
-- **The sling is a spring.** Pulled all the way back (1.6 m) it holds 24 kJ,
-  whatever lies in it, and gives that to the toy and to its own bands (12 kg
-  at the pouch). So the alien leaves at 161 km/h and the truck at 50, but the
-  truck carries six times the momentum. The throw takes a quarter of the
-  spring's period: 56 ms for the alien, 182 for the truck.
+- **The sling is a spring**, and a strong one. Pulled all the way back
+  (2.4 m) it holds 1.2 MJ, whatever lies in it, and gives that to the toy and
+  to its own bands (30 kg at the pouch). So the alien leaves at 861 km/h, the
+  racers at 588 and 563, the hero at 509 and the truck at 339, but the truck
+  carries eight times the alien's momentum, and momentum is what moves a
+  heavy wall. The speed grows with the pull and the energy with its square:
+  a tenth of the pull is the throw of a hand. The stroke takes a quarter of
+  the spring's period: 16 ms for the alien, 40 for the truck. (The first
+  sling held 24 kJ and threw at 50 to 161 km/h; walls of concrete and
+  heavier hardly noticed.)
 - **The air** slows everything by half its density times the area a thing
   shows times the square of its speed (drag coefficient 1.05). For steel that
   is nothing; a block of styrofoam is slowed by more than a g at 10 m/s, so
   styrofoam flutters down where wood is thrown clear. The air also carries a
   twentieth of a styrofoam block's weight.
-- **The pen's dots** are the same sums, so the path that is drawn is the path
-  the toy takes, to within three centimetres.
+- **The pen's dots** are the same sums in the same steps, so the path that
+  is drawn is the path the toy takes, to within a centimetre.
 
 ## The points
 
@@ -84,7 +111,7 @@ without `demo`, the same three set the plan the page opens with.
 | --- | --- |
 | `sim.js` | The rules and the physics without drawing: materials, toys, the wall, the sling, the air, one smash from the pull to the last block at rest, and what it is worth. Runs in Node as it does on the page. |
 | `render.js` | The picture, with three.js: the paper and what the pen draws on it, the sling, the toys as reliefs of their photos, the blocks, dust and sparks, the camera. |
-| `game.js` | The page: the plan, the wall going up, the pull, the slow moment, the result, both languages, sounds, `?demo`. |
+| `game.js` | The page: the plan, the wall going up, the pull, how fast time is shown, the result, both languages, sounds, `?demo`. |
 | `records.js` | What a smash is and how two compare. The names it offers. The player's name, the records on this device, the shared board and the rankings panel are the site's own (`/js/rankings`). The board is `smasher/claude_fable_5_2` on the site's own service (`/api`), used only on whatthe.ai. |
 | `toys.data.js` | What was measured on the toys' photos: sizes and outlines. Written by `scripts/smasher-toys.py`. |
 | `art/` | The toys (`<toy>.webp`, `<toy>-relief.png`) and the materials (`<material>.webp`, `-n.webp`, `-r.webp`: colour, fine relief, roughness). |
@@ -133,9 +160,11 @@ The versions are pinned in `package.json`.
 ## What it asks of a device
 
 A wall of a thousand blocks that comes down all at once is a thousand bodies
-in contact. On a fast phone that runs in real time; on a slow one the
-physics takes its time and the collapse is seen a little slower than it
-happened, with the picture staying smooth. Nothing is skipped: every step is
+in contact, and a fast smash asks for up to ten steps of them in a picture
+where a slow one asked for two. The page gives the physics nine
+milliseconds of every picture: on a fast device that is enough, on a slow
+one the fastest second of a big smash is seen slower than it was meant to
+be, with the picture staying smooth. Nothing is skipped: every step is
 computed either way.
 
 English and German, chosen from the browser and switchable.
