@@ -567,7 +567,7 @@ let shownMeter = "";
 function showMeter(power) {
   const kind = smash.toyKind, strong = power >= SLING.least;
   const energy = strong ? energyOf(kind, power) : 0, zone = zoneOf(energy);
-  const key = `${kind.id}|${strong ? Math.round(meterAt(energy) * 500) : -1}|${lang}`;
+  const key = `${kind.id}|${strong ? kmh(SOUND * power * power) : -1}|${lang}`; // written anew whenever the speed it names is another
   if (key === shownMeter) return;
   shownMeter = key;
   const meter = $("meter");
@@ -626,6 +626,19 @@ function keyAim(dPower, dAngle) {
     setPull(0.6, angle);
   } else setPull(clamp(pulling.power + dPower, SLING.least, 1), pulling.angle + dAngle);
 }
+/** The pen draws a throw as far as the wall: its last stroke ends on the wall's face, or on its top. A throw that clears the wall is drawn to its end. */
+function untilWall(path) {
+  const x0 = smash.wallX, x1 = x0 + smash.wall.width, top = smash.wall.height;
+  for (let i = 1; i < path.length; i++) {
+    const [bx, by] = path[i];
+    if (bx < x0 || bx > x1 || by > top) continue;
+    const [ax, ay] = path[i - 1];
+    // how far along this stroke the wall begins: past its face, and under its top
+    const part = clamp(Math.max(ax < x0 ? (x0 - ax) / (bx - ax) : 0, ay > top ? (ay - top) / (ay - by) : 0), 0, 1);
+    return [...path.slice(0, i), [ax + (bx - ax) * part, ay + (by - ay) * part]];
+  }
+  return path;
+}
 function tickAim(dt) {
   smash.advance(dt, MOST, BUDGET); // the wall stands still, and the engine finds that out
   const kind = smash.toyKind;
@@ -635,7 +648,7 @@ function tickAim(dt) {
   const span = smash.wallX + smash.wall.width + 1;
   const apart = Math.max(0.55, span / 36);
   const every = clamp(apart / Math.max(smash.speed, 1), 0.002, (0.045 * apart) / 0.55);
-  stage.showPath(strong ? flightPath(kind, pulling.power, pulling.angle, { seconds: 6, every, reach: span }) : null);
+  stage.showPath(strong ? untilWall(flightPath(kind, pulling.power, pulling.angle, { seconds: 6, every, reach: span })) : null);
   const tag = $("tag");
   tag.hidden = !strong;
   if (strong) {
