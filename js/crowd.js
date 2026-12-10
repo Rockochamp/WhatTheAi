@@ -12,7 +12,7 @@
 // only moves a number. A preview or a copy of a page asks nothing and sends
 // nothing. Every link works without this file.
 import { ask, isLiveSite } from "./common/api.js?v=1";
-import { createDevice } from "./common/device.js?v=3";
+import { createDevice } from "./common/device.js?v=4";
 import { BOARDS } from "./rankings/boards.js?v=4";
 import { ANONYMOUS, cleanName, nameAllowed } from "./rankings/names.js?v=2";
 import { resultOf } from "./rankings/result.js?v=1";

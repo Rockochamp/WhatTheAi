@@ -1,6 +1,9 @@
 // What the Ai: theme switch, the typing brand, a version picked at random and
 // the hand of cards on the homepage. Every link on the site works without this file.
 (() => {
+  // The site can be put on a Home Screen as an app (/app.webmanifest). A browser that would offer that by
+  // itself, in a bar across the page, is asked not to: the offer stays in its menu for whoever looks for it.
+  addEventListener("beforeinstallprompt", (event) => event.preventDefault());
   const root = document.documentElement;
   const toggle = document.getElementById("darkModeToggle");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");

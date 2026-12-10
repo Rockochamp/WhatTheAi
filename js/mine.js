@@ -6,13 +6,15 @@
 // played, the visitor's best result under it, how much of the collection that
 // is, and a mark on what arrived since the last visit. On the homepage it also
 // fills in the row of daily runs: the time until the next one, the best result
-// of the day and the days in a row the visitor has finished one.
+// of the day and the days in a row the visitor has finished one. And an iPhone
+// that has played here is told once how its games get the whole screen.
 //
 // Everything but the best result of the day comes from the browser's own
 // storage and stays there. Every link works without this file.
 import { ask, isLiveSite } from "./common/api.js?v=1";
-import { createDevice, dayKey } from "./common/device.js?v=3";
+import { createDevice, dayKey } from "./common/device.js?v=4";
 import { count, screenOf, visitOf } from "./common/count.js?v=2";
+import { TOLD_SHEET, TOLD_TIP, namesIPhone, wayToFill } from "./common/screen.js?v=1";
 import { BOARDS } from "./rankings/boards.js?v=4";
 import { hasOneBest, orderOf, resultOf } from "./rankings/result.js?v=1";
 
@@ -148,6 +150,54 @@ async function showBestToday(root) {
   );
 }
 
+/* ------------------------------------------------------ the whole screen */
+
+/**
+ * A tip, once: on an iPhone no browser can give a game the whole screen, and
+ * the site on the Home Screen has it (js/common/screen.js). The page generator
+ * left the tip on the homepage, hidden. It is shown to an iPhone's browser
+ * that has played something here, and it counts as said once it was in view
+ * or put away with "Got it": after that it never comes back. Everyone else
+ * never sees it; the answer stays under "Good to know" and in every
+ * edition's sign.
+ * Answers whether it is shown.
+ * @param {object} [where]  { doc, nav, win, whenSeen } for tests.
+ */
+export function showHomeHint(root, device, played, where = {}) {
+  const hint = root.querySelector("[data-app-hint]");
+  if (!hint) return false;
+  // The tip says "your iPhone", so it is for a browser that says it is on one. And whoever has read the
+  // three steps in an edition's sign knows more than the tip says.
+  const due = wayToFill(where) === "home" && namesIPhone(where.nav) && played.size > 0 && !device.wasTold(TOLD_TIP) && !device.wasTold(TOLD_SHEET);
+  hint.hidden = !due;
+  if (!due) return false;
+  const said = () => device.setTold(TOLD_TIP);
+  (where.whenSeen ?? whenSeen)(hint, said);
+  hint.querySelector("[data-app-hint-close]")?.addEventListener(
+    "click",
+    () => {
+      hint.hidden = true;
+      said();
+    },
+    { once: true },
+  );
+  return true;
+}
+
+/** Calls `then` the first time most of an element is on the screen. A visitor who left before scrolling that far has not seen it. */
+function whenSeen(element, then) {
+  if (typeof IntersectionObserver !== "function") return then();
+  const watcher = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      watcher.disconnect();
+      then();
+    },
+    { threshold: 0.6 },
+  );
+  watcher.observe(element);
+}
+
 /* -------------------------------------------------------------- the page */
 
 function start() {
@@ -157,6 +207,7 @@ function start() {
   count([visitOf(visit), screenOf(visit)]); // A visit that begins on one of the site's own pages is counted as one, like one that begins in an edition.
   const played = showPlayed(document, device, before);
   showProgress(document, played);
+  showHomeHint(document, device, played);
   // "Surprise me" picks among what was not played yet (js/site.js).
   document.dispatchEvent(new Event("whattheai:marked"));
   if (document.querySelector("[data-reset]")) {
