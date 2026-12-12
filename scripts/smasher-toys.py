@@ -1,6 +1,7 @@
 """Turns photos of the real toys into what Project Smasher throws.
 
     python scripts/smasher-toys.py --photos <folder> --models <folder>
+    python scripts/smasher-toys.py --only mosquito
 
 For every toy the game gets three things, written to
 games/smasher/claude_fable_5_2/art/ and toys.data.js beside it:
@@ -12,10 +13,16 @@ games/smasher/claude_fable_5_2/art/ and toys.data.js beside it:
   an outline        the toy's convex outline in metres around its centre of
                     area, which is what the physics collides with
 
-Nothing here is drawn or generated: the pictures are the photos, cropped to
-the toy and cut free of the floor they stood on. The photos themselves are
-not in this repository; a crop box per toy below says which part of which
-photo is used, and no crop reaches a person.
+Nothing of the photographed toys is drawn or generated: the pictures are the
+photos, cropped to the toy and cut free of the floor they stood on. The
+photos themselves are not in this repository; a crop box per toy below says
+which part of which photo is used, and no crop reaches a person.
+
+One toy was never on the floor: the mosquito. It is modelled and drawn by
+smasher_mosquito.py, which hands over the same two things a photo ends up
+as, a cut-out picture and its relief. `--only` makes the named toys anew and
+leaves the others as toys.data.js has them; without photographed toys among
+them it needs neither the photos nor the models.
 
 Two open models do the work, both fetched once into the models folder:
 
@@ -31,6 +38,7 @@ Needs: pip install rembg onnxruntime opencv-python-headless scipy pillow numpy
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 
 import numpy as np
@@ -43,8 +51,10 @@ RELIEF = 224  # and of its relief
 
 # id: the photo, the part of it that holds the toy (left, top, right, bottom as fractions of the
 # upright photo), quarter turns to the left that point the toy's front to the right, and its
-# longest side in the game, in metres. The photos are named as the phone named them.
+# longest side in the game, in metres. The photos are named as the phone named them. A toy with a
+# `model` instead is drawn by the script of that name (smasher_<model>.py).
 TOYS = {
+    "mosquito": dict(model="mosquito", length=0.5),
     "alien": dict(photo="IMG_2595", box=(0.26, 0.24, 0.74, 0.72), turns=0, length=0.52),
     "blue": dict(photo="IMG_2594", box=(0.16, 0.12, 0.76, 0.86), turns=1, length=0.92),
     "teal": dict(photo="IMG_2593", box=(0.22, 0.18, 0.78, 0.80), turns=1, length=0.96),
@@ -146,31 +156,58 @@ def outline(alpha, metres_per_pixel):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--photos", required=True, help="the folder with the photos of the toys")
-    parser.add_argument("--models", required=True, help="the folder with the two .onnx models")
+    parser.add_argument("--photos", help="the folder with the photos of the toys")
+    parser.add_argument("--models", help="the folder with the two .onnx models")
+    parser.add_argument("--only", help="make only these toys anew (their ids, with commas between them); the others stay as toys.data.js has them")
     parser.add_argument("--sheet", help="also write a picture of all cut-outs to look at")
     args = parser.parse_args()
-    os.environ["U2NET_HOME"] = args.models
-    os.environ["MODEL_CHECKSUM_DISABLED"] = "1"
-    import onnxruntime as ort
-    from rembg import new_session
+    only = set(args.only.split(",")) if args.only else set(TOYS)
+    if only - set(TOYS):
+        raise SystemExit(f"no such toy: {', '.join(sorted(only - set(TOYS)))}")
+    matting = depth = None
+    if any("photo" in TOYS[name] for name in only):
+        if not (args.photos and args.models):
+            raise SystemExit("the photographed toys need --photos and --models")
+        os.environ["U2NET_HOME"] = args.models
+        os.environ["MODEL_CHECKSUM_DISABLED"] = "1"
+        import onnxruntime as ort
+        from rembg import new_session
 
-    matting = new_session("isnet-general-use")
-    options = ort.SessionOptions()
-    options.enable_cpu_mem_arena = False
-    depth = ort.InferenceSession(str(Path(args.models) / "depth_anything_v2_vits.onnx"), options, providers=["CPUExecutionProvider"])
+        matting = new_session("isnet-general-use")
+        options = ort.SessionOptions()
+        options.enable_cpu_mem_arena = False
+        depth = ort.InferenceSession(str(Path(args.models) / "depth_anything_v2_vits.onnx"), options, providers=["CPUExecutionProvider"])
     art = OUT / "art"
     art.mkdir(parents=True, exist_ok=True)
+    # what toys.data.js says of the toys that are left as they are
+    kept = {}
+    if args.only:
+        for line in (OUT / "toys.data.js").read_text().splitlines():
+            entry = re.match(r"  (\w+): (\{.*\}),$", line)
+            if entry:
+                kept[entry[1]] = json.loads(entry[2])
     data, tiles = {}, []
     for name, toy in TOYS.items():
-        photo = ImageOps.exif_transpose(Image.open(find(args.photos, toy["photo"]))).convert("RGB")
-        w, h = photo.size
-        left, top, right, bottom = toy["box"]
-        crop = photo.crop((int(left * w), int(top * h), int(right * w), int(bottom * h)))
-        rgba = cut_out(crop, matting)
-        inside = rgba[..., 3] > 127
-        relief = relief_of(crop, inside, depth)
-        rgba = clean_edges(rgba)
+        if name not in only:
+            if name not in kept:
+                raise SystemExit(f"{name} is not in toys.data.js yet: it has to be made")
+            data[name] = kept[name]
+            continue
+        if "model" in toy:
+            # a modelled toy comes as the photos end up: its picture on a transparent ground, and its relief
+            import importlib
+
+            rgba, relief = importlib.import_module(f"smasher_{toy['model']}").render()
+            toy = dict(turns=0, **toy)
+        else:
+            photo = ImageOps.exif_transpose(Image.open(find(args.photos, toy["photo"]))).convert("RGB")
+            w, h = photo.size
+            left, top, right, bottom = toy["box"]
+            crop = photo.crop((int(left * w), int(top * h), int(right * w), int(bottom * h)))
+            rgba = cut_out(crop, matting)
+            inside = rgba[..., 3] > 127
+            relief = relief_of(crop, inside, depth)
+            rgba = clean_edges(rgba)
         # trimmed to the toy, with a little air around it
         ys, xs = np.nonzero(rgba[..., 3] > 8)
         pad = 6
@@ -200,8 +237,9 @@ def main():
         print(f"{name}: {sprite.size[0]}x{sprite.size[1]} px, {data[name]['size'][0]} x {data[name]['size'][1]} m, outline of {len(hull)} points")
     lines = ",\n".join(f"  {name}: {json.dumps(entry)}" for name, entry in data.items())
     (OUT / "toys.data.js").write_text(
-        "// What scripts/smasher-toys.py measured on the cut-out photos of the toys. Written by that\n"
-        "// script: change the script and run it, not this file.\n"
+        "// What scripts/smasher-toys.py measured on the cut-out pictures of the toys: photos of the real\n"
+        "// ones, and the mosquito, which is modelled. Written by that script: change the script and run\n"
+        "// it, not this file.\n"
         "//\n"
         "//   image, relief  the cut-out and how far each part of it stands out, as files of this edition\n"
         "//   pixels         the cut-out's size as a picture\n"

@@ -10,7 +10,7 @@
 // blocks it has to look at at all, and what counts as smashed.
 // No DOM and no drawing, so the tests run the same smash in Node.
 import RAPIER from "./lib/physics.bundle.js?v=1";
-import { MEASURED } from "./toys.data.js?v=1";
+import { MEASURED } from "./toys.data.js?v=2";
 
 /** Raised when the rules change in a way that makes old results incomparable. 2: the sling throws many times harder. 3: every toy up to the speed of sound, at the weight of the real thing, and every metre counts. 4: one pull from 1 km/h to ten times the speed of sound, and walls of up to 10,000 blocks. */
 export const RULESET = 4;
@@ -129,18 +129,19 @@ export const stepFor = (speed) => clamp(TRAVEL / Math.max(speed, 1e-6), SHORTEST
 export const passesFor = (dt) => clamp(Math.ceil((PASSES.most * dt) / STEP), PASSES.least, PASSES.most);
 /**
  * One step of a flight with nothing in its way, taken as the engine takes it: in as many passes as
- * it goes over a step of this length, each with gravity, the drag of the air as it was when the step
- * began, and then the move. `at` holds x, y and the velocity, and is changed.
+ * it goes over a step of this length, each with gravity and then the move; and when the step is
+ * over, the drag of the air for all of it, as it was when the step began. `at` holds x, y and the
+ * velocity, and is changed.
  */
 function glide(at, dt, k, g) {
-  const passes = passesFor(dt), h = dt / passes, slow = 1 / (1 + h * k * Math.hypot(at[2], at[3]));
+  const passes = passesFor(dt), h = dt / passes, slow = 1 / (1 + dt * k * Math.hypot(at[2], at[3]));
   for (let i = 0; i < passes; i++) {
     at[3] -= g * h;
-    at[2] *= slow;
-    at[3] *= slow;
     at[0] += at[2] * h;
     at[1] += at[3] * h;
   }
+  at[2] *= slow;
+  at[3] *= slow;
 }
 
 /**
@@ -166,7 +167,15 @@ export const materialOf = (id) => MATERIALS.find((m) => m.id === id) ?? MATERIAL
  *           armour, a racer as a Formula 1 car (768 kg at least in 2026, a
  *           good hundred more with its fuel), the truck as a monster truck
  *           (4.5 to 5.4 t). They are drawn at toy size beside blocks of
- *           20 cm; to a wall it is the weight that matters.
+ *           20 cm; to a wall it is the weight that matters. The mosquito is
+ *           the other way round: drawn as large as the toys, and a gram,
+ *           which is a fat one (a real yellow fever mosquito weighs one to
+ *           two thousandths of that).
+ *   air     the area it shows the air, in m², where its outline does not say
+ *           that: the air takes the mosquito at the size of a real one that
+ *           weighs a gram, a square centimetre
+ *   volume  and how much room it takes up, in m³, for the same reason: a
+ *           cubic centimetre, as much as a gram of water
  *   bounce  coefficient of restitution
  *   lead    which way the toy points on the sling, as an angle added to the
  *           throw's direction (the cars go nose first, the hero head first);
@@ -174,6 +183,7 @@ export const materialOf = (id) => MATERIALS.find((m) => m.id === id) ?? MATERIAL
  *   deep    how far its relief stands out, in metres (drawing only)
  */
 export const TOYS = [
+  { id: "mosquito", mass: 0.001, bounce: 0.3, friction: 0.4, lead: 0, deep: 0.16, air: 1e-4, volume: 1e-6 },
   { id: "alien", mass: 40, bounce: 0.55, friction: 0.6, lead: null, deep: 0.24 },
   { id: "hero", mass: 100, bounce: 0.2, friction: 0.5, lead: -Math.PI / 2, deep: 0.2 },
   { id: "blue", mass: 800, bounce: 0.25, friction: 0.45, lead: 0, deep: 0.16 },
@@ -214,8 +224,11 @@ export const strokeLeft = (part) => 1 - clamp(part, 0, 1) ** 2;
  * the area it shows, over its mass.
  */
 export const dragOf = (mass, area) => (0.5 * AIR * 1.05 * area) / mass;
-/** The area a toy shows the air: it flies edge on about as often as flat, so half of what its outline encloses. */
-const toyDrag = (toy) => dragOf(toy.mass, toy.hullArea * 0.5);
+/** The area a toy shows the air, in m²: it flies edge on about as often as flat, so half of what its outline encloses, unless the toy says otherwise. */
+export const faceOf = (toy) => toy.air ?? toy.hullArea * 0.5;
+const toyDrag = (toy) => dragOf(toy.mass, faceOf(toy));
+/** How dense a toy is, kg/m³: its weight over the room its relief takes up, unless the toy says how much that is. */
+const toyDensity = (toy) => toy.mass / (toy.volume ?? toy.hullArea * toy.deep);
 /** How much of its weight the air carries: nothing worth mentioning, except for styrofoam. */
 const lift = (density) => 1 - AIR / density;
 
@@ -278,7 +291,7 @@ export function pullOf(toy, power, angle) {
 export function flightPath(toy, power, angle, { seconds = 2.5, every = 0.05, reach = Infinity } = {}) {
   const dir = heading(clampAngle(angle));
   const speed = launchSpeed(toy, power);
-  const k = toyDrag(toy), g = GRAVITY * lift(toy.mass / (toy.hullArea * toy.deep));
+  const k = toyDrag(toy), g = GRAVITY * lift(toyDensity(toy));
   const at = [SLING.x, SLING.y, dir.x * speed, dir.y * speed];
   const points = [[at[0], at[1]]];
   // steps as long as the engine takes them at this speed, a point whenever `every` seconds are over, and one where it ends
@@ -499,7 +512,7 @@ export class Smash {
     this.toyBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(this.toy[0], this.toy[1]).setRotation(this.toy[2]).setCcdEnabled(true).setCanSleep(false).setUserData(-1));
     const shape = RAPIER.ColliderDesc.convexHull(new Float32Array(t.hull.flat())) ?? RAPIER.ColliderDesc.ball(Math.min(...t.size) / 2);
     this.toyCollider = world.createCollider(shape.setMass(t.mass).setFriction(t.friction).setRestitution(t.bounce).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), this.toyBody);
-    this.toyBody.setGravityScale(lift(t.mass / (t.hullArea * t.deep)), false);
+    this.toyBody.setGravityScale(lift(toyDensity(t)), false);
   }
 
   /** Pulls the sling: `power` is the pull as a part of the full one, `angle` the elevation of the throw. Returns the pull the sling allows. */
@@ -524,6 +537,58 @@ export class Smash {
     this.phase = "stroke";
     this.strokeAt = this.time;
     this.events.push({ type: "release", power: this.pull.power });
+    return true;
+  }
+
+  /**
+   * What a shot with the light-speed sling leaves of the wall (light.js) becomes the engine's. Such a
+   * shot is over before a block can move, so there is nothing for the engine to do until then; the
+   * toy is no more by that time, and neither are the blocks whose `fate` is not 0 (1: turned to
+   * plasma where they stood, 2: blown off the stage). Every other block gets the velocity the blast
+   * gave it (`kick`: vx, vy per block, m/s), and from here on the smash runs as any other does.
+   * `speed` and `energy` are what the toy left the sling with, (x, y) where the heat was set free.
+   * False when the sling has let go before.
+   */
+  blast({ fate, kick, speed, energy, x, y, power = 1, angle = 0 }) {
+    if (this.phase !== "aim") return false;
+    const n = this.count, k = this.blockDrag;
+    let fastest = 0;
+    for (let i = 0; i < n; i++) if (!fate[i]) fastest = Math.max(fastest, Math.hypot(kick[i * 2], kick[i * 2 + 1]));
+    const clock = (this.clock = clockFor(fastest));
+    this.world.gravity = { x: 0, y: -GRAVITY / (clock * clock) };
+    this.toyBody.setEnabled(false);
+    this.toyOut = true;
+    this.toyVelocity = this.toyWas = { x: 0, y: 0 };
+    for (let i = 0; i < n; i++) {
+      const vx = kick[i * 2], vy = kick[i * 2 + 1], v = Math.hypot(vx, vy);
+      if (!fate[i] && v <= LOOSE.speed) continue;
+      this.#loosen(i);
+      const body = this.bodies[i];
+      if (fate[i]) {
+        // It counts where it stood if it is plasma, and if it was blown away, about where the air lets a thing of its
+        // weight get to in a few seconds. Either way it is not on the stage any more.
+        const far = fate[i] === 2 ? Math.log(1 + 3 * k * v) / k : 0;
+        this.lies[i * 2] = this.home[i * 2] + (far * vx) / (v || 1);
+        this.lies[i * 2 + 1] = fate[i] === 2 ? BLOCK / 2 : this.home[i * 2 + 1];
+        this.place[i * 3 + 1] = 1e6;
+        this.out[i] = 1;
+        this.left++;
+        body.setEnabled(false);
+        continue;
+      }
+      body.setLinvel({ x: vx / clock, y: vy / clock }, true);
+      // a blast does not push a block through its middle: it leaves turning, this way or that
+      body.setAngvel((clamp((v / BLOCK) * 0.5, 0, 40) * (((Math.imul(i + 1, 2654435761) >>> 0) / 4294967296) * 2 - 1)) / clock, true);
+      this.velocity[i * 2] = vx;
+      this.velocity[i * 2 + 1] = vy;
+    }
+    this.before.set(this.place);
+    this.phase = "fly";
+    this.thrownAt = this.time;
+    this.thrown = { speed, angle, power, energy };
+    this.impact = { time: 0, speed, energy, x, y };
+    this.busiest = fastest;
+    this.events.push({ type: "blast", energy, x, y });
     return true;
   }
 
@@ -890,7 +955,7 @@ export class Smash {
     v.y *= this.clock;
     if (i < 0) {
       const t = this.toyKind;
-      const [x, y] = comesDown(at.x, at.y, v.x, v.y, this.toyDrag, GRAVITY * lift(t.mass / (t.hullArea * t.deep)), clearance(t, this.toy[2]));
+      const [x, y] = comesDown(at.x, at.y, v.x, v.y, this.toyDrag, GRAVITY * lift(toyDensity(t)), clearance(t, this.toy[2]));
       if (!this.impact && x >= back && x <= beyond) return;
       this.toy[0] = x;
       this.toy[1] = y;
