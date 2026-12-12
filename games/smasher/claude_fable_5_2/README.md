@@ -15,41 +15,53 @@ The four boxes of the plan's flow are the game.
    floor they stood on and raised into a relief, so each has a front that
    catches the light and turns like a solid thing. Each weighs what the real
    thing would: 40 kg, 100 kg, 800 and 900 kg, and five tonnes.
-2. **Set the blocks.** From 1 to 5000, and what they are made of: styrofoam,
+2. **Set the blocks.** From 1 to 10,000, and what they are made of: styrofoam,
    wood, concrete, steel or gold. A block is a cube of 20 cm, so its material
    says what it weighs: 200 g, 3.8 kg, 19 kg, 63 kg or 154 kg.
 3. **Watch it build.** The wall is laid block by block where its outline was
-   drawn. One block is there in half a second; five thousand take a little
-   over six, coming faster and faster. A tap hurries it up.
+   drawn. One block is there in half a second; ten thousand take a little
+   under seven, coming faster and faster. A tap hurries it up.
 4. **Smash.** Pull back anywhere on the picture and let go (or aim with the
    arrow keys and press Space). How far the sling is pulled says how fast
-   the toy leaves: all the way is the speed of sound, 1235 km/h, for every
-   toy. A pull straight back goes at the middle of the wall's face; back and
+   the toy leaves, for every toy alike: the shortest pull that throws is
+   1 km/h, all the way is ten times the speed of sound, 12,348 km/h, and
+   every equal length of pull between them multiplies the speed by the same
+   number. So the first half of the pull is for a careful hand (8 km/h at
+   three tenths, 66 at half), the speed of sound lies at 78 hundredths, and
+   from 93 on the throw is hypersonic: five times the speed of sound and
+   more. A pull straight back goes at the middle of the wall's face; back and
    down goes higher up the wall and back and up lower. The two round buttons
    beside the count move the sling nearer to the wall or further from it,
    from 5 to 50 metres.
 
 While the sling is pulled, a meter says how hard the blow will be: the
 energy of the toy's motion, half its weight times the square of its speed.
-It runs from a hundred joules to three hundred million, every step to the
-right ten times as much and redder: a tap, a nudge, a thump, a bang, a
-crash, and from ten million joules on, gigantic. Under it stands what the
-toy weighs and, once the sling is pulled, what else has that much energy:
-the alien at the speed of sound is a car at 200 km/h, the truck a goods
-train at 87. When everything has come to rest, the result says the same in
-a sentence, and what force it would have taken to stop the toy within one
-block.
+It runs from a hundred joules to forty thousand million, every step to the
+right ten times as much: a tap, a nudge, a thump, a bang, a crash, from ten
+million joules on gigantic, then colossal, monstrous and, from ten thousand
+million on, earth-shaking, which is meant as it is said: that is the energy
+an earthquake of magnitude 3.5 sends out, one that people feel. Under the
+meter stands what the toy weighs and, once the sling is pulled, what else
+has that much energy: the alien at the speed of sound is a car at 200 km/h,
+the truck a goods train at 87, and the truck at ten times the speed of
+sound is Concorde at 2030. Beside the toy the pen writes its speed, and
+from the speed of sound on what that is called: supersonic, hypersonic, and
+how many times the speed of sound (Mach). When everything has come to rest,
+the result says the same in a sentence, and what force it would have taken
+to stop the toy within one block.
 
 The energy is not all there is to a blow. The truck at 110 km/h has as much
 of it as the alien at the speed of sound, and moves more of a wall with it,
 because it brings eleven times the momentum.
 
 A toy at the speed of sound is in the wall a few hundredths of a second
-after it was let go, so time is shown as slowly as the eye needs: the toy
-flies at 70 m/s at most, the moment it meets the wall runs at a tenth of
-what follows, and after that nothing near the wall is seen moving faster
-than 30 m/s. It is always the same physics, fewer or more of its steps in a
-picture.
+after it was let go, and one at ten times that in three thousandths. So
+time is shown as slowly as the eye needs: the toy flies at 70 m/s at most,
+the moment it meets the wall runs at a tenth of what follows, and after
+that nothing near the wall is seen moving faster than 30 m/s. A line under
+the picture says how many times slower than life that is, and a tap or the
+space bar hurries a long smash along. It is always the same physics, fewer
+or more of its steps in a picture.
 
 ## The physics
 
@@ -58,26 +70,55 @@ below are all there is.
 
 - **Rigid bodies** are [Rapier](https://rapier.rs)'s, in two dimensions,
   stepped 120 times a second with eight solver passes over stiff contacts.
-  With fewer, or with Rapier's default soft contacts, a wall thirty courses
-  high sags by ten centimetres and sways by itself; with these a wall of a
-  thousand stands within five millimetres of where it was built, the
-  largest (62 courses, 12 m high) settles by two centimetres, and both fall
-  asleep in about a second.
+  With fewer, or with Rapier's default soft contacts, a loose wall thirty
+  courses high sags by ten centimetres and sways by itself; with these a
+  loose wall of a thousand stays within five millimetres of where it was
+  built, and one of 62 courses settles by two centimetres. The engine's
+  contacts are springs, and what a stack gives grows with the square of
+  its height.
 - **The faster, the shorter the steps.** Between two steps nothing near the
   wall may travel further than a quarter of a block, or blocks would pass
   through each other. So a step is as short as the fastest thing there needs
-  it, down to a twelve-thousandth of a second: a toy at the speed of sound is
-  stepped 6860 times a second on its way into the wall, and a pile that only
-  settles 120 times. A shorter step is gone over fewer times (two at least)
-  and its contacts are made stiffer by as much as its passes are shorter.
-  Blocks are rigid: under a five-tonne truck at the speed of sound, light
-  ones are pressed into each other for a few thousandths of a second where
-  real ones would be crushed.
-- **A wall stands until it is hit.** The engine needs a second to find a
-  large wall at rest, and until it has, every step costs as much as if the
-  wall were moving. So the wall settles while its picture is being built,
-  and when the toy is let go the wall is taken to be at rest, as it is:
-  nothing has touched it yet.
+  it, down to a 152,000th of a second: a toy at the speed of sound is
+  stepped 6860 times a second on its way into the wall, one at ten times
+  that 68,600 times, and a pile that only settles 120 times. A shorter step
+  is gone over fewer times (two at least) and its contacts are made stiffer
+  by as much as its passes are shorter.
+- **The engine's clock.** Rapier lets nothing be faster than 400 m/s, as a
+  guard against things that fly apart. Here things do fly faster, so for a
+  throw above 181 m/s the engine is given a slower clock: it is told that
+  every second lasts so many times as long (19 times for the fastest
+  throw), and every speed, the pull of gravity, the drag of the air and the
+  stiffness of contacts are given to it to match. What happens is the same;
+  the engine only counts its time in a unit in which nothing is too fast
+  for it, with room for what the toy hits to leave at twice the toy's speed.
+- **Blocks and toys stay whole, at any speed.** That is the game's one large
+  liberty, and it grows with the speed. Under a five-tonne truck at the
+  speed of sound, real blocks would be crushed where these are pressed into
+  each other for a few thousandths of a second. At five to ten times the
+  speed of sound a real toy and the blocks it met would shatter, melt and
+  in part turn to vapour: at Mach 10 every kilogram carries 5.9 million
+  joules, several times what it takes to melt steel. What is right at any speed
+  is what is counted: the energy and the momentum the toy brings, and where
+  they go.
+- **A block that nothing moves stands, and costs nothing.** Before the
+  throw every block is held where it was laid, exactly, and is not the
+  engine's business. What lets blocks loose depends on the toy. One that
+  could move the courses it is about to meet, from end to end, faster than
+  a tenth of a metre a second if they took all it brings, shakes the whole
+  wall: a blow runs through blocks that touch as through a row of marbles,
+  so from the moment such a toy is within reach every block is the
+  engine's, the nearest first. Any other thing lets loose the blocks within
+  its reach: those next to a thing that creeps, two blocks round a brisk
+  one and one more for every doubling of its speed, and the courses above
+  it, which are about to lose their footing. What the blocks beyond would
+  have done is less than a millimetre. A loose block that has lain still
+  for three tenths of a second, on the floor or on blocks that stand, with
+  nothing moving in reach, stands again where it lies. So a wall of ten
+  thousand that is only scratched is a matter of the blocks round the
+  scratch, and a heap that has come to rest does not keep the engine busy.
+  The tests throw the same toys both ways, held and with every block loose
+  from the start: on the whole the two smash the same number of blocks.
 - **Blocks** have the real densities of their materials (25, 480, 2400, 7850
   and 19300 kg/m³), and coefficients of friction and restitution to match.
   A wall is laid in courses, every second one set over by two fifths of a
@@ -90,14 +131,18 @@ below are all there is.
   to 5.4 t). They are drawn at toy size beside blocks
   of 20 cm; to a wall it is the weight that matters. Each collides with the
   convex outline of its own photo.
-- **The sling** has bands of rubber, which gets stiffer the further it is
-  drawn: they pull with the cube of the pull, so the speed grows with its
-  square. And it is strung to suit the toy, with as many bands as the toy is
-  heavy, so that all the way back (2.4 m) is the speed of sound for any of
-  them: 343 m/s, in air at 20 °C. So speed and weight can be tried apart:
-  the same speed with a heavier toy is as much more energy as the toy is
-  heavier, the same toy at twice the speed has four times the energy. At
-  full pull the alien leaves with 2.4 MJ, the truck with 294 MJ.
+- **The sling** is the one thing here that no workshop could build: with it
+  a longer pull is not so many newtons more, it is so many times as fast.
+  From the shortest pull that throws (a tenth of the full 2.4 m) to the
+  full one the speed grows from 1 km/h to ten times the speed of sound
+  (343 m/s, in air at 20 °C), by the same factor for every equal length:
+  a tenth of the pull is 2.85 times as fast, a little under a quarter ten
+  times. It pushes evenly from where it was let go to the fork, and it is
+  the same for every toy. So speed and weight can be tried apart: the same
+  speed with a heavier toy is as much more energy as the toy is heavier,
+  the same toy at twice the speed has four times the energy. At the speed
+  of sound the alien leaves with 2.4 MJ and the truck with 294 MJ; at ten
+  times that, with 235 MJ and 29.4 GJ.
 - **The air** slows everything by half its density times the area a thing
   shows times the square of its speed (drag coefficient 1.05). For steel that
   is nothing; a block of styrofoam is slowed by more than a g at 10 m/s, so
@@ -109,8 +154,8 @@ below are all there is.
   the engine would have done, and it counts where it comes down: that is the
   "furthest block" of a result, which can be kilometres. Nobody waits for it
   to land.
-- **The pen's dots** are the same sums in the same steps, so the path that
-  is drawn is the path the toy takes, to within a centimetre.
+- **The pen's dots** are the same sums in the same steps and passes, so the
+  path that is drawn is the path the toy takes, to within a few millimetres.
 
 ## The points
 
@@ -126,8 +171,9 @@ be found out.
 
 Add `?demo` to the address and the page builds a wall, pulls the sling and
 lets go, over and over, each time with another toy and another wall. Nothing
-of it is saved. `?demo&toy=hero&material=steel&n=40` begins with that one;
-without `demo`, the same three set the plan the page opens with.
+of it is saved. `?demo&toy=hero&material=steel&n=40&kmh=6174` begins with that one, thrown
+at that speed (the speed of sound unless it is said); without `demo`, the
+first three set the plan the page opens with.
 
 ## Files
 
@@ -183,15 +229,24 @@ The versions are pinned in `package.json`.
 
 ## What it asks of a device
 
-Every block touches its neighbours, and the engine solves all of those
-contacts in every step, on one processor core: a wall of five thousand
-standing blocks costs it about ten milliseconds a step, and a hard smash of
-it some three and a half thousand steps. The page gives the physics nine
-milliseconds of every picture and never fewer than one step, so the picture
-stays smooth and a big smash is seen in slow motion: a thousand blocks play
-at about the speed they were meant to, five thousand take half a minute.
-Five thousand is the limit because beyond it single steps take longer than a
-picture should (forty milliseconds at ten thousand), and the picture begins
-to stutter. Nothing is skipped: every step is computed either way.
+A wall that stands costs next to nothing, however large: ten thousand blocks
+take less than a millisecond a step. What costs is blocks that are loose
+and touch each other, all on one processor core: on the computer this was
+measured on, about two milliseconds a step for every thousand of them, and
+three where the steps are long and gone over eight times. A hard smash of a thousand
+blocks is some three thousand steps and plays at about the speed it was
+meant to. A hard smash of ten thousand is five to seven thousand steps, of
+up to twenty milliseconds each while most of the wall is in the air, so it
+is seen in slower motion than was asked for: the line under the picture
+says how slow, and a tap hurries it along.
+
+The page gives the physics nine milliseconds of every picture and never
+fewer than one step; where a smash falls behind for half a second it gets
+twenty, and the picture is drawn less often instead. Nothing is skipped:
+every step is computed either way. Two things the engine's wrapper does
+are left out because they cost more than the physics of a standing wall:
+its housekeeping after every step, which asks about each body in turn, and
+any change to the unit of length the engine works in, which makes it look
+for contacts between blocks that are nowhere near each other.
 
 English and German, chosen from the browser and switchable.

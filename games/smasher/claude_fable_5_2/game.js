@@ -2,9 +2,9 @@
 // plan (which toy, how many blocks, made of what), the wall going up block by
 // block, the pull on the sling, and what the smash was worth.
 import { prefs, runId, clamp, Sound } from "../../../js/fable/kit.js?v=1";
-import { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, STAGE, DISTANCE, SOUND, BLOCK, wallOf, wallStart, energyOf, flightPath, aimAt, toyOf, materialOf } from "./sim.js?v=3";
-import { Stage } from "./render.js?v=3";
-import { rankings, rules, makeRecord, player, WORDS } from "./records.js?v=3";
+import { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, STAGE, DISTANCE, SOUND, HYPERSONIC, BLOCK, wallOf, wallStart, launchSpeed, pullFor, energyOf, flightPath, aimAt, toyOf, materialOf } from "./sim.js?v=4";
+import { Stage } from "./render.js?v=4";
+import { rankings, rules, makeRecord, player, WORDS } from "./records.js?v=4";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("smasherFable.");
@@ -29,7 +29,7 @@ const TEXT = {
     many: "How many blocks?",
     made: "Made of",
     build: "Build the wall",
-    fine: "Every toy flies at anything up to the speed of sound, 1,235 km/h, and weighs what the real thing weighs. Weight and speed make the energy of the blow: twice the weight is twice the energy, twice the speed four times. A point is a kilogram of block moved a metre.",
+    fine: "The further the pull, the faster: from 1 km/h to ten times the speed of sound, 12,348 km/h, for every toy. Each weighs what the real thing weighs. Weight and speed make the energy of the blow: twice the weight is twice the energy, twice the speed four times. A point is a kilogram of block moved a metre.",
     ranks: "Rankings",
     points: "points",
     again: "Again",
@@ -42,13 +42,15 @@ const TEXT = {
     turn: "Turn the phone sideways for a bigger picture.",
     toyLike: { alien: "as heavy as a twelve-year-old", hero: "as heavy as a grown man in armour", blue: "as heavy as a Formula 1 car", teal: "as heavy as a Formula 1 car with a full tank", dragon: "as heavy as a real monster truck" },
     big: " A wall this big comes down in slow motion.",
-    zones: ["Tap", "Nudge", "Thump", "Bang", "Crash", "GIGANTIC"],
+    zones: ["Tap", "Nudge", "Thump", "Bang", "Crash", "GIGANTIC", "COLOSSAL", "MONSTROUS", "EARTH-SHAKING"],
     toyLine: (toy, kg, like) => `${toy}: ${kg}, ${like}`,
     meterLine: (kg, v, like) => `${kg} at ${v} km/h: ${like}`,
     asMuchAs: (thing, v) => `as much as ${thing} at ${v} km/h`,
-    things: ["a runner", "a galloping horse", "a car", "a lorry", "a goods train"],
-    asSound: (v) => `${v} km/h\nthe speed of sound!`,
-    asSoundLine: (v) => `${v} km/h, the speed of sound!`,
+    things: ["a table-tennis ball", "a tennis ball", "a football", "a runner", "a galloping horse", "a car", "a lorry", "a goods train", "a jumbo jet", "Concorde"],
+    sound: "the speed of sound!",
+    supersonic: (mach) => `supersonic: Mach ${mach}`,
+    hypersonic: (mach) => `hypersonic! Mach ${mach}`,
+    slowed: (n) => `Slow motion: ${n} times slower.`,
     away: (m) => `${m} m away`,
     slingNearer: "Move the sling nearer",
     slingFurther: "Move the sling further away",
@@ -63,7 +65,7 @@ const TEXT = {
     blocksLeft: (n, all) => `${n === 1 ? "block" : "blocks"}, ${all}`,
     smashedSoFar: "smashed",
     hurry: coarse ? "Tap to hurry it up" : "Click or press Space to hurry it up",
-    pull: coarse ? "Pull back anywhere. The further, the faster!" : "Drag back anywhere and let go: the further, the faster. Or aim with the arrow keys and press Space.",
+    pull: coarse ? "Pull back anywhere. A little is slow, all the way is hypersonic!" : "Drag back anywhere and let go: a little is slow, all the way is hypersonic. Or aim with the arrow keys and press Space.",
     further: "Pull further",
     kmh: (v) => `${v} km/h`,
     verdicts: ["Missed. The wall never noticed.", "Not a block moved.", "A scratch.", "A dent.", "A proper hole.", "Wrecked.", "Flattened. Not a block where it stood."],
@@ -91,7 +93,7 @@ const TEXT = {
     many: "Wie viele Klötze?",
     made: "Aus",
     build: "Mauer bauen",
-    fine: "Jedes Spielzeug fliegt mit bis zu Schallgeschwindigkeit, 1235 km/h, und wiegt, was das echte Ding wiegt. Gewicht und Tempo ergeben die Energie des Aufpralls: doppeltes Gewicht ist doppelte Energie, doppeltes Tempo die vierfache. Ein Punkt ist ein Kilogramm Klotz, einen Meter weit bewegt.",
+    fine: "Je weiter du ziehst, desto schneller: von 1 km/h bis zur zehnfachen Schallgeschwindigkeit, 12'348 km/h, für jedes Spielzeug. Jedes wiegt, was das echte Ding wiegt. Gewicht und Tempo ergeben die Energie des Aufpralls: doppeltes Gewicht ist doppelte Energie, doppeltes Tempo die vierfache. Ein Punkt ist ein Kilogramm Klotz, einen Meter weit bewegt.",
     ranks: "Rangliste",
     points: "Punkte",
     again: "Nochmal",
@@ -104,13 +106,15 @@ const TEXT = {
     turn: "Dreh das Handy quer, dann ist das Bild grösser.",
     toyLike: { alien: "so schwer wie ein Kind von zwölf Jahren", hero: "so schwer wie ein Mann in Rüstung", blue: "so schwer wie ein Formel-1-Auto", teal: "so schwer wie ein Formel-1-Auto mit vollem Tank", dragon: "so schwer wie ein echter Monstertruck" },
     big: " Eine so grosse Mauer fällt in Zeitlupe.",
-    zones: ["Stups", "Schubs", "Rums", "Krach", "Wumms", "GIGANTISCH"],
+    zones: ["Stups", "Schubs", "Rums", "Krach", "Wumms", "GIGANTISCH", "KOLOSSAL", "MONSTRÖS", "ERDERSCHÜTTERND"],
     toyLine: (toy, kg, like) => `${toy}: ${kg}, ${like}`,
     meterLine: (kg, v, like) => `${kg} mit ${v} km/h: ${like}`,
     asMuchAs: (thing, v) => `so viel wie ${thing} mit ${v} km/h`,
-    things: ["ein Läufer", "ein Pferd im Galopp", "ein Auto", "ein Lastwagen", "ein Güterzug"],
-    asSound: (v) => `${v} km/h\nSchallgeschwindigkeit!`,
-    asSoundLine: (v) => `${v} km/h, Schallgeschwindigkeit!`,
+    things: ["ein Tischtennisball", "ein Tennisball", "ein Fussball", "ein Läufer", "ein Pferd im Galopp", "ein Auto", "ein Lastwagen", "ein Güterzug", "ein Jumbojet", "die Concorde"],
+    sound: "Schallgeschwindigkeit!",
+    supersonic: (mach) => `Überschall: Mach ${mach}`,
+    hypersonic: (mach) => `Hyperschall! Mach ${mach}`,
+    slowed: (n) => `Zeitlupe: ${n}-mal langsamer.`,
     away: (m) => `${m} m weg`,
     slingNearer: "Schleuder näher an die Mauer",
     slingFurther: "Schleuder weiter weg",
@@ -125,7 +129,7 @@ const TEXT = {
     blocksLeft: (n, all) => `${n === 1 ? "Klotz" : "Klötze"}, ${all}`,
     smashedSoFar: "umgehauen",
     hurry: coarse ? "Tippen, dann geht es schneller" : "Klicken oder Leertaste, dann geht es schneller",
-    pull: coarse ? "Irgendwo aufziehen. Je weiter, desto schneller!" : "Irgendwo aufziehen und loslassen: je weiter, desto schneller. Oder mit den Pfeiltasten zielen und die Leertaste drücken.",
+    pull: coarse ? "Irgendwo aufziehen. Wenig ist langsam, ganz durch ist Hyperschall!" : "Irgendwo aufziehen und loslassen: wenig ist langsam, ganz durch ist Hyperschall. Oder mit den Pfeiltasten zielen und die Leertaste drücken.",
     further: "Weiter aufziehen",
     kmh: (v) => `${v} km/h`,
     verdicts: ["Daneben. Die Mauer hat nichts gemerkt.", "Kein Klotz hat sich bewegt.", "Ein Kratzer.", "Eine Delle.", "Ein ordentliches Loch.", "Zertrümmert.", "Dem Erdboden gleich. Kein Klotz steht, wo er stand."],
@@ -156,27 +160,39 @@ function weight(kg) {
   return `${figure(kg / 1000, kg < 100000 ? 1 : 0)} t`;
 }
 const metres = (m) => (m < 1000 ? `${figure(m, m < 10 ? 2 : 1)} m` : `${figure(m / 1000, m < 10000 ? 2 : 1)} km`);
-/** An energy as it is said: 235 J, 48 kJ, 2.4 MJ, 294 MJ. */
+/** An energy as it is said: 1.5 J, 235 J, 48 kJ, 2.4 MJ, 294 MJ, 29.4 GJ. */
 function joules(e) {
-  if (e < 1000) return `${figure(Math.round(e))} J`;
+  if (e < 1000) return `${figure(e, e < 10 ? 1 : 0)} J`;
   if (e < 1e6) return `${figure(e / 1000, e < 1e4 ? 1 : 0)} kJ`;
-  return `${figure(e / 1e6, e < 1e8 ? 1 : 0)} MJ`;
+  if (e < 1e9) return `${figure(e / 1e6, e < 1e8 ? 1 : 0)} MJ`;
+  return `${figure(e / 1e9, e < 1e11 ? 1 : 0)} GJ`;
 }
 // ---------- the energy of a throw, and what it is like ----------
-// The meter runs from a hundred joules to 300 million, and every step to the right is ten times as much:
-// a tap, a nudge, a thump, a bang, a crash, and from ten million joules on, gigantic.
-const HEAT = ["#2f8fc9", "#1f9e6e", "#7fa81f", "#c99a06", "#de7413", "#d3301f"];
-const zoneOf = (energy) => clamp(Math.floor(Math.log10(Math.max(energy, 1))) - 2, 0, 5);
-const meterAt = (energy) => clamp((Math.log10(Math.max(energy, 1)) - 2) / 6.5, 0.02, 1);
-// What else has that much energy of motion: a runner of 80 kg, a horse of 500 kg, a car of a tonne and a
-// half, a lorry of 40 tonnes, a goods train of a thousand. Each as fast as it takes, and the next one
-// when that would be faster than such a thing goes.
-const LIKE = [[80, 30], [500, 60], [1500, 250], [40000, 100], [1e6, Infinity]];
+// The meter runs from a hundred joules to forty thousand million, and every step to the right is ten times
+// as much: a tap, a nudge, a thump, a bang, a crash, from ten million joules on gigantic, and so on up to
+// earth-shaking, which is to be taken at its word: from ten thousand million joules a blow has the energy
+// of an earthquake that people feel.
+const HEAT = ["#2f8fc9", "#1f9e6e", "#7fa81f", "#c99a06", "#de7413", "#d3301f", "#a3122e", "#7a1d8f", "#3b1b78"];
+const METER = { from: 2, decades: 8.6 }; // the powers of ten it begins with and covers; game.css draws its colours and strokes to match
+const zoneOf = (energy) => clamp(Math.floor(Math.log10(Math.max(energy, 1))) - 2, 0, HEAT.length - 1);
+const meterAt = (energy) => clamp((Math.log10(Math.max(energy, 1)) - METER.from) / METER.decades, 0.02, 1);
+// What else has that much energy of motion: a table-tennis ball (2.7 g), a tennis ball (58 g), a football
+// (430 g), a runner of 80 kg, a horse of 500 kg, a car of a tonne and a half, a lorry of 40 tonnes, a goods
+// train of a thousand, a jumbo jet of 400 and Concorde, which weighed 185 tonnes and flew at twice the
+// speed of sound. Each as fast as it takes, and the next one when that would be faster than such a thing goes.
+const LIKE = [[0.0027, 100], [0.058, 200], [0.43, 120], [80, 30], [500, 60], [1500, 250], [40000, 100], [1e6, 120], [4e5, 900], [1.85e5, Infinity]];
 function likeOf(energy) {
   for (let i = 0; i < LIKE.length; i++) {
     const speed = Math.sqrt((2 * energy) / LIKE[i][0]) * 3.6;
     if (speed <= LIKE[i][1]) return t("asMuchAs")(t("things")[i], figure(Math.max(1, Math.round(speed))));
   }
+}
+/** What is to be said of a speed beside its number: nothing below the speed of sound, then that it is that, supersonic or hypersonic, and how many times the speed of sound. */
+function speedWord(speed) {
+  const mach = speed / SOUND;
+  if (mach < 0.995) return "";
+  if (mach < 1.05) return t("sound");
+  return t(speed >= HYPERSONIC * 0.999 ? "hypersonic" : "supersonic")(figure(mach, mach < 9.95 ? 1 : 0));
 }
 /** A bull elephant weighs six tonnes. */
 const ELEPHANT = 6000;
@@ -198,7 +214,7 @@ plan.distance = RANGES[rangeAt(Number(query.get("far") ?? store.get("far")) || D
 const CURVE = 2.8;
 const fromSlider = (v) => Math.round(1 + (COUNT.max - 1) * (v / 1000) ** CURVE);
 const toSlider = (n) => Math.round(1000 * ((n - 1) / (COUNT.max - 1)) ** (1 / CURVE));
-const PICKS = [1, 10, 150, 500, 2000, COUNT.max];
+const PICKS = [1, 10, 150, 1000, 5000, COUNT.max];
 
 let stage = null;
 let state = "plan";
@@ -292,11 +308,14 @@ const sfx = {
     for (let i = 0; i < 4; i++) setTimeout(() => sfx.knock(material, 0.5 + 0.5 * hard), i * 28);
   },
   thud: (hard) => sound.tone({ freq: 120, to: 60, dur: 0.14, type: "sine", gain: 0.06 + 0.12 * hard }),
-  /** A toy let go at the speed of sound: a crack and a rumble. */
-  boom() {
+  /** A toy let go at the speed of sound or faster: a crack and a rumble, and at five times that speed a second, deeper one that rolls on. */
+  boom(hyper) {
     sound.noise({ dur: 0.09, gain: 0.3, freq: 3200, type: "highpass" });
     sound.noise({ dur: 0.7, gain: 0.26, freq: 420, to: 70, type: "lowpass" });
     sound.tone({ freq: 70, to: 32, dur: 0.6, type: "sine", gain: 0.3 });
+    if (!hyper) return;
+    sound.noise({ dur: 1.5, gain: 0.3, freq: 260, to: 45, type: "lowpass", at: later(0.07) });
+    sound.tone({ freq: 46, to: 24, dur: 1.3, type: "sine", gain: 0.34, at: later(0.07) });
   },
   result(good) {
     const notes = good > 0.6 ? [392, 523, 659, 784] : good > 0 ? [392, 494, 587] : [330, 262];
@@ -493,10 +512,14 @@ async function startBuild(pace = 1) {
 }
 function hurry() {
   if (state === "build") building.pace = Math.max(building.pace, 5);
+  else if (state === "throw" && hitAt && !hurried) {
+    hurried = true;
+    sfx.tap();
+  }
 }
 function tickBuild(dt) {
   const b = building, n = smash.count;
-  smash.advance(dt, MOST, BUDGET); // the wall the engine holds is whole from the start: while its picture goes up, it settles
+  smash.advance(dt, MOST, BUDGET); // the wall the engine holds is whole from the start, and stands: only its picture goes up
   b.clock += dt * b.pace;
   const before = b.laid;
   while (b.laid < n && b.born[b.laid] <= b.clock) b.laid++;
@@ -567,17 +590,18 @@ let shownMeter = "";
 function showMeter(power) {
   const kind = smash.toyKind, strong = power >= SLING.least;
   const energy = strong ? energyOf(kind, power) : 0, zone = zoneOf(energy);
-  const key = `${kind.id}|${strong ? kmh(SOUND * power * power) : -1}|${lang}`; // written anew whenever the speed it names is another
+  const speed = strong ? launchSpeed(kind, power) : 0;
+  const key = `${kind.id}|${strong ? kmh(speed) : -1}|${lang}`; // written anew whenever the speed it names is another
   if (key === shownMeter) return;
   shownMeter = key;
   const meter = $("meter");
   meter.style.setProperty("--at", strong ? `${(meterAt(energy) * 100).toFixed(1)}%` : "0%");
   meter.style.setProperty("--heat", HEAT[zone]);
-  meter.classList.toggle("top", strong && zone === 5);
+  meter.classList.toggle("top", strong && zone >= 5);
   $("meter-word").textContent = strong ? t("zones")[zone] : "";
   $("meter-energy").textContent = strong ? joules(energy) : "";
   // before the sling is pulled, the line says what is on it and what that weighs
-  $("meter-like").textContent = strong ? t("meterLine")(weight(kind.mass), figure(kmh(SOUND * power * power)), likeOf(energy)) : t("toyLine")(names().toys[kind.id], weight(kind.mass), t("toyLike")[kind.id]);
+  $("meter-like").textContent = strong ? t("meterLine")(weight(kind.mass), figure(kmh(speed)), likeOf(energy)) : t("toyLine")(names().toys[kind.id], weight(kind.mass), t("toyLike")[kind.id]);
 }
 function setPull(power, angle) {
   const allowed = smash.aim(power, angle);
@@ -599,6 +623,10 @@ function letGo() {
   slow = null;
   hitAt = null;
   settling = 1;
+  hurried = false;
+  behind = 0;
+  seen = 1;
+  told = 0;
   tempo = Math.min(1, FLIGHT / smash.speed);
   shownSmashed = -1;
   stage.showPath(null);
@@ -622,8 +650,9 @@ function keyAim(dPower, dAngle) {
   if (state !== "aim") return;
   if (pulling.power < SLING.least) {
     const kind = smash.toyKind;
-    const angle = aimAt(kind, smash.wallX + 0.05, Math.max(0.15, smash.wall.height * 0.55), 0.6) ?? 0.5;
-    setPull(0.6, angle);
+    const power = pullFor(SOUND / 2);
+    const angle = aimAt(kind, smash.wallX + 0.05, Math.max(0.15, smash.wall.height * 0.55), power) ?? 0.5;
+    setPull(power, angle);
   } else setPull(clamp(pulling.power + dPower, SLING.least, 1), pulling.angle + dAngle);
 }
 /** The pen draws a throw as far as the wall: its last stroke ends on the wall's face, or on its top. A throw that clears the wall is drawn to its end. */
@@ -640,21 +669,22 @@ function untilWall(path) {
   return path;
 }
 function tickAim(dt) {
-  smash.advance(dt, MOST, BUDGET); // the wall stands still, and the engine finds that out
+  smash.advance(dt, MOST, BUDGET); // the wall stands, and time passes
   const kind = smash.toyKind;
   const strong = pulling.power >= SLING.least;
   // The pen's strokes are about half a metre apart, however fast the throw, and further apart where the wall
   // is far off, so that they always reach it. A slow throw is drawn by the clock, as it was.
   const span = smash.wallX + smash.wall.width + 1;
   const apart = Math.max(0.55, span / 36);
-  const every = clamp(apart / Math.max(smash.speed, 1), 0.002, (0.045 * apart) / 0.55);
+  const every = clamp(apart / Math.max(smash.speed, 1), 0.0001, (0.045 * apart) / 0.55);
   stage.showPath(strong ? untilWall(flightPath(kind, pulling.power, pulling.angle, { seconds: 6, every, reach: span })) : null);
   const tag = $("tag");
   tag.hidden = !strong;
   if (strong) {
     const at = stage.toScreen(smash.toy[0], smash.toy[1] + Math.max(...kind.size) * 0.5 + 0.25);
-    // as fast as sound, it says so: in a second line, or in the same one where the screen is low
-    const said = smash.speed >= SOUND * 0.995 ? t(innerHeight >= 480 ? "asSound" : "asSoundLine")(figure(kmh(smash.speed))) : t("kmh")(figure(kmh(smash.speed)));
+    // as fast as sound or faster, it says so: in a second line, or in the same one where the screen is low
+    const word = speedWord(smash.speed);
+    const said = t("kmh")(figure(kmh(smash.speed))) + (word ? (innerHeight >= 480 ? "\n" : ", ") + word : "");
     if (tag.textContent !== said) tag.textContent = said;
     tag.style.transform = `translate(${Math.round(clamp(at.x - 40, 6, innerWidth - tag.offsetWidth - 6))}px, ${Math.round(Math.max(120, at.y - 4))}px) translateY(-100%)`; // it stands on the toy, however many lines it has
   }
@@ -673,6 +703,15 @@ function tickAim(dt) {
 const FLIGHT = 70, SHOWN = 30; // m/s
 const DEEP = 0.1;
 const MOST = 80, BUDGET = 9; // steps of the physics in one picture, and the milliseconds they may take together
+// Where the steps of a large smash cost more than that, the smash would drag: so once it has fallen behind for
+// half a second, the physics gets LONG milliseconds of every picture. Things then move a pixel or two from one
+// picture to the next, and fewer pictures a second show that as well as more.
+const LONG = 20;
+const HURRY = 4; // a smash that is hurried along is shown this many times as fast, and may take that much more of every picture's time
+let hurried = false;
+let behind = 0; // for how long the physics has not kept up with the time it was given, in seconds
+let seen = 1; // how fast time has really run in the last pictures: what was wanted, or what the device could do
+let told = 0;
 let tempo = 1; // how fast time runs for what is on the move: 1 is as fast as it really is
 let showing = 1; // and how fast it runs in this picture, with the slow moment and the hurry at the end
 let slow = null; // the moment after the toy meets the wall is shown slowly: { age } in real seconds
@@ -721,17 +760,28 @@ function tickThrow(dt) {
   }
   // The dust and the sling's bands slow down with the picture, but less: a moment that is held still has some life in it.
   // And there is as much dust as that time allows, so a blow shown slowly is not buried in it.
+  if (hurried) pace = Math.max(pace, Math.min(1, pace * HURRY));
   showing = pace;
   stage.tempo = clamp(Math.sqrt(pace), 0.2, 1);
   dust = Math.min(3, dust + 180 * dt * stage.tempo);
-  const began = performance.now();
-  const steps = smash.advance(dt * pace, MOST, BUDGET);
+  const began = performance.now(), from = smash.time;
+  const budget = behind > 0.5 ? LONG : BUDGET;
+  const steps = smash.advance(dt * pace, hurried ? MOST * HURRY : MOST, hurried ? budget * HURRY : budget);
   if (steps) stepCost += ((performance.now() - began) / steps - stepCost) * 0.2;
+  behind = smash.time - from < 0.6 * dt * pace ? Math.min(1, behind + dt) : Math.max(0, behind - 2 * dt);
+  // How slowly it is seen is said under the picture: what the eye was meant to get, or less where the device cannot keep up.
+  seen += ((smash.time - from) / Math.max(dt, 1e-4) - seen) * (1 - Math.exp(-dt * 6));
+  if (performance.now() - told > 250) {
+    told = performance.now();
+    const times = 1 / Math.max(seen, 1e-7), round = 10 ** Math.max(0, Math.floor(Math.log10(times)) - 1);
+    const said = smash.phase !== "fly" || times < 2 ? "" : t("slowed")(figure(Math.round(times / round) * round)) + (hitAt && !hurried && !itself ? ` ${t("hurry")}.` : "");
+    if ($("hint").textContent !== said) $("hint").textContent = said;
+  }
   const material = smash.material.id;
   for (const e of smash.drain()) {
     if (e.type === "release") {
       sfx.twang(e.power);
-      if (smash.speed >= SOUND * 0.97) sfx.boom(); // as fast as sound: the bang that comes with it
+      if (smash.speed >= SOUND * 0.97) sfx.boom(smash.speed >= HYPERSONIC * 0.97); // as fast as sound: the bang that comes with it
     }
     else if (e.type === "throw") stage.snapSling(smash.pull.angle);
     else if (e.type === "impact") {
@@ -789,7 +839,7 @@ function pow(hit) {
   // over the place of the blow, and all of it in the picture however long the word is
   el.style.left = `${Math.round(clamp(at.x - el.offsetWidth * 0.45, 10, Math.max(10, innerWidth - el.offsetWidth - 14)))}px`;
   el.style.top = `${Math.round(clamp(at.y - 50, 70, innerHeight - 220))}px`;
-  showMeter(Math.sqrt(Math.min(1, hit.speed / SOUND))); // and the meter says what it arrived with
+  showMeter(pullFor(hit.speed)); // and the meter says what it arrived with
 }
 /** The wall and everything that came off it, as far as it is worth looking: what flew further has left the stage, or is about to. */
 function damage() {
@@ -889,10 +939,12 @@ function toPlan() {
 // ---------- a smash that plays itself: ?demo ----------
 // The page builds a wall, pulls the sling and lets go, over and over, each time with another toy and
 // another wall. Nothing of it is saved. ?demo&toy=hero&material=steel&n=40 begins with that one.
-const DEMOS = [["dragon", "wood", 150], ["alien", "gold", 60], ["hero", "styrofoam", 400], ["blue", "concrete", 300], ["teal", "steel", 150], ["dragon", "gold", 1000]];
+const DEMOS = [["dragon", "wood", 150, 1235], ["alien", "gold", 60, 1235], ["hero", "styrofoam", 400, 300], ["blue", "concrete", 300, 6174], ["teal", "steel", 150, 1235], ["dragon", "gold", 1000, 12348]];
 let demoAt = 0;
+let demoSpeed = SOUND; // how fast the smash that plays itself throws, m/s
 function nextDemo() {
-  const [toy, material, count] = DEMOS[demoAt++ % DEMOS.length];
+  const [toy, material, count, kmh] = DEMOS[demoAt++ % DEMOS.length];
+  demoSpeed = kmh / 3.6;
   Object.assign(plan, { toy, material, count });
   showPlan();
   stage.want(toy);
@@ -901,7 +953,7 @@ function nextDemo() {
 }
 function playItself() {
   const kind = smash.toyKind;
-  const power = 0.95;
+  const power = pullFor(demoSpeed);
   const angle = aimAt(kind, smash.wallX + 0.05, Math.max(0.15, smash.wall.height * 0.6), power) ?? 0.5;
   const began = performance.now();
   const draw = () => {
@@ -963,7 +1015,7 @@ function wire() {
   const canvas = $("stage");
   canvas.addEventListener("pointerdown", (e) => {
     wake();
-    if (state === "build") return hurry();
+    if (state === "build" || state === "throw") return hurry();
     if (state !== "aim" || itself || pulling.on) return;
     e.preventDefault();
     Object.assign(pulling, { on: true, id: e.pointerId, x: e.clientX, y: e.clientY });
@@ -996,7 +1048,7 @@ function wire() {
     if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
     const button = e.target instanceof HTMLButtonElement;
     if (e.key === "Escape" && state !== "plan") return toPlan();
-    if (state === "build" && (e.key === " " || e.key === "Enter") && !button) {
+    if ((state === "build" || state === "throw") && (e.key === " " || e.key === "Enter") && !button) {
       e.preventDefault();
       wake();
       return hurry();
@@ -1092,6 +1144,7 @@ async function begin() {
   if (demo) {
     itself = true;
     demoAt = DEMOS.findIndex(([toy, material]) => toy === plan.toy && material === plan.material);
+    demoSpeed = Number(query.get("kmh")) > 0 ? Number(query.get("kmh")) / 3.6 : SOUND;
     if (demoAt < 0 || query.has("n")) startBuild(1.3).then(() => (demoAt = 0));
     else nextDemo();
   }

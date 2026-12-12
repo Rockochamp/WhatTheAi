@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://whatthe.ai/</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-12</lastmod>
   </url>
   <url>
     <loc>https://whatthe.ai/about.html</loc>
@@ -158,11 +158,11 @@
   </url>
   <url>
     <loc>https://whatthe.ai/games/smasher/claude_fable_5_2/game.html</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-12</lastmod>
   </url>
   <url>
     <loc>https://whatthe.ai/games/smasher/index.html</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-12</lastmod>
   </url>
   <url>
     <loc>https://whatthe.ai/games/steve_jobs_hammurabi/claude_fable_5_2/game.html</loc>
@@ -182,6 +182,6 @@
   </url>
   <url>
     <loc>https://whatthe.ai/models.html</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-12</lastmod>
   </url>
 </urlset>

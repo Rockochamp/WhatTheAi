@@ -11,7 +11,7 @@
 // Drawn with three.js (lib/three.bundle.js). Nothing here decides anything:
 // the rules and the physics are in sim.js, and this file shows what they say.
 import * as THREE from "./lib/three.bundle.js?v=1";
-import { BLOCK, SLING, TOYS, MATERIALS } from "./sim.js?v=3";
+import { BLOCK, SLING, TOYS, MATERIALS } from "./sim.js?v=4";
 
 /** The pen. */
 export const INK = "#2440b3";
