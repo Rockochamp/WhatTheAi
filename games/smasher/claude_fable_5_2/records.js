@@ -3,7 +3,7 @@
 // the site's (js/rankings).
 import { createRankings, player } from "../../../js/rankings/rankings.js?v=6";
 import { BOARDS } from "../../../js/rankings/boards.js?v=4";
-import { RULESET, TOYS, MATERIALS, COUNT, MAX_SCORE, FURTHEST, SOUND, mostPoints, materialOf } from "./sim.js?v=3";
+import { RULESET, TOYS, MATERIALS, COUNT, MAX_SCORE, FURTHEST, FASTEST, mostPoints, materialOf } from "./sim.js?v=4";
 
 export const BOARD = BOARDS["smasher/claude_fable_5_2"];
 // A smash is played under the one name the player has on the whole site.
@@ -11,8 +11,8 @@ export const BOARD = BOARDS["smasher/claude_fable_5_2"];
 export const NAMES = ["Captain Crash", "Block Buster", "Sir Smash", "Wall Wrecker", "Boom Bear", "Lady Kaboom", "Rumble Rex", "Doctor Dent"];
 const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
 const toyIds = TOYS.map((t) => t.id), materialIds = MATERIALS.map((m) => m.id);
-/** The fastest any toy leaves the sling, in km/h: the speed of sound. And the furthest a block is said to have gone, in centimetres. */
-export const TOP_KMH = Math.round(SOUND * 3.6);
+/** The fastest any toy leaves the sling, in km/h: ten times the speed of sound. And the furthest a block is said to have gone, in centimetres. */
+export const TOP_KMH = Math.round(FASTEST * 3.6);
 const FAR = FURTHEST * 100;
 
 export const validRecord = (r) =>
@@ -58,13 +58,13 @@ export const WORDS = {
     toys: { alien: "Little alien", hero: "Night hero", blue: "Blue racer", teal: "Teal racer", dragon: "Dragon truck" },
     materials: { styrofoam: "styrofoam", wood: "wood", concrete: "concrete", steel: "steel", gold: "gold" },
     row: (blocks, material, toy) => `${blocks} of ${material}, ${toy}`,
-    about: `A smash is one throw at one wall. Every block that ends up more than half a block from where it stood scores its weight in kilograms times the metres it was moved: a kilogram carried a metre is a point, and a block that flew off the stage counts to where it came down. A block is a cube of 20 cm, so one of styrofoam weighs 200 g, of wood 3.8 kg, of concrete 19 kg, of steel 63 kg and of gold 154 kg. Heavy blocks are worth more and move less; which wall, which toy and which speed score best is yours to find out. The toys now weigh what the real things weigh and fly at up to the speed of sound, so smashes from before that are no longer listed.`,
+    about: `A smash is one throw at one wall. Every block that ends up more than half a block from where it stood scores its weight in kilograms times the metres it was moved: a kilogram carried a metre is a point, and a block that flew off the stage counts to where it came down. A block is a cube of 20 cm, so one of styrofoam weighs 200 g, of wood 3.8 kg, of concrete 19 kg, of steel 63 kg and of gold 154 kg. Heavy blocks are worth more and move less; which wall, which toy and which speed score best is yours to find out. The sling now throws at anything from 1 km/h to ten times the speed of sound, and a wall can have ten thousand blocks, so smashes from before that are no longer listed.`,
   },
   de: {
     toys: { alien: "Kleiner Alien", hero: "Nachtheld", blue: "Blauer Flitzer", teal: "Türkiser Flitzer", dragon: "Drachenlaster" },
     materials: { styrofoam: "Styropor", wood: "Holz", concrete: "Beton", steel: "Stahl", gold: "Gold" },
     row: (blocks, material, toy) => `${blocks} aus ${material}, ${toy}`,
-    about: `Ein Smash ist ein Wurf auf eine Mauer. Jeder Klotz, der am Ende mehr als einen halben Klotz von seinem Platz entfernt liegt, zählt sein Gewicht in Kilogramm mal die Meter, die er bewegt wurde: Ein Kilogramm einen Meter weit ist ein Punkt, und ein Klotz, der von der Bühne geflogen ist, zählt bis dorthin, wo er herunterkam. Ein Klotz ist ein Würfel von 20 cm, also wiegt einer aus Styropor 200 g, aus Holz 3,8 kg, aus Beton 19 kg, aus Stahl 63 kg und aus Gold 154 kg. Schwere Klötze zählen mehr und bewegen sich weniger; welche Mauer, welches Spielzeug und welches Tempo am meisten bringen, findest du selbst heraus. Die Spielzeuge wiegen jetzt so viel wie die echten Dinge und fliegen mit bis zu Schallgeschwindigkeit, darum sind Smashes von vorher nicht mehr aufgeführt.`,
+    about: `Ein Smash ist ein Wurf auf eine Mauer. Jeder Klotz, der am Ende mehr als einen halben Klotz von seinem Platz entfernt liegt, zählt sein Gewicht in Kilogramm mal die Meter, die er bewegt wurde: Ein Kilogramm einen Meter weit ist ein Punkt, und ein Klotz, der von der Bühne geflogen ist, zählt bis dorthin, wo er herunterkam. Ein Klotz ist ein Würfel von 20 cm, also wiegt einer aus Styropor 200 g, aus Holz 3,8 kg, aus Beton 19 kg, aus Stahl 63 kg und aus Gold 154 kg. Schwere Klötze zählen mehr und bewegen sich weniger; welche Mauer, welches Spielzeug und welches Tempo am meisten bringen, findest du selbst heraus. Die Schleuder wirft jetzt mit 1 km/h bis zur zehnfachen Schallgeschwindigkeit, und eine Mauer kann zehntausend Klötze haben; darum sind Smashes von vorher nicht mehr aufgeführt.`,
   },
 };
 const words = (lang) => WORDS[lang] ?? WORDS.en;

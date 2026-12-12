@@ -6,50 +6,54 @@
 // toy weighs what the table below says, gravity is 9.81 m/s², the air has a
 // density of 1.2 kg/m³. The rigid bodies are Rapier's (lib/physics.bundle.js),
 // stepped 120 times a second, and more often the faster things are; this file
-// adds what the engine does not know: the sling as a spring, the drag of the
-// air, and what counts as smashed.
+// adds what the engine does not know: the sling, the drag of the air, which
+// blocks it has to look at at all, and what counts as smashed.
 // No DOM and no drawing, so the tests run the same smash in Node.
 import RAPIER from "./lib/physics.bundle.js?v=1";
 import { MEASURED } from "./toys.data.js?v=1";
 
-/** Raised when the rules change in a way that makes old results incomparable. 2: the sling throws many times harder. 3: every toy up to the speed of sound, at the weight of the real thing, and every metre counts. */
-export const RULESET = 3;
+/** Raised when the rules change in a way that makes old results incomparable. 2: the sling throws many times harder. 3: every toy up to the speed of sound, at the weight of the real thing, and every metre counts. 4: one pull from 1 km/h to ten times the speed of sound, and walls of up to 10,000 blocks. */
+export const RULESET = 4;
 /** The longest step of the physics, in seconds. See stepFor for the shorter ones. */
 export const STEP = 1 / 120;
 export const GRAVITY = 9.81;
-/** Density of air, kg/m³, and the speed of sound in it, m/s: air at 20 °C. That is 1235 km/h, and as fast as the sling throws. */
+/** Density of air, kg/m³, and the speed of sound in it, m/s: air at 20 °C. That is 1235 km/h, or Mach 1. */
 export const AIR = 1.2;
 export const SOUND = 343;
+/** From five times the speed of sound on, a thing is called hypersonic: Mach 5, 6174 km/h. */
+export const HYPERSONIC = 5 * SOUND;
+/** The slowest and the fastest the sling throws, m/s: 1 km/h, and ten times the speed of sound (Mach 10, 12,348 km/h). */
+export const SLOWEST = 1 / 3.6;
+export const FASTEST = 10 * SOUND;
 /** A block is a cube with this edge, in metres. */
 export const BLOCK = 0.2;
 /** Every second course of a wall is set over by this part of a block, so the courses hold each other. */
 export const BOND = 0.4;
 /** How many blocks a wall can have, and how many the page starts with. */
-export const COUNT = { min: 1, max: 5000, start: 150 };
+export const COUNT = { min: 1, max: 10000, start: 150 };
 /** A block has been smashed once it lies further than this from where it stood. */
 export const MOVED = BLOCK / 2;
 /** No block is said to have gone further than this, in metres: a hundred kilometres. */
 export const FURTHEST = 100000;
 /**
- * No step lets anything near the wall travel further than this, in metres: a quarter of a block.
- * Blocks that pass through each other between two steps are the one thing a fast smash must not
- * do, so a step is as short as the fastest thing there needs it, down to SHORTEST seconds: a toy
- * at the speed of sound is stepped 6860 times a second on its way into the wall, and the blocks
- * it sends off faster than it came, more often still.
+ * No step lets anything near the wall travel further than this, in metres. Blocks that pass
+ * through each other between two steps are the one thing a fast smash must not do, so a step is as
+ * short as the fastest thing there needs it, down to SHORTEST seconds: a toy at the speed of sound
+ * is stepped thousands of times a second on its way into the wall, and the blocks it sends off
+ * faster than it came, more often still.
  */
 export const TRAVEL = BLOCK / 4;
-export const SHORTEST = 1 / 12000;
 /**
  * How often the engine goes over the contacts in one step: `most` times in the longest step, and in a
  * shorter one as often as keeps each pass as short as those are, `least` times at least.
  */
 export const PASSES = Object.freeze({ most: 8, least: 2 });
 /**
- * How stiff two things touching are, as the frequency in hertz the engine springs them apart with.
- * `least` is for the longest step, where it lets a wall sixty courses high stand still; a shorter
- * pass can hold a stiffer contact, up to `most`, and then blocks give far less under a hard blow.
+ * How stiff two things touching are, as the frequency in hertz the engine springs them apart with,
+ * in the longest step: there it lets a loose wall sixty courses high stand still. A shorter pass
+ * holds a stiffer contact, by as much as it is shorter, and then blocks give far less under a hard blow.
  */
-export const STIFF = Object.freeze({ least: 240, most: 4000 });
+export const STIFF = 240;
 /**
  * The stage: as far as there is anything to hit, or to see. It reaches from `behind` metres behind
  * the sling (or `back` metres before the wall's foot, if that is further) to `beyond` metres past
@@ -72,9 +76,72 @@ export const DISTANCE = Object.freeze({ min: 4, max: 60, start: 12 });
  */
 export const REST = Object.freeze({ every: 0.25, still: 0.012, quiet: 1, slow: 0.8, longest: 16 });
 
+/**
+ * The engine lets nothing be faster than `top` metres a second: its guard against things that fly
+ * apart. Here things do fly faster, so for a throw that needs it the engine is given a slower clock
+ * (clockFor): it is told that every second lasts so many times as long, and every speed, the pull
+ * of gravity, the drag of the air and the stiffness of contacts are given to it to match. What
+ * happens is the same; the engine only counts its time in another unit, in which nothing is too
+ * fast for it. `near` is how near two things must be to count as touching, `sunk` how deep they may
+ * sink into each other, in metres.
+ */
+export const ENGINE = Object.freeze({ top: 400, near: 0.02, sunk: 0.005 });
+/** How many times slower the engine's clock runs for a throw at this speed: what the toy hits may leave at twice its speed. */
+export const clockFor = (speed) => Math.max(1, Math.ceil((2.2 * speed) / ENGINE.top));
+/** The shortest step there is, in seconds: what the fastest thing the engine lets fly needs. */
+export const SHORTEST = TRAVEL / (ENGINE.top * clockFor(FASTEST));
+/**
+ * A block that nothing moves stands where it is, and is then not the engine's business: it is held
+ * there and costs nothing. Before the throw that is every block. What lets them loose depends on
+ * the toy that comes:
+ *
+ * A toy that could move the courses it is about to meet, from end to end, faster than `weak` m/s
+ * if they took all it brings, shakes the whole wall: a blow runs through blocks that touch as
+ * through a row of marbles, so from the moment such a toy is within reach every block is loose,
+ * and stays loose for as long as the toy is that strong and that near.
+ *
+ * Otherwise a block is let loose as soon as anything that moves faster than `speed` m/s comes
+ * within reach of it (reachOf): the blocks next to a thing that creeps, `least` blocks round one
+ * that is faster than `brisk` m/s, one more for every doubling of that, `most` at most; and round
+ * a brisk thing `above` courses up as well, because what stands on it is about to lose its
+ * footing. That is further than a thing gets in a step and further than its blow is passed on at
+ * any strength, so a block is loose before anything reaches it. What the blocks beyond would have
+ * done is less than a millimetre: friction stops a block at `weak` m/s within that.
+ *
+ * A loose block that has lain still for `rest` seconds with nothing moving in reach stands again,
+ * where it lies. A wall that has just been let loose sinks into itself by a few centimetres at the
+ * top and sways as it does (the engine's contacts are springs, and the lowest carry the most):
+ * for `settle` seconds after it was let loose, a block within `sunk` metres of its place, on blocks
+ * that are in theirs, counts as lying still while it is slower than `sink` m/s; and so does, at any
+ * time, a block that only sinks that slowly where it was let loose.
+ *
+ * So a wall of ten thousand that is only scratched is a matter of the blocks round the scratch,
+ * and a heap that has come to rest does not keep the engine busy.
+ */
+export const LOOSE = Object.freeze({ speed: 0.02, brisk: 0.25, least: 2, most: 24, above: 3, weak: 0.1, rest: 0.3, settle: 1.2, sink: 0.25, sunk: 0.06 });
+/** How many blocks around a thing of this speed are let loose. */
+export const reachOf = (speed) => (speed > LOOSE.brisk ? clamp(Math.ceil(LOOSE.least + Math.log2(speed / LOOSE.brisk)), LOOSE.least, LOOSE.most) : 1);
+
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /** How long a step may be while the fastest thing near the wall has this speed, m/s. */
 export const stepFor = (speed) => clamp(TRAVEL / Math.max(speed, 1e-6), SHORTEST, STEP);
+/** How often the engine goes over a step of this length. */
+export const passesFor = (dt) => clamp(Math.ceil((PASSES.most * dt) / STEP), PASSES.least, PASSES.most);
+/**
+ * One step of a flight with nothing in its way, taken as the engine takes it: in as many passes as
+ * it goes over a step of this length, each with gravity, the drag of the air as it was when the step
+ * began, and then the move. `at` holds x, y and the velocity, and is changed.
+ */
+function glide(at, dt, k, g) {
+  const passes = passesFor(dt), h = dt / passes, slow = 1 / (1 + h * k * Math.hypot(at[2], at[3]));
+  for (let i = 0; i < passes; i++) {
+    at[3] -= g * h;
+    at[2] *= slow;
+    at[3] *= slow;
+    at[0] += at[2] * h;
+    at[1] += at[3] * h;
+  }
+}
 
 /**
  * What the blocks can be made of. `density` is the real one, in kg/m³, and
@@ -116,50 +183,31 @@ export const TOYS = [
 export const toyOf = (id) => TOYS.find((t) => t.id === id) ?? TOYS.find((t) => t.id === "blue");
 
 /**
- * The sling. Its bands are rubber, and rubber gets stiffer the further it is
- * drawn: they pull with the cube of the pull, so the speed a toy leaves with
- * grows with the square of it. And it is strung to suit what lies in it,
- * with as many bands as the toy is heavy: pulled back all the way (`pull`
- * metres), any toy leaves at the speed of sound. So how far it is pulled
- * says how fast, which toy says how heavy, and the two can be tried apart.
- * `least` is the shortest pull that still throws, as a part of the full one.
+ * The sling. It is the one thing here that no workshop could build: with it
+ * a longer pull is not so many newtons more, it is so many times as fast.
+ * The shortest pull that still throws (`least`, as a part of the full one)
+ * lets a toy go at 1 km/h, the full one (`pull` metres) at ten times the
+ * speed of sound, and every equal length of pull between them multiplies the
+ * speed by the same number: a little under a quarter of the way is ten times
+ * as fast. So the first half is for a careful hand, 1, 10 and 100 km/h, and
+ * the last tenth is faster than anything with wings. It is the same for
+ * every toy: how far it is pulled says how fast, which toy says how heavy,
+ * and the two can be tried apart.
  */
 export const SLING = Object.freeze({ x: 0, y: 1.9, pull: 2.4, least: 0.1, low: -0.3, high: 1.45 });
 /** The hall's floor. */
 export const FLOOR = Object.freeze({ friction: 0.6, bounce: 0.1 });
 
 /** Speed a toy leaves the sling with, in m/s, for a pull given as a part of the full one: the same for every toy. */
-export const launchSpeed = (toy, power) => SOUND * clamp(power, 0, 1) ** 2;
+export const launchSpeed = (toy, power) => SLOWEST * (FASTEST / SLOWEST) ** clamp((power - SLING.least) / (1 - SLING.least), 0, 1);
+/** The other way round: the pull, as a part of the full one, that throws at this speed. */
+export const pullFor = (speed) => SLING.least + (1 - SLING.least) * clamp(Math.log(Math.max(speed, SLOWEST) / SLOWEST) / Math.log(FASTEST / SLOWEST), 0, 1);
 /** The energy of motion the toy leaves with, in joules: half its mass times the square of its speed. */
 export const energyOf = (toy, power) => 0.5 * toy.mass * launchSpeed(toy, power) ** 2;
-/** How stiff the sling is strung for a toy: its bands pull back with this many newtons times the cube of the metres they are drawn. */
-export const stiffness = (toy) => (2 * toy.mass * SOUND ** 2) / SLING.pull ** 4;
-// How the pouch runs from where it was let go to the fork, for bands that pull with the cube of their
-// stretch: STROKE[i] is how much of the pull is left after i/64 of the stroke. (u″ = −2u³ from u = 1 at
-// rest, where a pull of 1 is let go and time is counted in pulls per final speed; it reaches the fork
-// after QUARTER of those.)
-const QUARTER = 1.3110287771461;
-const STROKE = (() => {
-  const parts = 64, fine = 40, h = QUARTER / (parts * fine);
-  const left = [1];
-  let u = 1, w = 0;
-  for (let i = 1; i <= parts * fine; i++) {
-    // Runge and Kutta's step for u′ = w, w′ = −2u³
-    const k1 = -2 * u ** 3, u2 = u + (h / 2) * w, k2 = -2 * u2 ** 3, u3 = u + (h / 2) * w + (h * h / 4) * k1, k3 = -2 * u3 ** 3, u4 = u + h * w + (h * h / 2) * k2, k4 = -2 * u4 ** 3;
-    u += h * w + (h * h / 6) * (k1 + k2 + k3);
-    w += (h / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
-    if (i % fine === 0) left.push(Math.max(0, u));
-  }
-  left[parts] = 0;
-  return left;
-})();
-/** How long the sling takes to throw, in seconds: the harder the pull, the shorter. */
-export const strokeTime = (toy, power) => (QUARTER * SLING.pull) / (SOUND * clamp(power, SLING.least, 1));
-/** How much of the pull is left when this part (0 to 1) of the stroke's time is over. */
-export function strokeLeft(part) {
-  const at = clamp(part, 0, 1) * (STROKE.length - 1), i = Math.min(STROKE.length - 2, Math.floor(at));
-  return STROKE[i] + (STROKE[i + 1] - STROKE[i]) * (at - i);
-}
+/** How long the sling takes to throw, in seconds. It pushes evenly from where it was let go to the fork: twice that length over the speed the toy leaves with. */
+export const strokeTime = (toy, power) => (2 * clamp(power, SLING.least, 1) * SLING.pull) / launchSpeed(toy, power);
+/** How much of the pull is left when this part (0 to 1) of the stroke's time is over: an even push covers ground with the square of the time. */
+export const strokeLeft = (part) => 1 - clamp(part, 0, 1) ** 2;
 /**
  * The drag of the air on a body, as the factor k in a = k·v² (1/m): half the
  * air's density times a drag coefficient of 1.05 (a cube, a blunt toy) times
@@ -231,26 +279,21 @@ export function flightPath(toy, power, angle, { seconds = 2.5, every = 0.05, rea
   const dir = heading(clampAngle(angle));
   const speed = launchSpeed(toy, power);
   const k = toyDrag(toy), g = GRAVITY * lift(toy.mass / (toy.hullArea * toy.deep));
-  let x = SLING.x, y = SLING.y, vx = dir.x * speed, vy = dir.y * speed;
-  const points = [[x, y]];
+  const at = [SLING.x, SLING.y, dir.x * speed, dir.y * speed];
+  const points = [[at[0], at[1]]];
   // steps as long as the engine takes them at this speed, a point whenever `every` seconds are over, and one where it ends
   let kept = true;
-  for (let t = 0, due = every; t < seconds && y > 0 && x <= reach; ) {
-    const dt = stepFor(Math.hypot(vx, vy));
-    vy -= g * dt;
-    const slow = 1 / (1 + dt * k * Math.hypot(vx, vy));
-    vx *= slow;
-    vy *= slow;
-    x += vx * dt;
-    y += vy * dt;
+  for (let t = 0, due = every; t < seconds && at[1] > 0 && at[0] <= reach; ) {
+    const dt = stepFor(Math.hypot(at[2], at[3]));
+    glide(at, dt, k, g);
     t += dt;
     kept = t >= due - 1e-9;
     if (kept) {
-      points.push([x, y]);
+      points.push([at[0], at[1]]);
       due += every;
     }
   }
-  if (!kept) points.push([x, y]);
+  if (!kept) points.push([at[0], at[1]]);
   return points;
 }
 
@@ -260,15 +303,9 @@ export function flightPath(toy, power, angle, { seconds = 2.5, every = 0.05, rea
  * how high its middle is when it touches the floor.
  */
 export function comesDown(x, y, vx, vy, k, g, low = 0) {
-  for (let i = 0; i < 24000 && (y > low || vy > 0); i++) {
-    vy -= g * STEP;
-    const slow = 1 / (1 + STEP * k * Math.hypot(vx, vy));
-    vx *= slow;
-    vy *= slow;
-    x += vx * STEP;
-    y += vy * STEP;
-  }
-  return [x, Math.max(y, low)];
+  const at = [x, y, vx, vy];
+  for (let i = 0; i < 24000 && (at[1] > low || at[3] > 0); i++) glide(at, STEP, k, g);
+  return [at[0], Math.max(at[1], low)];
 }
 
 /**
@@ -344,6 +381,10 @@ export const loadPhysics = () => (loading ??= RAPIER.init());
  *   smash.done                    // true once everything has come to rest
  *   smash.result()                // what it was worth
  *
+ * With `held: false` every block is the engine's from the start and none ever
+ * stands again (LOOSE): many times the work for the same smash, there to
+ * compare with.
+ *
  * `phase` is "aim", "stroke" (the sling is throwing), "fly" or "done".
  * `place` holds x, y and angle of every block, `before` the same one step
  * earlier (to draw between two steps), `toy` and `toyBefore` those of the
@@ -354,7 +395,8 @@ export const loadPhysics = () => (loading ??= RAPIER.init());
  * blocks knocking into each other.
  */
 export class Smash {
-  constructor({ toy = "blue", material = "wood", count = COUNT.start, distance = DISTANCE.start } = {}) {
+  constructor({ toy = "blue", material = "wood", count = COUNT.start, distance = DISTANCE.start, held = true } = {}) {
+    this.held = held;
     this.toyKind = toyOf(toy);
     this.material = materialOf(material);
     this.wall = wallOf(count);
@@ -371,6 +413,7 @@ export class Smash {
     this.dt = STEP; // how long the last step was, in seconds
     this.steps = 0;
     this.busiest = 0; // the fastest thing that is near enough to the wall to hit something, m/s, after the last step
+    this.clock = 1; // how many times slower the engine's clock runs than the world's (clockFor): set when the toy is let go
     this.awake = 0;
     this.left = 0; // how many blocks have left the stage
     this.toyOut = false;
@@ -379,7 +422,9 @@ export class Smash {
     world.timestep = STEP;
     // Eight passes over stiff contacts: with fewer, or softer ones, a wall thirty courses high sags and sways by itself.
     world.integrationParameters.numSolverIterations = PASSES.most;
-    world.integrationParameters.contact_natural_frequency = STIFF.least;
+    world.integrationParameters.contact_natural_frequency = STIFF;
+    world.integrationParameters.normalizedPredictionDistance = ENGINE.near;
+    world.integrationParameters.normalizedAllowedLinearError = ENGINE.sunk;
     this.queue = new RAPIER.EventQueue(true);
 
     const ground = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -2));
@@ -400,21 +445,58 @@ export class Smash {
       const x = this.wallX + this.wall.spots[i * 2], y = this.wall.spots[i * 2 + 1];
       this.home[i * 2] = this.place[i * 3] = x;
       this.home[i * 2 + 1] = this.place[i * 3 + 1] = y;
-      const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y).setGravityScale(lift(m.density)).setAngularDamping(this.airy ? 0.6 : 0.05).setUserData(i));
+      // A block stands (LOOSE) until it is let loose, and then it is never put to sleep by the engine's own rule, which counts in the engine's seconds.
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x, y).setGravityScale(lift(m.density)).setCanSleep(false).setUserData(i));
       world.createCollider(RAPIER.ColliderDesc.cuboid(BLOCK / 2, BLOCK / 2).setMass(m.mass).setFriction(m.friction).setRestitution(m.bounce), body);
       this.bodies[i] = body;
     }
     this.before.set(this.place);
     this.seen = this.spots(); // where the blocks were when they were last looked at, to tell when they have come to rest
+    // Which blocks stand (LOOSE), how long each loose one has lain still, and the stage as a grid of
+    // squares one block wide, in which every step marks what moves and how far round it blocks are let loose.
+    this.stands = new Uint8Array(n).fill(1);
+    this.standing = n;
+    this.calm = new Float32Array(n);
+    this.stood = Float32Array.from(this.home); // where each block stood when it was last let loose,
+    this.since = new Float64Array(n); // and when that was
+    const left = Math.min(this.wallX - STAGE.back, -STAGE.behind), right = this.wallX + this.wall.width + STAGE.beyond;
+    const cols = Math.ceil((right - left) / BLOCK), rows = this.wall.rows + 10;
+    this.grid = { left, cols, rows, stir: new Uint8Array(cols * rows), x0: cols, x1: -1, y0: rows, y1: -1, most: 0 };
+    // The standing blocks of each square: the square each is in, the first of every square, and for each block the next in its square.
+    this.square = new Int32Array(n);
+    this.first = new Int32Array(cols * rows).fill(-1);
+    this.chain = new Int32Array(n).fill(-1);
+    for (let i = 0; i < n; i++) this.#enter(i, this.home[i * 2], this.home[i * 2 + 1]);
+    this.settled = []; // loose blocks that have lain still long enough to stand again
+    // The one or two blocks each block of the wall is laid on (-1: none, or the floor).
+    this.under = new Int32Array(n * 2).fill(-1);
+    for (let i = this.wall.cols; i < n; i++) {
+      const row = Math.floor(i / this.wall.cols), col = i % this.wall.cols, below = (row - 1) * this.wall.cols;
+      if (row % 2) {
+        this.under[i * 2] = below + col;
+        if (col + 1 < this.wall.cols) this.under[i * 2 + 1] = below + col + 1;
+      } else {
+        if (col > 0) this.under[i * 2] = below + col - 1;
+        this.under[i * 2 + 1] = below + col;
+      }
+    }
+    if (!held) for (let i = 0; i < n; i++) this.#loosen(i);
 
     // The toy waits on the sling, held, until it is let go.
     const t = this.toyKind;
     this.toyDrag = toyDrag(t);
+    this.toyWide = Math.ceil(Math.max(...t.hull.map(([x, y]) => Math.hypot(x, y))) / BLOCK); // how many blocks its outline reaches from its middle
+    // What the courses it can meet at once weigh, from end to end; whether it is shaking the whole wall now (LOOSE), and whether it ever has.
+    this.courses = Math.min(this.wall.rows, 2 * this.toyWide + 1) * Math.min(this.wall.cols, n) * m.mass;
+    this.strong = false;
+    this.shaken = false;
+    this.shake = 0; // how many blocks round such a toy are loose by now
+    this.grow = Math.ceil(Math.max(this.wall.cols, this.wall.rows) / 20);
     this.pull = pullOf(t, 0.75, 0.35);
     this.toy = new Float32Array([this.pull.x, this.pull.y, poseOf(t, this.pull.angle)]);
     this.toyBefore = new Float32Array(this.toy);
     this.toyVelocity = this.toyWas = { x: 0, y: 0 };
-    this.toyBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(this.toy[0], this.toy[1]).setRotation(this.toy[2]).setCcdEnabled(true).setAngularDamping(0.15).setUserData(-1));
+    this.toyBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(this.toy[0], this.toy[1]).setRotation(this.toy[2]).setCcdEnabled(true).setCanSleep(false).setUserData(-1));
     const shape = RAPIER.ColliderDesc.convexHull(new Float32Array(t.hull.flat())) ?? RAPIER.ColliderDesc.ball(Math.min(...t.size) / 2);
     this.toyCollider = world.createCollider(shape.setMass(t.mass).setFriction(t.friction).setRestitution(t.bounce).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), this.toyBody);
     this.toyBody.setGravityScale(lift(t.mass / (t.hullArea * t.deep)), false);
@@ -436,16 +518,9 @@ export class Smash {
   get speed() {
     return launchSpeed(this.toyKind, this.pull.power);
   }
-  /**
-   * Lets go. False when the sling is hardly pulled: that is not a throw.
-   * Nothing has touched the wall yet, so it stands, and if the engine has not found that out by now
-   * (a large wall takes it a second) it is told: a wall still counted as moving would make every one
-   * of the toy's short steps as dear as a step of the whole wall. A wall the engine has never looked
-   * at cannot be told so: it has not found out yet what touches what.
-   */
+  /** Lets go. False when the sling is hardly pulled: that is not a throw. */
   release() {
     if (this.phase !== "aim" || this.pull.power < SLING.least) return false;
-    if (this.steps > 0) for (const body of this.bodies) body.sleep();
     this.phase = "stroke";
     this.strokeAt = this.time;
     this.events.push({ type: "release", power: this.pull.power });
@@ -466,20 +541,22 @@ export class Smash {
   }
   /** One step of the physics. */
   step() {
-    const dt = (this.dt = this.next);
-    this.world.timestep = dt;
-    // A shorter step is gone over less often, and its contacts are as much stiffer as its passes are shorter.
-    const passes = clamp(Math.ceil((PASSES.most * dt) / STEP), PASSES.least, PASSES.most);
-    this.world.integrationParameters.numSolverIterations = passes;
-    this.world.integrationParameters.contact_natural_frequency = Math.min(STIFF.most, (STIFF.least * STEP * passes) / (PASSES.most * dt));
+    const dt = (this.dt = this.next), world = this.world, ip = world.integrationParameters;
     this.time += dt;
     this.steps++;
     this.before.set(this.place);
     this.toyBefore.set(this.toy);
     this.toyWas = this.toyVelocity; // what it flew at before this step: the speed it meets something with
     if (this.phase === "stroke") this.#stroke();
-    if (this.phase === "fly" && !this.toyOut) this.toyBody.setLinearDamping(this.toyDrag * Math.hypot(this.toyVelocity.x, this.toyVelocity.y));
-    this.world.step(this.queue);
+    const clock = this.clock;
+    ip.dt = dt * clock;
+    // A shorter step is gone over less often, and its contacts are as much stiffer as its passes are shorter.
+    const passes = passesFor(dt);
+    ip.numSolverIterations = passes;
+    ip.contact_natural_frequency = (STIFF * STEP * passes) / (PASSES.most * dt * clock);
+    if (this.phase === "fly" && !this.toyOut) this.toyBody.setLinearDamping((this.toyDrag * Math.hypot(this.toyVelocity.x, this.toyVelocity.y)) / clock);
+    // The engine's step alone, without the housekeeping its wrapper does after every one: that asks about each body, and here none comes or goes during a step.
+    world.physicsPipeline.step(world.gravity, ip, world.islands, world.broadPhase, world.narrowPhase, world.bodies, world.colliders, world.softBodies, world.impulseJoints, world.multibodyJoints, world.ccdSolver, this.queue, undefined);
     this.#read();
     this.queue.drainCollisionEvents((a, b, started) => started && this.#met(a === this.toyCollider.handle ? b : a));
     if (this.phase === "fly") this.#rest();
@@ -535,11 +612,15 @@ export class Smash {
       return;
     }
     const speed = launchSpeed(t, pull.power);
+    // From here on the engine counts its time in a unit in which this throw is not too fast for it (ENGINE).
+    const clock = (this.clock = clockFor(speed));
+    this.world.gravity = { x: 0, y: -GRAVITY / (clock * clock) };
     this.toyBody.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
     this.toyBody.setTranslation({ x: SLING.x, y: SLING.y }, true);
-    this.toyBody.setLinvel({ x: dir.x * speed, y: dir.y * speed }, true);
+    this.toyBody.setLinvel({ x: (dir.x * speed) / clock, y: (dir.y * speed) / clock }, true);
     // A toy that stays upright on the sling is sent off with a slow tumble; the others fly as they lay.
-    this.toyBody.setAngvel(t.lead === null ? -1.5 : 0, true);
+    this.toyBody.setAngvel(t.lead === null ? -1.5 / clock : 0, true);
+    this.toyBody.setAngularDamping(0.15 / clock);
     this.toyVelocity = { x: dir.x * speed, y: dir.y * speed };
     this.busiest = speed;
     this.phase = "fly";
@@ -548,52 +629,253 @@ export class Smash {
     this.events.push({ type: "throw", speed, x: SLING.x, y: SLING.y });
   }
 
-  /** Reads back where everything that is awake has got to, and gives the light things their drag for the next step. */
+  /**
+   * Reads back where everything that is loose has got to, and gives the light things their drag for
+   * the next step. How fast a block goes is taken from how far it got in the step: that is what a
+   * step has to be short enough for, and it saves asking the engine a second question about each.
+   */
   #read() {
-    const { place, velocity, slowed, material } = this;
+    const { place, velocity, slowed, material, calm, dt, clock } = this;
     const flying = this.phase === "fly";
     const back = Math.min(this.wallX - STAGE.back, -STAGE.behind), beyond = this.wallX + this.wall.width + STAGE.beyond, near = this.wall.height + STAGE.busy;
     const roof = roofOf(this.wall);
     let busiest = 0, awake = 0, loudest = null, din = 0, leaving = null;
+    this.strong = false;
+    const { under, stood, since } = this;
     this.world.forEachActiveRigidBody((body) => {
-      const i = body.userData, at = body.translation(), v = body.linvel();
-      const speed = Math.hypot(v.x, v.y);
-      const off = at.x < back || at.x > beyond || (at.y > roof && v.y > 0);
+      const i = body.userData;
       if (i < 0) {
+        const at = body.translation(), v = body.linvel();
+        v.x *= clock;
+        v.y *= clock;
         this.toy[0] = at.x;
         this.toy[1] = at.y;
         this.toy[2] = body.rotation();
         this.toyVelocity = v;
         if (!flying) return;
-        if (off) (leaving ??= []).push(body);
+        const speed = Math.hypot(v.x, v.y);
+        if (at.x < back || at.x > beyond || (at.y > roof && v.y > 0)) return void (leaving ??= []).push(body);
+        if (speed > LOOSE.speed) this.#stirs(at.x, at.y, speed, this.toyWide);
+        // Is it strong enough to shake the wall, and within reach of where the wall was built? Then it lets all of it loose,
+        // the nearest blocks first and the furthest a dozen steps later, long before it touches any.
+        const far = (reachOf(speed) + this.toyWide) * BLOCK;
+        this.strong = ((1 + this.toyKind.bounce) * this.toyKind.mass * speed) / this.courses >= LOOSE.weak && at.x > this.wallX - far && at.x < this.wallX + this.wall.width + far && at.y < this.wall.height + far;
+        if (this.strong) {
+          this.shaken = true;
+          this.#stirs(at.x, at.y, 0, (this.shake = Math.min(250, this.shake + this.grow)));
+        } else this.shake = 0;
         // on its way to the wall the toy counts wherever it is: the pen's dots are stepped the same way
-        else if (!this.impact || at.y < near) busiest = Math.max(busiest, speed);
+        if (!this.impact || at.y < near) busiest = Math.max(busiest, speed);
         return;
       }
+      if (this.stands[i] || this.out[i]) return; // the engine goes on listing a block that stands again
       awake++;
+      const at = body.translation(), turn = body.rotation();
+      const vx = (at.x - place[i * 3]) / dt, vy = (at.y - place[i * 3 + 1]) / dt;
+      const speed = Math.hypot(vx, vy);
+      // What it stirs: how fast it goes, or how fast its corners go round. But a wall that has just been let loose settles, and
+      // sways as it does: for a moment a block that is still in its place, on blocks that are in theirs, stirs nothing while it is
+      // slow; and a block that only sinks where it was let loose never stirs anything.
+      const round = (Math.abs(turn - place[i * 3 + 2]) / dt) * BLOCK * 0.7;
+      const settles = this.time - since[i] < LOOSE.settle && this.#inPlace(i, at.x, at.y)
+        ? speed < LOOSE.sink && this.#inPlace(under[i * 2]) && this.#inPlace(under[i * 2 + 1])
+        : vy <= 0 && vy > -LOOSE.sink && Math.abs(vx) < LOOSE.speed && Math.abs(at.x - stood[i * 2]) < 0.005 && stood[i * 2 + 1] - at.y < LOOSE.sunk;
+      const stir = settles && round < LOOSE.sink / 2 ? 0 : Math.max(speed, round);
       place[i * 3] = at.x;
       place[i * 3 + 1] = at.y;
-      place[i * 3 + 2] = body.rotation();
-      if (off) return void (leaving ??= []).push(body);
+      place[i * 3 + 2] = turn;
+      if (at.x < back || at.x > beyond || (at.y > roof && vy > 0)) return void (leaving ??= []).push(body);
+      if (stir > LOOSE.speed) {
+        calm[i] = 0;
+        this.#stirs(at.x, at.y, stir, 0);
+      } else if ((calm[i] += dt) >= LOOSE.rest) this.settled.push(i);
       // A block that changed its velocity by more than gravity can in one step has knocked into something.
-      const jolt = Math.hypot(v.x - velocity[i * 2], v.y - velocity[i * 2 + 1]);
+      const jolt = Math.hypot(vx - velocity[i * 2], vy - velocity[i * 2 + 1]);
       if (jolt > 1.1) {
         const blow = jolt * material.mass;
         din += blow;
         if (!loudest || blow > loudest.blow) loudest = { type: "knock", x: at.x, y: at.y, blow, jolt };
       }
-      velocity[i * 2] = v.x;
-      velocity[i * 2 + 1] = v.y;
+      velocity[i * 2] = vx;
+      velocity[i * 2 + 1] = vy;
       if (at.y < near) busiest = Math.max(busiest, speed);
       if (this.airy) {
         const drag = this.blockDrag * speed;
-        if (Math.abs(drag - slowed[i]) > 0.02 + 0.1 * slowed[i]) body.setLinearDamping((slowed[i] = drag));
+        if (Math.abs(drag - slowed[i]) > 0.02 + 0.1 * slowed[i]) body.setLinearDamping((slowed[i] = drag) / clock);
       }
     });
     if (leaving) for (const body of leaving) this.#leaves(body, back, beyond);
+    if (this.held) this.#spread();
     this.busiest = busiest;
     this.awake = awake;
     if (loudest) this.events.push({ ...loudest, din });
+  }
+
+  /** Is this block in its place in the wall, to within what a wall gives as it settles? Given where it is now, or else where it was last seen. True for no block at all: the floor is in its place. */
+  #inPlace(i, x = this.place[i * 3], y = this.place[i * 3 + 1]) {
+    return i < 0 || (!this.out[i] && Math.abs(x - this.home[i * 2]) < LOOSE.sunk && Math.abs(y - this.home[i * 2 + 1]) < LOOSE.sunk);
+  }
+  /** The square of the grid a place is in. */
+  #squareOf(x, y) {
+    const g = this.grid;
+    return clamp(Math.floor(y / BLOCK), 0, g.rows - 1) * g.cols + clamp(Math.floor((x - g.left) / BLOCK), 0, g.cols - 1);
+  }
+  /** Something moves here, at this speed: marks its square with how many blocks round it are to be loose (`wide` more for a thing that is itself that wide). */
+  #stirs(x, y, speed, wide) {
+    const g = this.grid;
+    let reach = reachOf(speed) + wide, cx = Math.floor((x - g.left) / BLOCK), cy = Math.floor(y / BLOCK);
+    // from beside the grid it counts from the nearest square, with what is left of its reach there
+    const beside = Math.max(-cx, cx - g.cols + 1, -cy, cy - g.rows + 1, 0);
+    if (beside >= reach) return;
+    reach -= beside;
+    cx = clamp(cx, 0, g.cols - 1);
+    cy = clamp(cy, 0, g.rows - 1);
+    this.#marks(cx, cy, reach);
+    // and, of a brisk thing, what stands on it: a mark that far above, which covers the courses between
+    if (speed > LOOSE.brisk && !beside && cy + LOOSE.above < g.rows) this.#marks(cx, cy + LOOSE.above, LOOSE.above);
+  }
+  #marks(cx, cy, reach) {
+    const g = this.grid, at = cy * g.cols + cx;
+    if (g.stir[at] >= reach) return;
+    g.stir[at] = reach;
+    if (cx < g.x0) g.x0 = cx;
+    if (cx > g.x1) g.x1 = cx;
+    if (cy < g.y0) g.y0 = cy;
+    if (cy > g.y1) g.y1 = cy;
+    if (reach > g.most) g.most = reach;
+  }
+  /**
+   * Lets loose every standing block within reach of something that moves, and lets stand again every
+   * loose one that has lain still out of reach of all of it. Each mark is spread over the squares
+   * round it, one less for every square further, in two passes over the part of the grid it can reach.
+   */
+  #spread() {
+    const g = this.grid, { stir, cols } = g;
+    if (this.strong) this.settled.length = 0; // while a toy shakes the wall, nothing stands again
+    if (g.x1 >= 0 && (this.standing > 0 || this.settled.length > 0)) {
+      const x0 = Math.max(0, g.x0 - g.most), x1 = Math.min(cols - 1, g.x1 + g.most);
+      const y0 = Math.max(0, g.y0 - g.most), y1 = Math.min(g.rows - 1, g.y1 + g.most);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0, at = y * cols + x0; x <= x1; x++, at++) {
+          let v = stir[at] + 1;
+          if (x > x0 && stir[at - 1] > v) v = stir[at - 1];
+          if (y > y0) {
+            if (stir[at - cols] > v) v = stir[at - cols];
+            if (x > x0 && stir[at - cols - 1] > v) v = stir[at - cols - 1];
+            if (x < x1 && stir[at - cols + 1] > v) v = stir[at - cols + 1];
+          }
+          stir[at] = v - 1;
+        }
+      }
+      for (let y = y1; y >= y0; y--) {
+        for (let x = x1, at = y * cols + x1; x >= x0; x--, at--) {
+          let v = stir[at] + 1;
+          if (x < x1 && stir[at + 1] > v) v = stir[at + 1];
+          if (y < y1) {
+            if (stir[at + cols] > v) v = stir[at + cols];
+            if (x < x1 && stir[at + cols + 1] > v) v = stir[at + cols + 1];
+            if (x > x0 && stir[at + cols - 1] > v) v = stir[at + cols - 1];
+          }
+          stir[at] = v - 1;
+        }
+      }
+      if (this.standing > 0) {
+        const { first, chain } = this;
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0, at = y * cols + x0; x <= x1; x++, at++) {
+            if (!stir[at]) continue;
+            for (let i = first[at], then; i >= 0; i = then) {
+              then = chain[i];
+              this.#loosen(i);
+            }
+          }
+        }
+      }
+      this.#settle(stir);
+      for (let y = y0; y <= y1; y++) stir.fill(0, y * cols + x0, y * cols + x1 + 1);
+    } else if (g.x1 >= 0) {
+      for (let y = g.y0; y <= g.y1; y++) stir.fill(0, y * cols + g.x0, y * cols + g.x1 + 1);
+    } else this.#settle(null);
+    g.x0 = cols;
+    g.y0 = g.rows;
+    g.x1 = g.y1 = -1;
+    g.most = 0;
+    this.settled.length = 0;
+  }
+  /**
+   * Lets the loose blocks that have lain still stand again: those out of reach of everything that
+   * moves, and only on the floor or on blocks that stand, the lowest first. So what stands always
+   * stands on something, and a tower that still sways is not held by its top.
+   */
+  #settle(stir) {
+    const { settled, place } = this;
+    if (!settled.length) return;
+    if (settled.length > 1) settled.sort((a, b) => place[a * 3 + 1] - place[b * 3 + 1]);
+    for (const i of settled) {
+      const x = place[i * 3], y = place[i * 3 + 1];
+      if (stir && stir[this.#squareOf(x, y)]) continue;
+      if (this.#rests(x, y)) this.#stand(i);
+    }
+  }
+  /**
+   * Does a block here lie on the floor, or on blocks that stand: lower ones near enough to touch it, one under
+   * it or one to either side? It has lain still, so it lies on something; this is to make sure that what it
+   * lies on is not about to move.
+   */
+  #rests(x, y) {
+    if (y < BLOCK * 0.75) return true;
+    const g = this.grid, { first, chain, place } = this;
+    const cx = clamp(Math.floor((x - g.left) / BLOCK), 0, g.cols - 1), cy = Math.floor(y / BLOCK);
+    let left = false, right = false;
+    for (let row = Math.min(cy, g.rows - 1); row >= Math.max(0, cy - 2); row--) {
+      for (let col = Math.max(0, cx - 2); col <= Math.min(g.cols - 1, cx + 2); col++) {
+        for (let j = first[row * g.cols + col]; j >= 0; j = chain[j]) {
+          const dy = y - place[j * 3 + 1], dx = place[j * 3] - x;
+          if (dy < BLOCK * 0.1 || Math.hypot(dx, dy) > BLOCK * 1.45) continue;
+          if (Math.abs(dx) <= BLOCK * 0.75) return true;
+          if (dx < 0) left = true;
+          else right = true;
+          if (left && right) return true;
+        }
+      }
+    }
+    return false;
+  }
+  /** Puts a standing block into the chain of its square. */
+  #enter(i, x, y) {
+    const at = (this.square[i] = this.#squareOf(x, y));
+    this.chain[i] = this.first[at];
+    this.first[at] = i;
+  }
+  /** A standing block becomes the engine's. */
+  #loosen(i) {
+    const at = this.square[i];
+    if (this.first[at] === i) this.first[at] = this.chain[i];
+    else for (let j = this.first[at]; j >= 0; j = this.chain[j]) if (this.chain[j] === i) this.chain[j] = this.chain[i];
+    this.chain[i] = -1;
+    this.stands[i] = 0;
+    this.standing--;
+    this.calm[i] = 0;
+    this.slowed[i] = 0;
+    this.stood[i * 2] = this.place[i * 3];
+    this.stood[i * 2 + 1] = this.place[i * 3 + 1];
+    this.since[i] = this.time;
+    const body = this.bodies[i];
+    body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    body.setAngularDamping((this.airy ? 0.6 : 0.05) / this.clock);
+    body.setLinearDamping(0);
+  }
+  /** A loose block that lies still stands again, where it lies. */
+  #stand(i) {
+    const body = this.bodies[i];
+    body.setLinvel({ x: 0, y: 0 }, false);
+    body.setAngvel(0, false);
+    body.setBodyType(RAPIER.RigidBodyType.Fixed, false);
+    this.stands[i] = 1;
+    this.standing++;
+    this.calm[i] = 0;
+    this.velocity[i * 2] = this.velocity[i * 2 + 1] = 0;
+    this.#enter(i, this.place[i * 3], this.place[i * 3 + 1]);
   }
 
   /**
@@ -604,6 +886,8 @@ export class Smash {
    */
   #leaves(body, back, beyond) {
     const i = body.userData, at = body.translation(), v = body.linvel();
+    v.x *= this.clock;
+    v.y *= this.clock;
     if (i < 0) {
       const t = this.toyKind;
       const [x, y] = comesDown(at.x, at.y, v.x, v.y, this.toyDrag, GRAVITY * lift(t.mass / (t.hullArea * t.deep)), clearance(t, this.toy[2]));

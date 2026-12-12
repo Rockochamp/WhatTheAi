@@ -701,8 +701,9 @@ legend,
   border: 2px solid var(--ink);
   border-radius: 9px 12px 10px 11px;
   overflow: hidden;
-  /* a tap is blue; every step to the right is ten times the energy, and redder */
-  --zones: linear-gradient(90deg, #3aa0d8 0%, #35b888 15.4%, #9ccb3b 30.8%, #f2c530 46.2%, #f08a24 61.5%, #dd3b2a 76.9%, #8f1212 100%);
+  /* a tap is blue; every step to the right is ten times the energy: redder up to gigantic, and darker from there on.
+     One step is 11.628% of the bar: it covers 8.6 powers of ten (METER in game.js). */
+  --zones: linear-gradient(90deg, #3aa0d8 0%, #35b888 11.63%, #9ccb3b 23.26%, #f2c530 34.88%, #f08a24 46.51%, #dd3b2a 58.14%, #a3122e 69.77%, #7a1d8f 81.4%, #3b1b78 93.02%, #1c1140 100%);
   background: var(--paper);
 }
 .meter .scale::before,
@@ -723,7 +724,7 @@ legend,
   position: absolute;
   inset: 0;
   /* a stroke of the pen where one kind of blow ends and the next begins */
-  background: repeating-linear-gradient(90deg, transparent 0 calc(15.385% - 1.5px), rgba(36, 64, 179, 0.55) calc(15.385% - 1.5px) 15.385%);
+  background: repeating-linear-gradient(90deg, transparent 0 calc(11.628% - 1.5px), rgba(36, 64, 179, 0.55) calc(11.628% - 1.5px) 11.628%);
 }
 .meter .like {
   min-height: 2.4em;
