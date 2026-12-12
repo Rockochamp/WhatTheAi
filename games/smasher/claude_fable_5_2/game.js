@@ -1,10 +1,12 @@
 // Project Smasher — Claude Fable 5.2 edition. The page around the smash: the
 // plan (which toy, how many blocks, made of what), the wall going up block by
-// block, the pull on the sling, and what the smash was worth.
+// block, the pull on the sling, and what the smash was worth. And the film
+// of a shot with the light-speed sling, which is over before a block can move.
 import { prefs, runId, clamp, Sound } from "../../../js/fable/kit.js?v=1";
-import { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, STAGE, DISTANCE, SOUND, HYPERSONIC, BLOCK, wallOf, wallStart, launchSpeed, pullFor, energyOf, flightPath, aimAt, toyOf, materialOf } from "./sim.js?v=4";
-import { Stage } from "./render.js?v=4";
-import { rankings, rules, makeRecord, player, WORDS } from "./records.js?v=4";
+import { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, STAGE, DISTANCE, SOUND, HYPERSONIC, BLOCK, wallOf, wallStart, launchSpeed, pullFor, energyOf, flightPath, aimAt, toyOf, materialOf, clampAngle, poseOf } from "./sim.js?v=5";
+import { C, FATE, lightShot, lightSpeed, lightPull, lightEnergy, whereAt, filmOf, reachOf } from "./light.js?v=1";
+import { Stage } from "./render.js?v=5";
+import { rankings, rules, makeRecord, player, WORDS } from "./records.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("smasherFable.");
@@ -29,7 +31,7 @@ const TEXT = {
     many: "How many blocks?",
     made: "Made of",
     build: "Build the wall",
-    fine: "The further the pull, the faster: from 1 km/h to ten times the speed of sound, 12,348 km/h, for every toy. Each weighs what the real thing weighs. Weight and speed make the energy of the blow: twice the weight is twice the energy, twice the speed four times. A point is a kilogram of block moved a metre.",
+    fine: "The further the pull, the faster: from 1 km/h to ten times the speed of sound, 12,348 km/h, for every toy. Each weighs what the real thing weighs. Weight and speed make the energy of the blow: twice the weight is twice the energy, twice the speed four times. A point is a kilogram of block moved a metre. A switch at the sling strings it for the speed of light.",
     ranks: "Rankings",
     points: "points",
     again: "Again",
@@ -40,7 +42,7 @@ const TEXT = {
     more: "One block more",
     round: "A round number",
     turn: "Turn the phone sideways for a bigger picture.",
-    toyLike: { alien: "as heavy as a twelve-year-old", hero: "as heavy as a grown man in armour", blue: "as heavy as a Formula 1 car", teal: "as heavy as a Formula 1 car with a full tank", dragon: "as heavy as a real monster truck" },
+    toyLike: { mosquito: "hundreds of times as heavy as a real one", alien: "as heavy as a twelve-year-old", hero: "as heavy as a grown man in armour", blue: "as heavy as a Formula 1 car", teal: "as heavy as a Formula 1 car with a full tank", dragon: "as heavy as a real monster truck" },
     big: " A wall this big comes down in slow motion.",
     zones: ["Tap", "Nudge", "Thump", "Bang", "Crash", "GIGANTIC", "COLOSSAL", "MONSTROUS", "EARTH-SHAKING"],
     toyLine: (toy, kg, like) => `${toy}: ${kg}, ${like}`,
@@ -78,6 +80,39 @@ const TEXT = {
     sayBuild: (n) => `Building a wall of ${n}.`,
     sayAim: "The wall stands. Pull the sling back and let go.",
     sayDone: (n, all, score) => `${n} of ${all} smashed, ${score} points.`,
+    tooLittle: "Less than one point: too little to rank.",
+    // the light-speed sling
+    light: "Light speed",
+    lightLabel: "The light-speed sling",
+    pullLight: coarse ? "The light-speed sling: all the way is 99.9999 % of the speed of light." : "The light-speed sling: drag back and let go, or aim with the arrow keys and press Space. All the way is 99.9999 % of the speed of light.",
+    ofLight: (pct) => `${pct} % of light speed`,
+    lightUnit: "of light speed",
+    kms: (v) => `${v} km a second`,
+    lightLine: (kg, pct, like) => `${kg} at ${pct} % of light speed: ${like}`,
+    zonesLight: ["VOLCANIC", "WORLD-SHAKING", "COSMIC"],
+    swiss: (n, span) => `as much electricity as all of Switzerland uses in ${n} ${span}`,
+    world: (n) => `as much energy as the whole world uses in ${n} years`,
+    spans: { s: ["second", "seconds"], min: ["minute", "minutes"], h: ["hour", "hours"], d: ["day", "days"], y: ["year", "years"] },
+    amounts: [["thousand"], ["million"], ["billion"], ["trillion"], ["quadrillion"], ["quintillion"], ["sextillion"], ["septillion"]],
+    slowedBig: (n) => `Slow motion: ${n} times slower.`,
+    watch: { ns: "billionths of a second", us: "millionths of a second", ms: "thousandths of a second", s: "seconds" },
+    shorter: (n) => `${n} times shorter`,
+    filmAir: "The air cannot get out of the way: it glows like a shooting star.",
+    filmNuclei: "The air cannot get out of the way: atomic nuclei merge and shatter.",
+    filmWall: "Not one block has had time to move.",
+    filmFire: "All that energy is heat and light now: a fireball.",
+    filmMiss: "Missed. But the air it tore through is on fire.",
+    lightVerdicts: ["Nothing left: all plasma.", "Gone. Not a block left on the stage."],
+    lightNumbers: { speed: "Speed", energy: "Energy", met: "At the wall after", plasma: "Turned to plasma", blown: "Blown away", stayed: "Still in place" },
+    blocks: (n, one) => `${n} ${one ? "block" : "blocks"}`,
+    lightLesson: (kg, pct, energy, like) => `${kg} at ${pct} % of light speed carries ${energy}: ${like}.`,
+    lessonShort: (n) => ` It flew ${n} times shorter than it is: lengths shrink near light speed.`,
+    lessonNear: " Each step closer to light speed costs more energy than the last, so nothing that weighs anything ever gets there.",
+    lessonAir: " The air could not get out of its way and heated it like a shooting star.",
+    lessonNuclei: " The air's atoms hit it so hard that nuclei merged and shattered: the strong nuclear force, a piece of quantum physics.",
+    lessonGuess: " It was over before a block could move. What became of the wall is an estimate: nobody has thrown anything this fast.",
+    unranked: "Shots with the light-speed sling are not ranked.",
+    sayLight: (pct) => `A shot at ${pct} % of light speed.`,
     langLabel: "Sprache wechseln: Deutsch",
     langButton: "DE",
     soundLabel: "Sound",
@@ -93,7 +128,7 @@ const TEXT = {
     many: "Wie viele Klötze?",
     made: "Aus",
     build: "Mauer bauen",
-    fine: "Je weiter du ziehst, desto schneller: von 1 km/h bis zur zehnfachen Schallgeschwindigkeit, 12'348 km/h, für jedes Spielzeug. Jedes wiegt, was das echte Ding wiegt. Gewicht und Tempo ergeben die Energie des Aufpralls: doppeltes Gewicht ist doppelte Energie, doppeltes Tempo die vierfache. Ein Punkt ist ein Kilogramm Klotz, einen Meter weit bewegt.",
+    fine: "Je weiter du ziehst, desto schneller: von 1 km/h bis zur zehnfachen Schallgeschwindigkeit, 12'348 km/h, für jedes Spielzeug. Jedes wiegt, was das echte Ding wiegt. Gewicht und Tempo ergeben die Energie des Aufpralls: doppeltes Gewicht ist doppelte Energie, doppeltes Tempo die vierfache. Ein Punkt ist ein Kilogramm Klotz, einen Meter weit bewegt. Ein Schalter bei der Schleuder spannt sie für die Lichtgeschwindigkeit.",
     ranks: "Rangliste",
     points: "Punkte",
     again: "Nochmal",
@@ -104,7 +139,7 @@ const TEXT = {
     more: "Ein Klotz mehr",
     round: "Eine runde Zahl",
     turn: "Dreh das Handy quer, dann ist das Bild grösser.",
-    toyLike: { alien: "so schwer wie ein Kind von zwölf Jahren", hero: "so schwer wie ein Mann in Rüstung", blue: "so schwer wie ein Formel-1-Auto", teal: "so schwer wie ein Formel-1-Auto mit vollem Tank", dragon: "so schwer wie ein echter Monstertruck" },
+    toyLike: { mosquito: "mehrere hundertmal so schwer wie eine echte", alien: "so schwer wie ein Kind von zwölf Jahren", hero: "so schwer wie ein Mann in Rüstung", blue: "so schwer wie ein Formel-1-Auto", teal: "so schwer wie ein Formel-1-Auto mit vollem Tank", dragon: "so schwer wie ein echter Monstertruck" },
     big: " Eine so grosse Mauer fällt in Zeitlupe.",
     zones: ["Stups", "Schubs", "Rums", "Krach", "Wumms", "GIGANTISCH", "KOLOSSAL", "MONSTRÖS", "ERDERSCHÜTTERND"],
     toyLine: (toy, kg, like) => `${toy}: ${kg}, ${like}`,
@@ -142,6 +177,38 @@ const TEXT = {
     sayBuild: (n) => `Eine Mauer aus ${n} wird gebaut.`,
     sayAim: "Die Mauer steht. Zieh die Schleuder auf und lass los.",
     sayDone: (n, all, score) => `${n} von ${all} umgehauen, ${score} Punkte.`,
+    tooLittle: "Weniger als ein Punkt: zu wenig für die Rangliste.",
+    light: "Lichttempo",
+    lightLabel: "Die Lichtschleuder",
+    pullLight: coarse ? "Die Lichtschleuder: ganz durchgezogen sind es 99.9999 % der Lichtgeschwindigkeit." : "Die Lichtschleuder: aufziehen und loslassen, oder mit den Pfeiltasten zielen und die Leertaste drücken. Ganz durchgezogen sind es 99.9999 % der Lichtgeschwindigkeit.",
+    ofLight: (pct) => `${pct} % der Lichtgeschwindigkeit`,
+    lightUnit: "der Lichtgeschwindigkeit",
+    kms: (v) => `${v} km pro Sekunde`,
+    lightLine: (kg, pct, like) => `${kg} mit ${pct} % der Lichtgeschwindigkeit: ${like}`,
+    zonesLight: ["VULKANISCH", "WELTERSCHÜTTERND", "KOSMISCH"],
+    swiss: (n, span) => `so viel Strom, wie die ganze Schweiz in ${n} ${span} braucht`,
+    world: (n) => `so viel Energie, wie die ganze Welt in ${n} Jahren braucht`,
+    spans: { s: ["Sekunde", "Sekunden"], min: ["Minute", "Minuten"], h: ["Stunde", "Stunden"], d: ["Tag", "Tagen"], y: ["Jahr", "Jahren"] },
+    amounts: [["Tausend", "Tausend"], ["Million", "Millionen"], ["Milliarde", "Milliarden"], ["Billion", "Billionen"], ["Billiarde", "Billiarden"], ["Trillion", "Trillionen"], ["Trilliarde", "Trilliarden"], ["Quadrillion", "Quadrillionen"]],
+    slowedBig: (n) => `Zeitlupe: ${n} Mal langsamer.`,
+    watch: { ns: "Milliardstelsekunden", us: "Millionstelsekunden", ms: "Tausendstelsekunden", s: "Sekunden" },
+    shorter: (n) => `${n}-mal kürzer`,
+    filmAir: "Die Luft kann nicht ausweichen: Es glüht wie eine Sternschnuppe.",
+    filmNuclei: "Die Luft kann nicht ausweichen: Atomkerne verschmelzen und zerplatzen.",
+    filmWall: "Noch kein Klotz hatte Zeit, sich zu bewegen.",
+    filmFire: "Die ganze Energie ist jetzt Hitze und Licht: ein Feuerball.",
+    filmMiss: "Daneben. Aber die Luft, durch die es fuhr, brennt.",
+    lightVerdicts: ["Nichts mehr da: alles Plasma.", "Weg. Kein Klotz mehr auf der Bühne."],
+    lightNumbers: { speed: "Tempo", energy: "Energie", met: "An der Mauer nach", plasma: "Zu Plasma geworden", blown: "Weggefegt", stayed: "Noch am Platz" },
+    blocks: (n, one) => `${n} ${one ? "Klotz" : "Klötze"}`,
+    lightLesson: (kg, pct, energy, like) => `In ${kg} mit ${pct} % der Lichtgeschwindigkeit stecken ${energy}: ${like}.`,
+    lessonShort: (n) => ` Es flog ${n}-mal kürzer, als es ist: Nahe der Lichtgeschwindigkeit schrumpfen Längen.`,
+    lessonNear: " Jeder Schritt näher an die Lichtgeschwindigkeit kostet mehr Energie als der letzte, darum kommt nichts, was etwas wiegt, je dorthin.",
+    lessonAir: " Die Luft konnte nicht ausweichen und heizte es auf wie eine Sternschnuppe.",
+    lessonNuclei: " Die Atome der Luft trafen es so hart, dass Kerne verschmolzen und zerplatzten: die starke Kernkraft, ein Stück Quantenphysik.",
+    lessonGuess: " Es war vorbei, bevor sich ein Klotz bewegen konnte. Was aus der Mauer wurde, ist geschätzt: So schnell hat noch niemand etwas geworfen.",
+    unranked: "Schüsse mit der Lichtschleuder kommen nicht in die Rangliste.",
+    sayLight: (pct) => `Ein Schuss mit ${pct} % der Lichtgeschwindigkeit.`,
     langLabel: "Switch language: English",
     langButton: "EN",
     soundLabel: "Ton",
@@ -160,12 +227,44 @@ function weight(kg) {
   return `${figure(kg / 1000, kg < 100000 ? 1 : 0)} t`;
 }
 const metres = (m) => (m < 1000 ? `${figure(m, m < 10 ? 2 : 1)} m` : `${figure(m / 1000, m < 10000 ? 2 : 1)} km`);
-/** An energy as it is said: 1.5 J, 235 J, 48 kJ, 2.4 MJ, 294 MJ, 29.4 GJ. */
+/** A large number in words: 75 million, 1.2 billion, 547 trillion. Below a million it is written out, rounded to two figures. */
+function inWords(n) {
+  if (n < 1e6) {
+    const round = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(n, 1))) - 1);
+    return figure(Math.round(n / round) * round);
+  }
+  let group = Math.floor(Math.log10(n) / 3 + 1e-9), shown = n / 1000 ** group;
+  shown = shown < 9.95 ? Math.round(shown * 10) / 10 : Math.round(shown);
+  if (shown >= 1000) {
+    group++;
+    shown = 1;
+  }
+  const words = t("amounts")[Math.min(group, t("amounts").length) - 1];
+  return `${figure(shown, shown % 1 ? 1 : 0)} ${words[shown === 1 ? 0 : words.length - 1]}`;
+}
+/** An energy as it is said: 39 µJ, 1.5 J, 235 J, 48 kJ, 2.4 MJ, 294 MJ, 29.4 GJ, and from a million million joules on in words: 547 trillion J. */
 function joules(e) {
+  if (e < 1e-3) return `${figure(e * 1e6, e < 1e-5 ? 1 : 0)} µJ`;
+  if (e < 1) return `${figure(e * 1000, e < 0.01 ? 1 : 0)} mJ`;
   if (e < 1000) return `${figure(e, e < 10 ? 1 : 0)} J`;
   if (e < 1e6) return `${figure(e / 1000, e < 1e4 ? 1 : 0)} kJ`;
   if (e < 1e9) return `${figure(e / 1e6, e < 1e8 ? 1 : 0)} MJ`;
-  return `${figure(e / 1e9, e < 1e11 ? 1 : 0)} GJ`;
+  if (e < 1e12) return `${figure(e / 1e9, e < 1e11 ? 1 : 0)} GJ`;
+  return `${inWords(e)} J`;
+}
+/** A part of the speed of light as a percentage, with as many digits as tell it from the next: 0.01, 3.0, 47, 99.9, 99.9999. Never rounded up to a hundred. */
+function percent(beta) {
+  const p = beta * 100;
+  const digits = p < 1 ? 2 : p < 10 ? 1 : p < 99 ? 0 : clamp(Math.ceil(-Math.log10(1 - beta) - 1e-9) - 2, 0, 4), unit = 10 ** digits;
+  return figure(p < 99 ? Math.round(p * unit) / unit : Math.floor(p * unit + 1e-7) / unit, digits);
+}
+/** That speed in kilometres a second. */
+const kms = (beta) => figure(Math.round((beta * C) / 1000));
+/** A very short time as it is said: its number, and the unit in words (a key of the page's `watch`). */
+function shortTime(seconds) {
+  const [scale, unit] = seconds < 0.9995e-6 ? [1e9, "ns"] : seconds < 0.9995e-3 ? [1e6, "us"] : seconds < 0.9995 ? [1e3, "ms"] : [1, "s"];
+  const value = seconds * scale;
+  return [figure(value, value < 99.95 ? 1 : 0), unit];
 }
 // ---------- the energy of a throw, and what it is like ----------
 // The meter runs from a hundred joules to forty thousand million, and every step to the right is ten times
@@ -193,6 +292,31 @@ function speedWord(speed) {
   if (mach < 0.995) return "";
   if (mach < 1.05) return t("sound");
   return t(speed >= HYPERSONIC * 0.999 ? "hypersonic" : "supersonic")(figure(mach, mach < 9.95 ? 1 : 0));
+}
+// The light-speed sling's meter covers nineteen powers of ten, from a hundred thousand joules up. Its words are
+// the other meter's as far as those go, and three more beyond them; what it compares with is electricity: all
+// that Switzerland uses, 58.0 TWh in 2025 (Swiss Federal Office of Energy), which is 6.6 thousand million joules
+// every second, and past a few thousand years of that all the energy the world uses, 592 EJ in 2024 (Energy
+// Institute, Statistical Review of World Energy 2025).
+const LIGHT_METER = { from: 5, decades: 19 };
+const LIGHT_HEAT = ["#8a2bd6", "#b0127a", "#1456d8"];
+const SWISS = (58.0e9 * 3.6e6) / (365 * 86400); // watts
+const WORLD = 592e18; // joules a year
+const lightZone = (energy) => (energy < 1e13 ? zoneOf(energy) : energy < 1e17 ? 9 : energy < 1e21 ? 10 : 11);
+const zoneWord = (zone) => (zone < 9 ? t("zones")[zone] : t("zonesLight")[zone - 9]);
+const zoneHeat = (zone) => (zone < 9 ? HEAT[zone] : LIGHT_HEAT[zone - 9]);
+const lightMeterAt = (energy) => clamp((Math.log10(Math.max(energy, 1)) - LIGHT_METER.from) / LIGHT_METER.decades, 0.02, 1);
+function likeLight(energy) {
+  if (energy < 1e10) return likeOf(energy);
+  const few = (n) => (n < 9.95 ? Math.round(n * 10) / 10 : Math.round(n));
+  if (energy >= WORLD) {
+    const years = few(energy / WORLD);
+    return t("world")(figure(years, years % 1 ? 1 : 0));
+  }
+  const seconds = energy / SWISS;
+  const [n, span] = seconds < 120 ? [seconds, "s"] : seconds < 7200 ? [seconds / 60, "min"] : seconds < 172800 ? [seconds / 3600, "h"] : seconds < 730 * 86400 ? [seconds / 86400, "d"] : [seconds / (365 * 86400), "y"];
+  const shown = few(n);
+  return t("swiss")(figure(shown, shown % 1 ? 1 : 0), t("spans")[span][shown === 1 ? 0 : 1]);
 }
 /** A bull elephant weighs six tonnes. */
 const ELEPHANT = 6000;
@@ -226,6 +350,12 @@ let nameButton = null,
 let record = null,
   result = null;
 let itself = false; // the smash on the page plays itself (?demo)
+// The light-speed sling: whether it is the one in use (the page opens with the other one, unless ?light says otherwise),
+// and at which part of light speed a smash that plays itself is thrown with it (?light=0.99).
+const light = { on: (query.get("light") ?? "0") !== "0", demo: clamp(Number(query.get("light")) || 0.99, 0.0001, 0.999999) };
+let film = null; // the shot with it that is being shown, as a film
+let ember = null; // what the last one left glowing
+let shotDone = null; // and the last one itself, for its result
 const say = (text) => ($("say").textContent = text);
 
 function setState(next) {
@@ -236,7 +366,7 @@ function setState(next) {
   $("tag").hidden = next !== "aim";
   $("meter").hidden = next !== "aim" && next !== "throw";
   $("reach").hidden = next !== "aim" || itself;
-  if (next !== "throw") $("pow").hidden = true;
+  if (next !== "throw") $("pow").hidden = $("caption").hidden = true;
   const at = { plan: 0, build: 2, aim: 3, throw: 3, done: 4 }[next];
   [...$("flow").children].forEach((step, i) => {
     step.classList.toggle("now", next === "plan" ? i < 2 : i === at);
@@ -316,6 +446,17 @@ const sfx = {
     if (!hyper) return;
     sound.noise({ dur: 1.5, gain: 0.3, freq: 260, to: 45, type: "lowpass", at: later(0.07) });
     sound.tone({ freq: 46, to: 24, dur: 1.3, type: "sine", gain: 0.34, at: later(0.07) });
+  },
+  /** The light-speed sling lets go: its bands sing up out of hearing. */
+  zap() {
+    sound.tone({ freq: 240, to: 5200, dur: 0.22, type: "sawtooth", gain: 0.1 });
+    sound.noise({ dur: 0.12, gain: 0.22, freq: 5200, type: "highpass" });
+  },
+  /** A fireball: a crack, and a roll that is deeper and longer the larger it is (0 to 1). */
+  fireball(size) {
+    sound.noise({ dur: 0.1, gain: 0.3, freq: 2800, type: "highpass" });
+    sound.noise({ dur: 0.8 + 2.2 * size, gain: 0.22 + 0.14 * size, freq: 380, to: 40, type: "lowpass" });
+    sound.tone({ freq: 62, to: 22, dur: 0.9 + 2 * size, type: "sine", gain: 0.3 + 0.1 * size });
   },
   result(good) {
     const notes = good > 0.6 ? [392, 523, 659, 784] : good > 0 ? [392, 494, 587] : [330, 262];
@@ -460,6 +601,8 @@ function applyLanguage() {
   for (const button of $("picks").children) button.textContent = figure(Number(button.dataset.count));
   $("btn-nearer").setAttribute("aria-label", t("slingNearer"));
   $("btn-further").setAttribute("aria-label", t("slingFurther"));
+  $("btn-light").setAttribute("aria-label", t("lightLabel"));
+  $("btn-light").setAttribute("aria-pressed", String(light.on));
   showReach();
   shownMeter = "";
   showSound();
@@ -499,6 +642,7 @@ async function startBuild(pace = 1) {
   wall = smash.wall;
   wallX = smash.wallX;
   smash.aim(0, 0.35);
+  stopLight();
   drawPlan();
   stage.layWall(smash.count);
   stage.clearWall();
@@ -512,7 +656,7 @@ async function startBuild(pace = 1) {
 }
 function hurry() {
   if (state === "build") building.pace = Math.max(building.pace, 5);
-  else if (state === "throw" && hitAt && !hurried) {
+  else if (state === "throw" && (hitAt || film) && !hurried) {
     hurried = true;
     sfx.tap();
   }
@@ -553,6 +697,7 @@ function startAim() {
   setState("aim");
   smash.aim(0, 0.35);
   Object.assign(pulling, { on: false, power: 0, angle: 0.35 });
+  showLight();
   showHud();
   showReach();
   showMeter(0);
@@ -588,20 +733,37 @@ function moveSling(step) {
 /** The meter: how much energy a pull of this length gives the toy, as a bar, a word, a number and something to compare it with. */
 let shownMeter = "";
 function showMeter(power) {
-  const kind = smash.toyKind, strong = power >= SLING.least;
-  const energy = strong ? energyOf(kind, power) : 0, zone = zoneOf(energy);
-  const speed = strong ? launchSpeed(kind, power) : 0;
-  const key = `${kind.id}|${strong ? kmh(speed) : -1}|${lang}`; // written anew whenever the speed it names is another
+  const kind = smash.toyKind, strong = power >= SLING.least, fast = light.on;
+  const beta = strong && fast ? lightSpeed(power) : 0, speed = strong && !fast ? launchSpeed(kind, power) : 0;
+  const energy = !strong ? 0 : fast ? lightEnergy(kind.mass, beta) : energyOf(kind, power), zone = fast ? lightZone(energy) : zoneOf(energy);
+  const key = `${kind.id}|${!strong ? -1 : fast ? percent(beta) : kmh(speed)}|${lang}|${fast}`; // written anew whenever the speed it names is another
   if (key === shownMeter) return;
   shownMeter = key;
   const meter = $("meter");
-  meter.style.setProperty("--at", strong ? `${(meterAt(energy) * 100).toFixed(1)}%` : "0%");
-  meter.style.setProperty("--heat", HEAT[zone]);
+  meter.style.setProperty("--at", strong ? `${((fast ? lightMeterAt(energy) : meterAt(energy)) * 100).toFixed(1)}%` : "0%");
+  meter.style.setProperty("--heat", zoneHeat(zone));
   meter.classList.toggle("top", strong && zone >= 5);
-  $("meter-word").textContent = strong ? t("zones")[zone] : "";
+  $("meter-word").textContent = strong ? zoneWord(zone) : "";
   $("meter-energy").textContent = strong ? joules(energy) : "";
   // before the sling is pulled, the line says what is on it and what that weighs
-  $("meter-like").textContent = strong ? t("meterLine")(weight(kind.mass), figure(kmh(speed)), likeOf(energy)) : t("toyLine")(names().toys[kind.id], weight(kind.mass), t("toyLike")[kind.id]);
+  $("meter-like").textContent = !strong ? t("toyLine")(names().toys[kind.id], weight(kind.mass), t("toyLike")[kind.id]) : fast ? t("lightLine")(weight(kind.mass), percent(beta), likeLight(energy)) : t("meterLine")(weight(kind.mass), figure(kmh(speed)), likeOf(energy));
+}
+/** Shows which sling is in use: the switch, the bands, the meter's scale and the hint. */
+function showLight() {
+  $("btn-light").setAttribute("aria-pressed", String(light.on));
+  $("meter").classList.toggle("light", light.on);
+  stage?.chargeSling(light.on);
+  shownMeter = "";
+}
+const pullHint = () => t(light.on ? "pullLight" : "pull");
+/** Takes the light-speed sling, or the other one again. */
+function setLight(on) {
+  if (state !== "aim" || itself || pulling.on) return;
+  light.on = on;
+  setPull(0, 0.35);
+  showLight();
+  showMeter(0);
+  $("hint").textContent = pullHint();
 }
 function setPull(power, angle) {
   const allowed = smash.aim(power, angle);
@@ -614,12 +776,13 @@ function setPull(power, angle) {
 }
 function letGo() {
   if (state !== "aim") return;
-  if (!smash.release()) {
+  if (light.on ? pulling.power < SLING.least : !smash.release()) {
     // hardly pulled: that was not a throw
     setPull(0, pulling.angle);
     $("hint").textContent = t("further");
     return;
   }
+  if (light.on) return startFilm();
   slow = null;
   hitAt = null;
   settling = 1;
@@ -643,15 +806,18 @@ function letGo() {
 function aimFor(power, lean) {
   const high = smash.wall.height, middle = Math.max(0.15, high / 2), part = lean / (Math.PI / 4);
   const y = part > 1 ? high + (part - 1) * 8 : part > 0 ? middle + part * Math.max(0, high - 0.05 - middle) : middle + Math.max(part, -1) * (middle - 0.1);
+  if (light.on) return straightAt(y); // at light speed nothing has the time to fall
   return aimAt(smash.toyKind, smash.wallX + 0.05, y, clamp(power, SLING.least, 1)) ?? 0.62;
 }
+/** The elevation of a straight line from the sling's fork to the wall's face at this height. */
+const straightAt = (y) => clampAngle(Math.atan2(y - SLING.y, smash.wallX + 0.05 - SLING.x));
 /** The keyboard's aim: the first key sets a throw that meets the wall, the arrows change it. */
 function keyAim(dPower, dAngle) {
   if (state !== "aim") return;
   if (pulling.power < SLING.least) {
-    const kind = smash.toyKind;
-    const power = pullFor(SOUND / 2);
-    const angle = aimAt(kind, smash.wallX + 0.05, Math.max(0.15, smash.wall.height * 0.55), power) ?? 0.5;
+    const kind = smash.toyKind, y = Math.max(0.15, smash.wall.height * 0.55);
+    const power = light.on ? lightPull(0.01) : pullFor(SOUND / 2);
+    const angle = light.on ? straightAt(y) : (aimAt(kind, smash.wallX + 0.05, y, power) ?? 0.5);
     setPull(power, angle);
   } else setPull(clamp(pulling.power + dPower, SLING.least, 1), pulling.angle + dAngle);
 }
@@ -677,14 +843,23 @@ function tickAim(dt) {
   const span = smash.wallX + smash.wall.width + 1;
   const apart = Math.max(0.55, span / 36);
   const every = clamp(apart / Math.max(smash.speed, 1), 0.0001, (0.045 * apart) / 0.55);
-  stage.showPath(strong ? untilWall(flightPath(kind, pulling.power, pulling.angle, { seconds: 6, every, reach: span })) : null);
+  let path = null;
+  if (strong && light.on) {
+    // a straight line: the pen's strokes as far as the wall, or as far as the picture goes
+    const dx = Math.cos(pulling.angle), dy = Math.sin(pulling.angle);
+    path = [];
+    for (let far = 0; far <= span / dx && SLING.y + dy * far >= 0 && path.length < 60; far += apart) path.push([SLING.x + dx * far, SLING.y + dy * far]);
+    path = untilWall(path);
+  } else if (strong) path = untilWall(flightPath(kind, pulling.power, pulling.angle, { seconds: 6, every, reach: span }));
+  stage.showPath(path);
   const tag = $("tag");
   tag.hidden = !strong;
   if (strong) {
     const at = stage.toScreen(smash.toy[0], smash.toy[1] + Math.max(...kind.size) * 0.5 + 0.25);
     // as fast as sound or faster, it says so: in a second line, or in the same one where the screen is low
-    const word = speedWord(smash.speed);
-    const said = t("kmh")(figure(kmh(smash.speed))) + (word ? (innerHeight >= 480 ? "\n" : ", ") + word : "");
+    const beta = light.on ? lightSpeed(pulling.power) : 0;
+    const word = light.on ? t("kms")(kms(beta)) : speedWord(smash.speed);
+    const said = (light.on ? t("ofLight")(percent(beta)) : t("kmh")(figure(kmh(smash.speed)))) + (word ? (innerHeight >= 480 ? "\n" : ", ") + word : "");
     if (tag.textContent !== said) tag.textContent = said;
     tag.style.transform = `translate(${Math.round(clamp(at.x - 40, 6, innerWidth - tag.offsetWidth - 6))}px, ${Math.round(Math.max(120, at.y - 4))}px) translateY(-100%)`; // it stands on the toy, however many lines it has
   }
@@ -823,23 +998,23 @@ function tickThrow(dt) {
   else stage.look(wholeScene());
   if (performance.now() - countedAt > 120) {
     countedAt = performance.now();
-    const now = smash.result().smashed;
+    const now = smash.result().smashed + (shotDone?.counts.plasma ?? 0);
     if (now !== shownSmashed) showCount((shownSmashed = now));
   }
   if (smash.done) finish();
 }
 /** Writes the blow's word where the toy met the wall: the one the meter showed for that much energy. */
-function pow(hit) {
-  const el = $("pow"), zone = zoneOf(hit.energy), at = stage.toScreen(hit.x, hit.y + 1.1);
-  el.textContent = `${t("zones")[zone]}!`;
-  el.style.setProperty("--heat", HEAT[zone]);
+function pow(hit, zone = zoneOf(hit.energy)) {
+  const el = $("pow"), at = stage.toScreen(hit.x, hit.y + 1.1);
+  el.textContent = `${zoneWord(zone)}!`;
+  el.style.setProperty("--heat", zoneHeat(zone));
   el.hidden = true;
   void el.offsetWidth; // the word comes in anew each time
   el.hidden = false;
   // over the place of the blow, and all of it in the picture however long the word is
   el.style.left = `${Math.round(clamp(at.x - el.offsetWidth * 0.45, 10, Math.max(10, innerWidth - el.offsetWidth - 14)))}px`;
   el.style.top = `${Math.round(clamp(at.y - 50, 70, innerHeight - 220))}px`;
-  showMeter(pullFor(hit.speed)); // and the meter says what it arrived with
+  if (!shotDone) showMeter(pullFor(hit.speed)); // and the meter says what it arrived with
 }
 /** The wall and everything that came off it, as far as it is worth looking: what flew further has left the stage, or is about to. */
 function damage() {
@@ -854,18 +1029,293 @@ function damage() {
   return { x0, x1, y0: -0.25, y1: Math.max(y1, 1.6) };
 }
 
+// ---------- a shot with the light-speed sling ----------
+// At such a speed the toy is at the wall a few billionths of a second after it was let go, and what it does there
+// is done before a block can move. So this is not the engine's: light.js works the shot out, and here it is shown
+// as a film, slowed down by as much as it takes to see the toy fly (a hundred million times, near light speed).
+// The hall goes dark for it, as it would for a camera that fast, and what is seen is what glows: the toy, squeezed
+// along its way as things near light speed are; the ring of light that left the sling with it and is hardly ahead of
+// it; the fire it leaves in the air; the blocks the heat reaches; the fireball. A stopwatch counts in billionths of a
+// second. Then time is let run faster and faster, and whatever is left of the wall is handed to the engine and
+// falls as walls do. Where nothing is left, the fireball fills the picture, and then there is the result.
+const FIRES = 420; // as many fireballs as the stage draws
+function startFilm() {
+  const pull = smash.pull, n = smash.count;
+  const shot = lightShot({ toy: plan.toy, material: plan.material, count: plan.count, distance: plan.distance, power: pull.power, angle: pull.angle });
+  film = {
+    shot,
+    reel: filmOf(shot, { flight: 4.2, through: 2, fireball: 4.4 }),
+    at: 0, // seconds into the film
+    now: 0, // and the moment that is shown then, in seconds after the sling let go
+    dusk: 0,
+    order: Uint32Array.from({ length: n }, (_, i) => i).sort((a, b) => shot.when[a] - shot.when[b]), // the blocks in the order the heat reaches them
+    next: 0,
+    place: Float32Array.from(smash.place),
+    heat: new Float32Array(n),
+    flashing: [], // blocks that are turning to plasma: which, and when in the film that began
+    flashed: 0,
+    flying: [], // blocks that are being blown off the stage
+    gone: 0,
+    discs: new Float32Array(FIRES * 6),
+    count: 0,
+    // the fire in the air is drawn as several fireballs for each piece of the way, so that it is a streak and not a string of beads
+    beads: clamp(Math.floor((FIRES - shot.sources.length) / Math.max(1, shot.sources.filter((source) => source.block < 0).length)), 1, 4),
+    solid: Math.max(1, shot.sources.filter((source) => source.block >= 0).length), // how many fireballs stand in a row in the wall
+    chief: shot.sources.reduce((most, source) => ((source.block >= 0 || !source.span) && (!most || source.energy > most.energy) ? source : most), null), // and the largest of them, or the one on the floor
+    fired: false,
+    ending: null,
+  };
+  slow = hitAt = null;
+  hurried = false;
+  told = 0;
+  shownSmashed = -1;
+  stage.showPath(null);
+  stage.snapSling(pull.angle);
+  sfx.twang(1);
+  sfx.zap();
+  setState("throw");
+  $("laid").textContent = "0";
+  $("of").textContent = t("watch").ns;
+  $("hint").textContent = "";
+}
+/** The heat has reached a block: what the film shows of it from here on. */
+function reached(f, i) {
+  const fate = f.shot.fate[i];
+  if (fate === FATE.plasma) {
+    f.heat[i] = 1;
+    f.flashing.push(i, f.at);
+  } else if (fate === FATE.blown) {
+    f.heat[i] = clamp(0.3 + f.shot.heat[i], 0, 1);
+    f.flying.push(i);
+  } else f.heat[i] = clamp(1.6 * f.shot.heat[i], 0, 0.9);
+  if (fate) f.gone++;
+}
+function tickFilm(dt) {
+  const f = film, { shot, reel } = f, kind = smash.toyKind;
+  // the lamps go out, and what is written over the picture turns light
+  f.dusk = Math.min(1, f.dusk + dt * 2.6);
+  stage.night(f.dusk * f.dusk * (3 - 2 * f.dusk));
+  game.classList.toggle("night", f.dusk > 0.45);
+  stage.tempo = 0.2;
+  if (!f.ending) f.at = Math.min(reel.length, f.at + dt * (hurried ? HURRY : 1));
+  const now = (f.now = reel.at(f.at)), part = reel.part(f.at);
+  const hot = clamp((shot.beta - 0.02) / 0.5, 0, 1); // how blue what glows is: red-hot for a shooting star, blue-white near light speed
+
+  // ---- the toy: where it is, squeezed as its speed squeezes it, and glowing from the first metre on
+  const here = whereAt(shot, now), there = now < shot.end.t || shot.end.why === "away";
+  const gamma = 1 / Math.sqrt(1 - here.beta ** 2);
+  const thin = Math.max(3.5 / stage.scale, 0.045);
+  stage.hideToy(!there);
+  if (there) {
+    const glow = clamp(here.s / 1.2, 0, 1);
+    stage.placeToy(here.x, here.y, poseOf(kind, shot.angle), 0, Math.max(0.05, 1 / gamma), shot.angle);
+    stage.glowToy(glow);
+    stage.showHalo(here.x, here.y, Math.max(...kind.size) * (0.55 + 0.45 * glow), 0.8 * glow, hot);
+  } else stage.showHalo(0, 0, 0, 0, 0);
+  const into = reel.parts.find((p) => p.name === part), u = (f.at - into.from) / (into.to - into.from); // how far into this part of the film
+  stage.showTrail(SLING.x, SLING.y, here.x, here.y, Math.max(thin * 3, 0.1), clamp(here.s / 1.2, 0, 1) * (part === "fireball" ? 1 - u : 1), hot);
+  // the light that left the sling with it: a ring, gone from the picture before long
+  const span = smash.wallX + smash.wall.width + 4;
+  stage.showRing(SLING.x, SLING.y, C * now, 0.85 * clamp(1.6 - (C * now) / span, 0, 1));
+
+  // ---- the fire: every place where heat was set free is a fireball from that moment on
+  let widest = 0, reach = 0;
+  f.count = 0;
+  const airy = Math.max(1, (shot.sources.length - f.solid) * f.beads);
+  let inAir = 0, inWall = 0;
+  for (const source of shot.sources) {
+    const parts = source.block < 0 && source.span > 0 ? f.beads : 1, energy = source.energy / parts;
+    for (let k = 0; k < parts && f.count < FIRES; k++) {
+      const place = source.block < 0 ? inAir++ : inWall++; // which one of its row it is
+      const along = ((k + 0.5) / parts - 0.5) * source.span, age = now - source.t - along / source.speed;
+      if (age <= 0) continue;
+      const r = Math.max(reachOf(age, energy), thin);
+      if (source.block < 0 && r < Math.max(thin * 2, 0.07)) continue; // in the air it is part of the streak until it has grown out of it
+      // Fireballs that stand in a row have grown into each other before long. Then only every so many of them is drawn, so
+      // that no more than a few lie over any one place however large they get: a phone has to fill each of them in. And each
+      // is drawn fainter by as much as they still lie over each other, so that the row is as bright as one of them, but no
+      // fainter than one of so many, once all have grown into one.
+      const apart = source.span / parts, every = source.span > 0 ? Math.max(1, Math.floor(r / (1.5 * apart))) : 1;
+      if (place % every && source !== f.chief) continue;
+      const share = source.span > 0 ? clamp((apart * every) / (1.1 * r), 1 / (source.block < 0 ? airy : f.solid), 1) : 1;
+      // how bright and how hot by how much energy there is to every cubic metre of it: a fireball dims as it grows
+      const dense = Math.log10(Math.max(energy, 1) / (r * r * r));
+      const bright = clamp(0.16 + (0.84 * (dense - 5)) / 4, 0.1, 1);
+      f.discs.set([source.x + shot.dx * along, source.y + shot.dy * along, r, bright * share, clamp((dense - 6) / 5, 0, 1), share], f.count++ * 6);
+      reach = Math.max(reach, r);
+      if (bright > 0.45) widest = Math.max(widest, r);
+    }
+  }
+  stage.showFire(f.discs, f.count);
+  if (!f.fired && part !== "flight") {
+    f.fired = true;
+    sfx.fireball(lightMeterAt(shot.energy));
+    stage.jolt(0.1);
+  }
+
+  // ---- the blocks: each as the heat reaches it
+  const before = f.gone;
+  while (f.next < f.order.length && shot.when[f.order[f.next]] <= now) reached(f, f.order[f.next++]);
+  // a block that turns to plasma is white for a moment, and then it is not there
+  while (f.flashed < f.flashing.length && f.at - f.flashing[f.flashed + 1] > 0.14) {
+    f.place[f.flashing[f.flashed] * 3 + 1] = 1e6;
+    f.flashed += 2;
+  }
+  // and one that is blown away leaves as fast as it was sent
+  for (const i of f.flying) {
+    const age = now - shot.when[i], x = smash.home[i * 2] + shot.kick[i * 2] * age, y = smash.home[i * 2 + 1] + shot.kick[i * 2 + 1] * age;
+    f.place[i * 3] = x;
+    f.place[i * 3 + 1] = Math.abs(x - smash.home[i * 2]) > 120 || y > 120 || y < -1 ? 1e6 : y;
+    f.place[i * 3 + 2] = age * 40 * (i % 2 ? 1 : -1) * Math.min(1, Math.hypot(shot.kick[i * 2], shot.kick[i * 2 + 1]) / 2000);
+  }
+  stage.showBlocks(f.place, f.place, 1);
+  stage.heatBlocks(f.heat);
+  if (f.gone !== before && f.gone - before > 2) stage.jolt(0.03);
+
+  // ---- what is written: a stopwatch, how slow this is, and what is going on
+  const [value, unit] = shortTime(now);
+  $("laid").textContent = value;
+  $("tally").classList.toggle("long", value.length > 4);
+  if ($("of").textContent !== t("watch")[unit]) $("of").textContent = t("watch")[unit];
+  if (performance.now() - told > 250) {
+    told = performance.now();
+    const said = f.ending ? "" : t("slowedBig")(inWords(1 / (reel.rate(f.at) * (hurried ? HURRY : 1)))) + (hurried || itself ? "" : ` ${t("hurry")}.`);
+    if ($("hint").textContent !== said) $("hint").textContent = said;
+  }
+  const story = part === "flight" ? (f.at > 0.7 ? t(shot.beta >= 0.3 ? "filmNuclei" : "filmAir") : "") : part === "through" || (shot.hit && u < 0.4) ? t("filmWall") : !shot.hit && u < 0.45 ? t("filmMiss") : t("filmFire");
+  const caption = $("caption");
+  if (caption.textContent !== story || caption.hidden !== !story) {
+    caption.textContent = story;
+    caption.hidden = !story;
+    measure();
+  }
+  // beside the toy: how much shorter it is than at rest, once that is half as much again
+  const tag = $("tag"), squeezed = there && part === "flight" && gamma >= 1.5;
+  tag.hidden = !squeezed;
+  if (squeezed) {
+    const at = stage.toScreen(here.x, here.y + Math.max(...kind.size) * 0.5 + 0.25), said = t("shorter")(figure(gamma, gamma < 9.95 ? 1 : 0));
+    if (tag.textContent !== said) tag.textContent = said;
+    tag.style.transform = `translate(${Math.round(clamp(at.x - 40, 6, innerWidth - tag.offsetWidth - 6))}px, ${Math.round(Math.max(120, at.y - 4))}px) translateY(-100%)`;
+  }
+
+  // ---- the camera: the whole way while the toy flies, then the wall, and back as far as the fireball has grown
+  const u0 = clamp(Math.max(smash.wall.height, smash.wall.width * 0.6), 0.5, 3.2), right = smash.wallX + smash.wall.width;
+  if (part === "flight") {
+    // In the middle of its way the camera goes close, so that the toy itself is seen, and how thin it has become.
+    const near = clamp((u - 0.1) / 0.2, 0, 1) * clamp((0.92 - u) / 0.2, 0, 1), close = near * near * (3 - 2 * near);
+    const whole = { x0: -1.4, x1: right + (stage.planReach?.right ?? 0.5) + 0.2, y0: -0.25, y1: Math.max(smash.wall.height + 0.9 * u0 + 0.5, SLING.y + 1.5) };
+    const tall = Math.max(...kind.size) * 0.6 + 0.2;
+    const beside = { x0: here.x - 1.6, x1: here.x + 2.6, y0: here.y - tall, y1: here.y + tall };
+    stage.look({ x0: whole.x0 + (beside.x0 - whole.x0) * close, x1: whole.x1 + (beside.x1 - whole.x1) * close, y0: whole.y0 + (beside.y0 - whole.y0) * close, y1: whole.y1 + (beside.y1 - whole.y1) * close });
+  } else {
+    // no further back than takes in the sling and as much again beyond the wall: a fireball that outgrows that fills the picture
+    const centre = shot.blast ?? shot.end, far = reach * 1.2;
+    // (on a low screen it is framed by its width alone, and grows over what is written above and below the picture)
+    const high = Math.max(smash.wall.height + 1, SLING.y + 0.6);
+    stage.look({ x0: Math.max(-3, Math.min(smash.wallX - 2.4, centre.x - far)), x1: Math.min(right + smash.wallX + 3, Math.max(right + 1.6, centre.x + far)), y0: -0.25, y1: innerHeight < 520 ? high : Math.min(smash.wall.height + smash.wallX + 3, Math.max(high, centre.y + far)) });
+  }
+  // a fireball that fills the picture is all there is to see: white
+  const fills = clamp(((widest * stage.scale) / (0.5 * Math.hypot(innerWidth, innerHeight)) - 0.55) / 0.5, 0, 1);
+  let white = fills * fills * (3 - 2 * fills);
+  if (f.ending) {
+    f.ending.age += dt;
+    white = Math.max(white, clamp(f.ending.age / 0.35, 0, 1));
+    if (f.ending.age > 0.95) {
+      // behind the white the lamps come on again over an empty stage, and then the white lifts
+      const flash = $("flash");
+      stopLight();
+      stage.hideToy(true);
+      flash.style.transition = "none";
+      flash.style.opacity = reduced ? "0.85" : "1";
+      void flash.offsetWidth;
+      flash.style.transition = "opacity 1.2s ease-out";
+      flash.style.opacity = "0";
+      shotDone = shot;
+      return finish();
+    }
+  }
+  $("flash").style.opacity = String(reduced ? Math.min(white, 0.85) : white);
+  if (f.at >= reel.length && !f.ending) endFilm();
+}
+/** The film is over: what it had not got to has happened by now, and what is left of the wall is the engine's. */
+function endFilm() {
+  const f = film, shot = f.shot, at = shot.blast ?? shot.end;
+  while (f.next < f.order.length) reached(f, f.order[f.next++]);
+  shotDone = shot;
+  smash.blast({ fate: shot.fate, kick: shot.kick, speed: shot.beta * C, energy: shot.energy, x: at.x, y: at.y, power: shot.power, angle: shot.angle });
+  smash.drain();
+  stage.hideToy(true);
+  $("tag").hidden = true;
+  if (!shot.left) {
+    f.ending = { age: 0 };
+    return;
+  }
+  // From here it is a smash like any other, shown as those are: slowly at first, then as fast as the eye can follow.
+  ember = { discs: f.discs, count: f.count, heat: f.heat, fade: 1 };
+  film = null;
+  hitAt = { x: clamp(at.x, smash.wallX - 2, smash.wallX + smash.wall.width + 2), y: clamp(at.y, 0.3, smash.wall.height + 1) };
+  slow = { age: 0 };
+  settling = 1;
+  hurried = false;
+  behind = 0;
+  seen = 1;
+  told = 0;
+  tempo = Math.min(1, SHOWN / Math.max(shot.fastest, 1e-6));
+  shownSmashed = -1;
+  $("caption").hidden = true;
+  $("flash").style.opacity = "0";
+  stage.showHalo(0, 0, 0, 0, 0);
+  stage.showRing(0, 0, 0, 0);
+  stage.showTrail(0, 0, 0, 0, 0, 0, 0);
+  showHud();
+  measure();
+  pow({ x: hitAt.x, y: hitAt.y, energy: shot.energy }, lightZone(shot.energy));
+  sfx.impact(smash.material.id, 1);
+}
+/** What a light-speed shot left glowing dies down, and the lamps come on again. */
+function tickEmber(dt) {
+  const e = ember;
+  e.fade = Math.max(0, e.fade - dt / 1.6);
+  stage.night(e.fade * e.fade);
+  game.classList.toggle("night", e.fade > 0.55);
+  const dim = Math.exp(-dt * 3.2), cool = Math.exp(-dt * 1.3);
+  for (let i = 0; i < e.count; i++) e.discs[i * 6 + 3] *= dim;
+  for (let i = 0; i < e.heat.length; i++) e.heat[i] *= cool;
+  stage.showFire(e.discs, e.count);
+  stage.heatBlocks(e.heat);
+  if (e.fade > 0) return;
+  stage.clearGlow();
+  ember = null;
+}
+/** Puts out whatever a light-speed shot left burning, turns the lamps on again and gives the sling its toy back. */
+function stopLight() {
+  film = ember = shotDone = null;
+  stage?.clearGlow();
+  stage?.night(0);
+  stage?.hideToy(false);
+  game.classList.remove("night");
+  const flash = $("flash");
+  flash.style.transition = "none";
+  flash.style.opacity = "0";
+  $("caption").hidden = true;
+}
+
 // ---------- the end ----------
 function finish() {
   result = smash.result();
+  // What a light-speed shot did is told in its own words: how fast, how much energy, and what became of the blocks.
+  // Those blown off the stage count among the smashed; those that are plasma never moved.
+  if (shotDone) result.light = { beta: shotDone.beta, gamma: shotDone.gamma, energy: shotDone.energy, met: shotDone.hit && !shotDone.hit.floor ? shotDone.hit.t : null, missed: !shotDone.hit, plasma: shotDone.counts.plasma, blown: result.smashed, off: smash.left };
   setState("done");
   showResult();
-  const share = result.smashed / result.blocks;
-  sfx.result(result.score > 0 ? share : 0);
-  say(t("sayDone")(result.smashed, result.blocks, figure(result.score)));
+  const gone = result.smashed + (result.light?.plasma ?? 0), share = gone / result.blocks;
+  sfx.result(result.light || result.score > 0 ? share : 0);
+  say(result.light ? `${t("sayLight")(percent(result.light.beta))} ${$("verdict").textContent}` : t("sayDone")(result.smashed, result.blocks, figure(result.score)));
   const status = $("save-status");
   status.textContent = "";
   if (itself) status.textContent = t("itself");
-  else if (result.score < 1) status.textContent = t("nothing");
+  else if (result.light) status.textContent = t("unranked");
+  else if (result.score < 1) status.textContent = t(result.smashed ? "tooLittle" : "nothing");
   else {
     // Every smash that moved something is kept on this device and, on whatthe.ai, goes to the rankings by itself.
     const mine = (record = makeRecord(result, player.recordName, runId()));
@@ -876,8 +1326,48 @@ function finish() {
   if (!itself) $("btn-again").focus({ preventScroll: true });
   else setTimeout(() => state === "done" && itself && nextDemo(), 4200);
 }
+/** The numbers of a result, as a list of what each is and how much. */
+function writeRows(rows) {
+  $("numbers").replaceChildren(
+    ...rows.flatMap(([term, value]) => {
+      const dt = document.createElement("dt"), dd = document.createElement("dd");
+      dt.textContent = term;
+      dd.textContent = value;
+      return [dt, dd];
+    }),
+  );
+}
+/** What a shot with the light-speed sling came to. */
+function showLightResult() {
+  const r = result, shot = r.light, kind = toyOf(r.toy), n = t("lightNumbers");
+  const gone = shot.plasma + shot.blown, share = gone / r.blocks;
+  // nothing but plasma, or nothing left on the stage; or else what any smash is called by how much of the wall it moved
+  $("verdict").textContent = shot.plasma === r.blocks ? t("lightVerdicts")[0] : shot.off === r.blocks ? t("lightVerdicts")[1] : t("verdicts")[gone === 0 ? (shot.missed ? 0 : 1) : share >= 1 ? 6 : share >= 0.6 ? 5 : share >= 0.25 ? 4 : share >= 0.05 ? 3 : 2];
+  $("score").textContent = `${percent(shot.beta)} %`;
+  const blocks = (count) => t("blocks")(figure(count), count === 1);
+  const rows = [[n.speed, t("kms")(kms(shot.beta))], [n.energy, joules(shot.energy)]];
+  if (shot.met !== null) {
+    const [value, unit] = shortTime(shot.met);
+    rows.push([n.met, `${value} ${t("watch")[unit]}`]);
+  }
+  if (shot.plasma) rows.push([n.plasma, blocks(shot.plasma)]);
+  if (shot.blown) rows.push([n.blown, blocks(shot.blown)]);
+  rows.push([n.stayed, blocks(r.blocks - gone)]);
+  // What there is to learn from it: the energy and what else is as much; that it flew shorter than it is, and why nothing
+  // gets all the way to the speed of light; what the air did to it; and that the rest is an estimate.
+  $("lesson").textContent =
+    t("lightLesson")(weight(kind.mass), percent(shot.beta), joules(shot.energy), likeLight(shot.energy)) +
+    (shot.gamma >= 1.5 ? t("lessonShort")(figure(shot.gamma, shot.gamma < 9.95 ? 1 : 0)) : "") +
+    (shot.beta >= 0.99 ? t("lessonNear") : "") +
+    t(shot.beta >= 0.3 ? "lessonNuclei" : "lessonAir") +
+    t("lessonGuess");
+  writeRows(rows);
+}
 function showResult() {
   if (!result) return;
+  $("score-unit").textContent = t(result.light ? "lightUnit" : "points");
+  $("result").classList.toggle("light", !!result.light);
+  if (result.light) return showLightResult();
   const r = result, share = r.smashed / r.blocks;
   const verdict = !r.hit ? 0 : r.smashed === 0 ? 1 : share >= 1 ? 6 : share >= 0.6 ? 5 : share >= 0.25 ? 4 : share >= 0.05 ? 3 : 2;
   $("verdict").textContent = t("verdicts")[verdict];
@@ -896,14 +1386,7 @@ function showResult() {
   const all = materialOf(r.material).mass * r.blocks;
   const more = !r.hit ? "" : r.smashed ? t("lessonStop")(weight(push), elephants >= 2 ? figure(elephants) : "") : all >= 2 * kind.mass ? t("lessonWall")(weight(all), figure(Math.round(all / kind.mass))) : "";
   $("lesson").textContent = t("lesson")(weight(kind.mass), figure(kmh(blow.speed)), joules(blow.energy), likeOf(blow.energy)) + more;
-  $("numbers").replaceChildren(
-    ...rows.flatMap(([term, value]) => {
-      const dt = document.createElement("dt"), dd = document.createElement("dd");
-      dt.textContent = term;
-      dd.textContent = value;
-      return [dt, dd];
-    }),
-  );
+  writeRows(rows);
 }
 function showHud() {
   if (!smash) return;
@@ -915,7 +1398,7 @@ function showHud() {
   } else if (state === "aim") {
     showCount(n);
     $("of").textContent = t("blocksLeft")(n, weight(smash.material.mass * n));
-    $("hint").textContent = t("pull");
+    $("hint").textContent = pullHint();
   } else if (state === "throw") {
     showCount(Math.max(0, shownSmashed));
     $("of").textContent = t("smashedSoFar");
@@ -929,6 +1412,7 @@ function showCount(n) {
 }
 function toPlan() {
   itself = false;
+  stopLight();
   setState("plan");
   stage?.clearWall();
   stage?.showPath(null);
@@ -952,9 +1436,9 @@ function nextDemo() {
   Promise.all([stage.showToy(toy), stage.showMaterial(material)]).then(() => startBuild(1.3));
 }
 function playItself() {
-  const kind = smash.toyKind;
-  const power = pullFor(demoSpeed);
-  const angle = aimAt(kind, smash.wallX + 0.05, Math.max(0.15, smash.wall.height * 0.6), power) ?? 0.5;
+  const kind = smash.toyKind, y = Math.max(0.15, smash.wall.height * 0.6);
+  const power = light.on ? lightPull(light.demo) : pullFor(demoSpeed);
+  const angle = light.on ? straightAt(y) : (aimAt(kind, smash.wallX + 0.05, y, power) ?? 0.5);
   const began = performance.now();
   const draw = () => {
     if (state !== "aim" || !itself) return;
@@ -990,18 +1474,23 @@ function frame(now) {
     if (state === "build") tickBuild(dt);
     else if (state === "aim") tickAim(dt);
     else if (state === "throw") {
-      tickThrow(dt);
-      pace = slow ? 5 : 2.4;
+      if (film) tickFilm(dt);
+      else tickThrow(dt);
+      pace = film ? 3.6 : slow ? 5 : 2.4;
     } else if (state === "done") stage.look(damage());
-    if (state !== "build") stage.showBlocks(smash.place, smash.before, state === "throw" ? smash.between : 1);
-    const kind = smash.toyKind, k = state === "throw" ? smash.between : 1;
-    const x = smash.toyBefore[0] + (smash.toy[0] - smash.toyBefore[0]) * k, y = smash.toyBefore[1] + (smash.toy[1] - smash.toyBefore[1]) * k;
-    let turn = smash.toy[2] - smash.toyBefore[2];
-    if (turn > Math.PI) turn -= 2 * Math.PI;
-    else if (turn < -Math.PI) turn += 2 * Math.PI;
-    const held = smash.phase === "aim" || smash.phase === "stroke";
-    stage.placeToy(x, y, smash.toyBefore[2] + turn * k, reduced ? 0 : held ? 0.16 * Math.sin(seconds * 1.3) : 0.12 * Math.sin(seconds * 2.2));
-    if (held) stage.placeSling(x, y, smash.pull.angle, Math.max(...kind.size) * 0.3);
+    if (ember) tickEmber(dt);
+    // A light-speed shot draws the blocks and the toy itself, while it is a film; and after it there is no toy.
+    if (state !== "build" && !film) stage.showBlocks(smash.place, smash.before, state === "throw" ? smash.between : 1);
+    if (!film && !shotDone) {
+      const kind = smash.toyKind, k = state === "throw" ? smash.between : 1;
+      const x = smash.toyBefore[0] + (smash.toy[0] - smash.toyBefore[0]) * k, y = smash.toyBefore[1] + (smash.toy[1] - smash.toyBefore[1]) * k;
+      let turn = smash.toy[2] - smash.toyBefore[2];
+      if (turn > Math.PI) turn -= 2 * Math.PI;
+      else if (turn < -Math.PI) turn += 2 * Math.PI;
+      const held = smash.phase === "aim" || smash.phase === "stroke";
+      stage.placeToy(x, y, smash.toyBefore[2] + turn * k, reduced ? 0 : held ? 0.16 * Math.sin(seconds * 1.3) : 0.12 * Math.sin(seconds * 2.2));
+      if (held) stage.placeSling(x, y, smash.pull.angle, Math.max(...kind.size) * 0.3);
+    }
   }
   if (peek) {
     stage.setInsets({ top: 0, left: 0, right: 0, bottom: 0 });
@@ -1031,7 +1520,7 @@ function wire() {
     const power = Math.hypot(dx, dy);
     // How far back says how hard, and which way where on the wall (aimFor). A pull forward is no pull.
     setPull(dx > 0.2 * power ? 0 : power, power < 0.02 ? pulling.angle : aimFor(power, Math.atan2(dy, -dx)));
-    $("hint").textContent = t("pull");
+    $("hint").textContent = pullHint();
   });
   const up = (e) => {
     if (!pulling.on || e.pointerId !== pulling.id) return;
@@ -1078,6 +1567,12 @@ function wire() {
       moveSling(step);
       if (e.detail > 0) e.currentTarget.blur(); // pressed with a finger or the mouse: the keys go on aiming the sling
     });
+  $("btn-light").addEventListener("click", (e) => {
+    wake();
+    sfx.tap();
+    setLight(!light.on);
+    if (e.detail > 0) e.currentTarget.blur();
+  });
   $("btn-ranks").addEventListener("click", () => rankings.open());
   $("btn-fewer").addEventListener("click", () => setCount(plan.count - 1));
   $("btn-more").addEventListener("click", () => setCount(plan.count + 1));
@@ -1130,6 +1625,7 @@ async function begin() {
   }
   measure();
   drawPlan();
+  showLight();
   stage.look(wholeScene(), { snap: true });
   stage.want(plan.toy);
   stage.wantMaterial(plan.material);
@@ -1165,6 +1661,8 @@ window.__smasher = {
   result: () => result,
   stepCost: () => stepCost,
   tempo: () => (state === "throw" ? showing : 1),
+  film: () => (film ? { at: film.at, length: film.reel.length, part: film.reel.part(film.at), time: film.now, ending: !!film.ending } : null),
+  shot: () => shotDone && { beta: shotDone.beta, energy: shotDone.energy, counts: shotDone.counts, left: shotDone.left },
   peek: (rect) => ((peek = rect), rect || measure()),
   retitle: (title) => stage.showPlan(wall, wallX, { title, width: metres(wall.width), height: metres(wall.height) }), // for the pictures the site shows of the game
 };

@@ -9,9 +9,10 @@ import { SITE_BLOCKLIST } from "./helpers/blocklist.mjs";
 
 globalThis.offensiveWords = SITE_BLOCKLIST; // names are checked against the site's real list
 const dir = "../games/smasher/claude_fable_5_2/";
-const { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, FLOOR, BLOCK, BOND, STEP, TRAVEL, SHORTEST, PASSES, STIFF, ENGINE, LOOSE, STAGE, DISTANCE, SOUND, HYPERSONIC, SLOWEST, FASTEST, FURTHEST, GRAVITY, MOVED, REST, RULESET, MAX_SCORE, materialOf, toyOf, wallOf, wallStart, roofOf, launchSpeed, pullFor, energyOf, strokeTime, strokeLeft, stepFor, passesFor, clockFor, reachOf, dragOf, pullOf, poseOf, clampAngle, flightPath, comesDown, aimAt, tally, mostPoints } = await import(dir + "sim.js?v=4");
-const { validRecord, makeRecord, compareRecords, NAMES, BOARD, WORDS, TOP_KMH, rules } = await import(dir + "records.js?v=4");
-const { MEASURED } = await import(dir + "toys.data.js?v=1");
+const { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, FLOOR, BLOCK, BOND, STEP, TRAVEL, SHORTEST, PASSES, STIFF, ENGINE, LOOSE, STAGE, DISTANCE, SOUND, HYPERSONIC, SLOWEST, FASTEST, FURTHEST, GRAVITY, MOVED, REST, RULESET, MAX_SCORE, materialOf, toyOf, wallOf, wallStart, roofOf, launchSpeed, pullFor, energyOf, strokeTime, strokeLeft, stepFor, passesFor, clockFor, reachOf, dragOf, pullOf, poseOf, clampAngle, flightPath, comesDown, aimAt, tally, mostPoints, faceOf } = await import(dir + "sim.js?v=5");
+const { C, LIGHT, ATOMISE, BLAST, FATE, excessOf, betaOf, lightSpeed, lightPull, lightEnergy, sweep, caught, reachTime, reachOf: fireReach, spentAt, pushOf, lightShot, whereAt, filmOf } = await import(dir + "light.js?v=1");
+const { validRecord, makeRecord, compareRecords, NAMES, BOARD, WORDS, TOP_KMH, rules } = await import(dir + "records.js?v=5");
+const { MEASURED } = await import(dir + "toys.data.js?v=2");
 const { createRankings, nameAllowed } = await import("../js/rankings/rankings.js");
 await loadPhysics();
 
@@ -57,10 +58,10 @@ test("a block weighs what its material and its size say", () => {
 });
 
 test("the toys are the measured ones, lightest first, each with an outline to collide with", () => {
-  assert.deepEqual(TOYS.map((t) => t.id), ["alien", "hero", "blue", "teal", "dragon"]);
+  assert.deepEqual(TOYS.map((t) => t.id), ["mosquito", "alien", "hero", "blue", "teal", "dragon"]);
   for (let i = 1; i < TOYS.length; i++) assert.ok(TOYS[i].mass > TOYS[i - 1].mass);
-  // what the real things weigh: a child of twelve, a man in armour, two Formula 1 cars (one with its fuel), a monster truck
-  assert.deepEqual(TOYS.map((t) => t.mass), [40, 100, 800, 900, 5000]);
+  // what the real things weigh: a child of twelve, a man in armour, two Formula 1 cars (one with its fuel), a monster truck; and a mosquito a gram, a fat one
+  assert.deepEqual(TOYS.map((t) => t.mass), [0.001, 40, 100, 800, 900, 5000]);
   for (const toy of TOYS) {
     const measured = MEASURED[toy.id];
     assert.deepEqual(toy.hull, measured.hull);
@@ -78,7 +79,7 @@ test("the toys are the measured ones, lightest first, each with an outline to co
     });
     assert.ok(close(Math.abs(area), toy.hullArea, 0.004), `${toy.id}: encloses ${toy.hullArea} m²`);
     assert.ok(Math.hypot(cx / (6 * area), cy / (6 * area)) < 0.01, `${toy.id}: centred`);
-    assert.ok(toy.area <= toy.hullArea && toy.area > toy.hullArea * 0.6);
+    assert.ok(toy.area <= toy.hullArea && toy.area > toy.hullArea * (toy.id === "mosquito" ? 0.3 : 0.6), `${toy.id}: fills its outline, the mosquito with its legs and wings less than the others`);
     assert.ok(toy.deep > 0.1 && toy.deep < 0.4 && toy.bounce > 0 && toy.bounce < 0.7);
     assert.ok(toy.lead === null || Math.abs(toy.lead) <= Math.PI / 2);
   }
@@ -201,11 +202,14 @@ test("light things feel the air", () => {
   assert.ok(lost(toyOf("alien"), brisk) > 0.25 && lost(toyOf("hero"), brisk) > 0.25, `the alien and the hero: ${lost(toyOf("alien"), brisk).toFixed(2)}, ${lost(toyOf("hero"), brisk).toFixed(2)}`);
   assert.ok(lost(toyOf("dragon"), brisk) < 0.05, `the truck hardly notices: ${lost(toyOf("dragon"), brisk).toFixed(3)}`);
   // the more area a toy shows for its weight, the more the air takes
-  const airy = [...TOYS].sort((a, b) => a.hullArea / a.mass - b.hullArea / b.mass);
+  const airy = [...TOYS].sort((a, b) => faceOf(a) / a.mass - faceOf(b) / b.mass);
+  assert.equal(airy.at(-1).id, "mosquito", "a square centimetre for a gram: forty times the alien's");
   for (const pull of [brisk, sonic, 1]) for (let i = 1; i < airy.length; i++) assert.ok(lost(airy[i], pull) > lost(airy[i - 1], pull), `${airy[i].id} loses more than ${airy[i - 1].id}`);
   // and at the speed of sound the air is much of what stops any of them: drag grows with the square of the speed
   assert.ok(lost(toyOf("alien"), sonic) > 0.8 && lost(toyOf("dragon"), sonic) > 0.2, `${lost(toyOf("alien"), sonic).toFixed(2)}, ${lost(toyOf("dragon"), sonic).toFixed(2)}`);
-  for (const toy of TOYS) assert.ok(lost(toy, sonic) > 2 * lost(toy, brisk) && lost(toy, 1) > lost(toy, sonic), "and at ten times that, nearly all of it");
+  for (const toy of TOYS.slice(1)) assert.ok(lost(toy, sonic) > 2 * lost(toy, brisk) && lost(toy, 1) > lost(toy, sonic), "and at ten times that, nearly all of it");
+  // a mosquito is stopped by it at any speed worth the name: thrown at 309 km/h it comes down after 40 m, where a thing without air would fly 700
+  assert.ok(lost(toyOf("mosquito"), brisk) > 0.9 && lost(toyOf("mosquito"), 1) > 0.9999 && range(toyOf("mosquito"), 1, 0.6) < 150);
 });
 
 test("the pen's dots are where the toy will be", () => {
@@ -660,6 +664,198 @@ test("records: what a smash is, which are possible, and which of two is better",
   assert.deepEqual(rules.names, NAMES);
 });
 
+/* ------------------------------------------------------- the mosquito, and light speed */
+
+test("the mosquito: a gram, with the air and the room of a real one, and a tickle to any wall at any speed of this world", () => {
+  const mosquito = toyOf("mosquito"), alien = toyOf("alien");
+  assert.equal(mosquito.mass, 0.001);
+  assert.equal(faceOf(mosquito), 1e-4, "a square centimetre to the air, however large it is drawn");
+  assert.ok(close(faceOf(alien), alien.hullArea / 2, 1e-12), "the others show half their outline");
+  assert.ok(mosquito.size[0] > 0.4 && mosquito.size[0] < 0.6, "drawn as large as the toys");
+  // the air stops it: let go at ten times the speed of sound, it is at the wall twelve metres off at less than half of that
+  const fast = throwAt({ toy: "mosquito", material: "gold", count: 150, kmh: FASTEST * 3.6, at: 0.5 });
+  assert.ok(fast.result.hit && fast.result.hit.speed < 0.55 * FASTEST && fast.result.hit.speed > 0.35 * FASTEST, `it arrives at ${Math.round(fast.result.hit.speed)} m/s`);
+  assert.equal(fast.result.smashed, 0, "and gold does not notice");
+  // it does not float off: a gram in a cubic centimetre is as dense as water
+  const path = flightPath(mosquito, pullFor(5), 0.3, { seconds: 4, every: 0 });
+  assert.ok(path.at(-1)[1] <= 0.01 && path.at(-1)[0] > 0.5 && path.at(-1)[0] < 6, `tossed at 18 km/h it comes down ${path.at(-1)[0].toFixed(2)} m off`);
+  // one block of styrofoam, 200 times its weight, it does knock away at that speed; one of wood it does not
+  const foam = throwAt({ toy: "mosquito", material: "styrofoam", count: 1, kmh: FASTEST * 3.6, at: 0.5 });
+  assert.equal(foam.result.smashed, 1);
+  assert.ok(foam.result.far > 1 && foam.result.far < 30, `the block lies ${foam.result.far.toFixed(1)} m off`);
+  assert.equal(throwAt({ toy: "mosquito", material: "wood", count: 1, kmh: FASTEST * 3.6, at: 0.5 }).result.smashed, 0);
+});
+
+test("the light-speed sling: the pull says which part of light speed, and the energy grows without end towards it", () => {
+  assert.equal(C, 299792458);
+  assert.ok(close(lightSpeed(SLING.least), LIGHT.least, 1e-12) && close(lightSpeed(1), LIGHT.most, 1e-12));
+  assert.ok(close(lightSpeed(0), LIGHT.least, 1e-12) && close(lightSpeed(2), LIGHT.most, 1e-12), "no slower and no faster than the sling goes");
+  for (let p = SLING.least; p < 1; p += 0.01) assert.ok(lightSpeed(p + 0.01) > lightSpeed(p), `faster at ${(p + 0.01).toFixed(2)}`);
+  for (const beta of [1e-4, 0.001, 0.01, 0.1, 0.5, 0.9, 0.99, 0.9999, 0.999999]) assert.ok(close(lightSpeed(lightPull(beta)), beta, 1e-9 * beta + 1e-13), `${beta}`);
+  // every equal length of pull multiplies the energy by the same number
+  const steps = [0.2, 0.4, 0.6, 0.8].map((p) => lightEnergy(1, lightSpeed(p + 0.2)) / lightEnergy(1, lightSpeed(p)));
+  for (const step of steps) assert.ok(close(step / steps[0], 1, 1e-6));
+  assert.ok(lightSpeed(0.5) > 0.02 && lightSpeed(0.5) < 0.04 && lightSpeed(0.75) > 0.7, "half the pull is three hundredths of light speed, three quarters most of it");
+  // slow, it is the energy of every other throw: half the mass times the square of the speed
+  for (const beta of [1e-4, 1e-3, 0.01]) assert.ok(close(lightEnergy(2, beta) / ((beta * C) ** 2), 1, 1e-4), `${beta}`);
+  assert.ok(close(excessOf(0.6), 0.25, 1e-12) && close(betaOf(0.25), 0.6, 1e-12), "at six tenths of light speed, a quarter of its mass again");
+  // a gram at 99 %: 5.5 × 10¹⁴ J, about what Switzerland uses as electricity in a day (58 TWh a year)
+  const gram = lightEnergy(0.001, 0.99);
+  assert.ok(close(gram, 5.47e14, 0.01e14), gram.toExponential(3));
+  assert.ok(close(gram / ((58e9 * 3.6e6) / 365), 0.96, 0.02));
+  // and each nine more costs more than the last: from 99 % to 99.9999 % is over a hundred times the energy
+  assert.ok(lightEnergy(1, 0.999999) / lightEnergy(1, 0.99) > 100 && lightEnergy(1, 0.99) / lightEnergy(1, 0.9) > 4);
+  assert.ok(lightEnergy(5000, 0.999999) > 3e23, "the truck at the full pull: more than the world uses in five centuries");
+});
+
+test("what a toy catches on its way is taken along: energy and momentum come out right, slow or fast", () => {
+  // slow: the two go on with the momentum the one had, and what is missing of the energy is heat
+  const m = 0.001, M = 0.00144, v = 3e4, slow = sweep(m, excessOf(v / C), M);
+  assert.ok(close((betaOf(slow.excess) * C) / ((v * m) / (m + M)), 1, 1e-6), "momentum is kept");
+  assert.ok(close((slow.heat * C * C) / ((0.5 * m * v * v * M) / (m + M)), 1, 1e-6), "and the rest is heat");
+  // fast: the lump moves at the momentum over the energy of the two, as Einstein has it, and no energy is lost
+  for (const [beta, mass, met] of [[0.5, 1, 1], [0.99, 0.001, 0.0005], [0.999999, 5000, 2400], [0.9, 40, 1e-6]]) {
+    const g = excessOf(beta), after = sweep(mass, g, met);
+    const speed = (Math.sqrt(g * (g + 2)) * mass) / ((1 + g) * mass + met);
+    assert.ok(close(betaOf(after.excess) / speed, 1, 1e-9), `${beta}: the lump's speed`);
+    assert.ok(close((after.excess * (mass + met) + after.heat) / (g * mass), 1, 1e-12), `${beta}: energy`);
+    assert.ok(after.heat > 0 && after.excess < g);
+  }
+  assert.deepEqual(sweep(1, 0.5, 0), { excess: 0.5, heat: 0 }, "nothing in the way, nothing lost");
+  // a mosquito is a centimetre of water: slow air stops in it, the fastest goes through
+  assert.equal(caught(0.001, 10), 1);
+  assert.ok(caught(0.3, 10) > 0.5 && caught(0.5, 10) < 0.4 && caught(0.99, 10) < 0.02 && caught(0.99, 10) > 0.005);
+  for (const beta of [0.1, 0.5, 0.99, 0.999999]) assert.ok(caught(beta, 12000) > 0.999, "a truck is thick enough for any of it");
+  // a fireball: no faster than light, then as a blast in air; and the two ways of asking agree
+  for (const energy of [1e5, 1e10, 1e15, 1e23])
+    for (const r of [0.1, 1, 10, 100]) {
+      const t = reachTime(r, energy);
+      assert.ok(t >= r / C && close(fireReach(t, energy) / r, 1, 1e-9), `${energy} J at ${r} m`);
+    }
+  assert.ok(close(reachTime(10, 1e23), 10 / C, 1e-15), "the largest grow as fast as light, and no faster");
+  assert.ok(close(fireReach(1e-3, 4.2e9), 5.3, 0.3), "a tonne of TNT's worth: five metres after a thousandth of a second");
+  assert.ok(spentAt(1e15) > spentAt(1e9) && spentAt(1e9) > spentAt(1e5));
+  // the push: weaker with distance, by the root of it near the blast and by the distance itself far off
+  assert.ok(close(pushOf(1e30, 4) / pushOf(1e30, 1), 0.5, 0.01) && close(pushOf(1e3, 400) / pushOf(1e3, 100), 0.25, 0.02));
+  assert.ok(close(pushOf(4.184e6, 1), 400, 150), "a kilogram of TNT's worth at a metre: some hundreds of pascal seconds, as the tables for explosions have it");
+});
+
+test("a light-speed shot at a wall: straight, over in billionths of a second, and worse for the wall the further the pull", () => {
+  const shoot = (toy, material, count, beta, angle = 0, distance = undefined) => lightShot({ toy, material, count, distance, power: lightPull(beta), angle });
+  // the mosquito at 99 %: at the wall, twelve metres off, after forty billionths of a second, where it was aimed
+  const fast = shoot("mosquito", "gold", 150, 0.99);
+  assert.ok(close(fast.beta, 0.99, 1e-9) && close(fast.gamma, 7.089, 0.001));
+  assert.ok(fast.hit && close(fast.hit.t, 12 / (0.99 * C), 2e-9) && close(fast.hit.y, SLING.y, 1e-9) && !fast.hit.floor);
+  assert.equal(fast.end.why, "stopped");
+  assert.ok(fast.end.s < 12.5, "a gram does not get through the first block of gold");
+  assert.equal(fast.counts.plasma, 150, "and nothing is left of the wall");
+  assert.ok([...fast.fate].every((fate) => fate === FATE.plasma) && fast.left === 0);
+  // all the energy is accounted for: what was set free on the way and in the wall, and what flew on
+  for (const shot of [fast, shoot("mosquito", "styrofoam", 150, 0.001), shoot("dragon", "gold", 150, 0.5), shoot("alien", "wood", 1000, 0.01), shoot("mosquito", "gold", 150, 0.01, 0.6)]) {
+    const heat = shot.sources.reduce((sum, source) => sum + source.energy, 0);
+    assert.ok(close((heat + shot.end.energy) / shot.energy, 1, 1e-9), `${shot.toy.id} at ${shot.beta}: ${((heat + shot.end.energy) / shot.energy).toFixed(12)}`);
+    assert.ok(close(shot.blast.energy, heat, heat * 1e-12));
+    for (let i = 1; i < shot.legs.length; i++) assert.ok(shot.legs[i].t >= shot.legs[i - 1].t && shot.legs[i].s >= shot.legs[i - 1].s && shot.legs[i].beta <= shot.legs[i - 1].beta + 1e-15);
+  }
+  // slow, the air takes most of a mosquito's energy before the wall; near light speed, next to none of it
+  const part = (shot) => shot.sources.filter((source) => source.block >= 0).reduce((sum, source) => sum + source.energy, 0) / shot.energy;
+  assert.ok(part(shoot("mosquito", "gold", 150, 0.001)) < 0.5 && part(fast) > 0.95);
+  assert.ok(part(shoot("mosquito", "gold", 150, 0.001, 0, 50)) < 0.2, "and from fifty metres, more still");
+  // the further the pull, the more of a gold wall is plasma: none of it at the shortest, the block that is hit at a hundredth of light speed, all of it from half of light speed on
+  const pulls = [1e-4, 1e-3, 0.01, 0.03, 0.1, 0.3, 0.5, 0.99, 0.999999].map((beta) => shoot("mosquito", "gold", 150, beta));
+  for (let i = 1; i < pulls.length; i++) assert.ok(pulls[i].counts.plasma >= pulls[i - 1].counts.plasma && pulls[i].energy > pulls[i - 1].energy);
+  assert.deepEqual(pulls.map((shot) => shot.counts.plasma).filter((n, i) => [0, 1, 2, 6].includes(i)), [0, 0, 1, 150]);
+  assert.ok(pulls[0].fastest < 0.5 && pulls[1].fastest > 1 && pulls[1].fastest < 10 && pulls[2].fastest > 5, `the pushes: ${pulls.slice(0, 3).map((shot) => shot.fastest.toFixed(1))}`);
+  // the block that is hit gets the hardest push, away from the sling, and blocks further off get less
+  const weak = pulls[1], first = weak.sources.find((source) => source.block >= 0).block;
+  const push = (i) => Math.hypot(weak.kick[i * 2], weak.kick[i * 2 + 1]);
+  assert.ok(weak.kick[first * 2] > 0 && push(first) === Math.max(...Array.from({ length: 150 }, (_, i) => push(i))));
+  assert.ok(push(first) > push(first + 3) && push(first + 3) > push(first + 8));
+  for (let i = 0; i < 150; i++) assert.ok(weak.when[i] >= weak.hit.t - 1e-9 || weak.when[i] > 0, "no block is reached before the heat is there");
+  // heavy blocks stay where light ones are blown away: the same shot at five walls
+  const walls = MATERIALS.map((m) => shoot("mosquito", m.id, 150, 0.01));
+  for (let i = 1; i < walls.length; i++) assert.ok(walls[i].fastest <= walls[i - 1].fastest + 1e-9 || walls[i - 1].counts.blown > 0, `${walls[i].material.id} is pushed less than ${walls[i - 1].material.id}`);
+  assert.ok(walls[0].counts.blown + walls[0].counts.plasma > 100 && walls[4].counts.blown === 0 && walls[4].counts.plasma <= 2);
+  // what it takes to turn a block to plasma: least for a kilogram of gold, but most for a block of it
+  assert.ok(ATOMISE.gold < ATOMISE.steel && ATOMISE.steel < ATOMISE.concrete && ATOMISE.concrete < ATOMISE.wood && ATOMISE.wood < ATOMISE.styrofoam);
+  assert.ok(ATOMISE.gold * materialOf("gold").mass > ATOMISE.styrofoam * materialOf("styrofoam").mass && BLAST.takes < 1 && BLAST.inside <= 1);
+  // a heavy toy is not stopped by a wall of 150: most of what it has goes on
+  const truck = shoot("dragon", "wood", 150, 0.01);
+  assert.equal(truck.end.why, "away");
+  assert.ok(truck.out && truck.out.s > 14 && truck.end.energy > 0.5 * truck.energy && truck.counts.plasma === 150);
+  // over the wall: nothing is met, and the way ends where the stage does; into the floor: that stops anything
+  const over = shoot("mosquito", "gold", 150, 0.01, 0.6), down = shoot("mosquito", "gold", 150, 0.01, -0.25);
+  assert.ok(over.hit === null && over.out === null && over.end.why === "away" && over.counts.plasma === 0);
+  assert.ok(down.hit.floor && down.end.why === "floor" && close(down.end.y, 0, 1e-9) && down.hit.x < 12 && down.end.energy === 0);
+  // where it is at any moment: on its line, never further than light would be
+  for (const t of [0, 1e-9, 1e-8, 3e-8, 1e-7]) {
+    const at = whereAt(fast, t);
+    assert.ok(at.s <= C * t + 1e-9 && at.s <= fast.end.s + 1e-9 && close(at.y, SLING.y, 1e-9));
+  }
+  assert.ok(close(whereAt(fast, 2e-8).s, 0.99 * C * 2e-8, 0.05) && whereAt(fast, 1).s === fast.end.s);
+});
+
+test("the film of a shot: so many million times slower while the toy flies, then faster and faster", () => {
+  const fast = lightShot({ toy: "mosquito", material: "gold", count: 150, power: lightPull(0.99), angle: 0 });
+  const reel = filmOf(fast);
+  assert.deepEqual(reel.parts.map((p) => p.name), ["flight", "through", "fireball"]);
+  assert.ok(close(reel.parts[0].to, 3.4, 1e-9) && close(reel.parts[0].t1, fast.hit.t, 1e-15));
+  assert.ok(close(1 / reel.rate(1), 3.4 / fast.hit.t, 1e6) && 1 / reel.rate(1) > 8e7, "eighty million times slower");
+  assert.equal(reel.at(0), 0);
+  let before = -1;
+  for (let f = 0; f <= reel.length + 1e-9; f += 0.05) {
+    const t = reel.at(f);
+    assert.ok(t > before, `time goes on at ${f.toFixed(2)} s`);
+    before = t;
+  }
+  assert.ok(close(reel.at(reel.length), reel.parts.at(-1).t1, 1e-12));
+  assert.ok(reel.rate(reel.length - 0.5) > 20 * reel.rate(1), "the end of the fireball is shown many times faster than the flight");
+  assert.equal(reel.part(1), "flight");
+  assert.equal(reel.part(reel.length - 0.1), "fireball");
+  // a wall that is left: the film ends when the fireball has got to the last block it does anything to
+  const weak = lightShot({ toy: "mosquito", material: "gold", count: 150, power: lightPull(0.01), angle: 0 });
+  const end = filmOf(weak).parts.at(-1).t1;
+  assert.ok(end >= Math.max(...weak.when) && end < 0.01, `over after ${end.toExponential(2)} s`);
+  // one that leaves nothing: until the fireball has grown past the sling
+  assert.ok(fireReach(reel.parts.at(-1).t1 - fast.blast.t, fast.blast.energy) > 12);
+  // a miss has no wall to go through
+  assert.deepEqual(filmOf(lightShot({ toy: "mosquito", material: "gold", count: 150, power: lightPull(0.01), angle: 0.6 })).parts.map((p) => p.name), ["flight", "fireball"]);
+});
+
+test("what a light-speed shot leaves of the wall is the engine's: it falls as any wall does, and the same shot does the same again", () => {
+  const run = (toy, material, count, beta) => {
+    const smash = new Smash({ toy, material, count });
+    const pull = smash.aim(lightPull(beta), 0);
+    const shot = lightShot({ toy, material, count, power: pull.power, angle: pull.angle });
+    assert.equal(smash.blast({ fate: shot.fate, kick: shot.kick, speed: shot.beta * C, energy: shot.energy, x: shot.blast.x, y: shot.blast.y }), true);
+    assert.equal(smash.blast({ fate: shot.fate, kick: shot.kick, speed: 1, energy: 1, x: 0, y: 0 }), false, "once");
+    assert.equal(smash.release(), false, "and the sling has let go");
+    const events = finish(smash);
+    const result = smash.result(), standing = smash.standing, left = smash.left;
+    smash.free();
+    return { shot, result, events, standing, left };
+  };
+  // a hundredth of light speed at gold: the block that was hit is plasma, most of the others are knocked away
+  const one = run("mosquito", "gold", 150, 0.01), again = run("mosquito", "gold", 150, 0.01);
+  assert.equal(one.shot.counts.plasma, 1);
+  assert.ok(one.result.smashed > 100 && one.result.smashed < 150, `${one.result.smashed} knocked out of place`);
+  assert.ok(one.result.hit && close(one.result.hit.energy, one.shot.energy, 1) && one.result.seconds < REST.longest);
+  assert.deepEqual([again.result.smashed, again.result.score, again.result.far], [one.result.smashed, one.result.score, one.result.far]);
+  assert.ok(one.events.some((e) => e.type === "blast") && one.events.some((e) => e.type === "knock") && one.events.at(-1).type === "rest");
+  // the shortest pull at gold: every block is nudged, none is moved, and all stand again
+  const nudge = run("mosquito", "gold", 150, 1e-4);
+  assert.equal(nudge.result.smashed, 0);
+  assert.equal(nudge.standing, 150);
+  // the same at styrofoam wrecks the wall
+  assert.ok(run("mosquito", "styrofoam", 150, 1e-4).result.smashed > 100);
+  // where nothing is left there is nothing to wait for: plasma counts where it stood, what was blown away where it came down
+  const gone = run("mosquito", "styrofoam", 150, 0.01);
+  assert.equal(gone.shot.left, 0);
+  assert.equal(gone.left, 150);
+  assert.equal(gone.result.smashed, gone.shot.counts.blown);
+  assert.ok(gone.result.seconds <= REST.quiet + 2 * REST.every + 1e-9 && gone.result.far > 20);
+});
+
 /* ------------------------------------------------------------------- the page */
 
 test("the page: nothing from another site, nothing put together as markup, both languages complete", () => {
@@ -667,7 +863,7 @@ test("the page: nothing from another site, nothing put together as markup, both 
   const html = read("game.html"), js = read("game.js"), css = read("game.css");
   assert.ok(!/<script[^>]+src="https?:|<link[^>]+rel="(stylesheet|preload)"[^>]+href="https?:/.test(html), "no code, styles or fonts from other sites");
   assert.ok(!/cloudflareinsights/.test(html), "a game a small child plays is not counted by anyone else");
-  for (const f of ["game.js", "render.js", "sim.js", "records.js"]) {
+  for (const f of ["game.js", "render.js", "sim.js", "light.js", "records.js"]) {
     assert.ok(!/innerHTML|insertAdjacentHTML|document\.write|\bfetch\(/.test(read(f)), `${f}: nothing put together as markup, nothing fetched by hand`);
     assert.ok(!/https?:\/\//.test(read(f).replace(/\/\/[^\n]*/g, "")), `${f}: no address of another site`);
   }
@@ -690,7 +886,7 @@ test("the page: nothing from another site, nothing put together as markup, both 
   assert.equal(own.length, html.match(/data-t="/g).length);
   for (const [, key, text] of own) assert.equal(text, words[key], `the page's own text for ${key}`);
   assert.match(js, /rankings\.finish\(mine/, "a finished smash goes to the rankings without a button");
-  assert.match(js, /if \(itself\) [^;]*;\s+else if \(result\.score < 1\)[^;]*;\s+else \{[^}]*rankings\.finish\(mine/s, "but not one that played itself, nor one that moved nothing");
+  assert.match(js, /if \(itself\) [^;]*;\s+else if \(result\.light\) [^;]*;\s+else if \(result\.score < 1\)[^;]*;\s+else \{[^}]*rankings\.finish\(mine/s, "but not one that played itself, nor a shot with the light-speed sling, nor one that moved nothing");
   assert.ok(!/btn-save/.test(js + html));
   assert.match(js, /query\.has\("demo"\)/, "?demo plays smash after smash hands-free");
   assert.ok(html.indexOf('id="btn-name"') < html.indexOf('id="result"'), "the name is there before the first smash");
@@ -700,10 +896,10 @@ test("the page: nothing from another site, nothing put together as markup, both 
   // The four boxes of the plan's flow, in the order the plan had them.
   assert.deepEqual([...html.matchAll(/data-step="(\w+)"/g)].map((m) => m[1]), ["toy", "blocks", "build", "smash"]);
   // The toys are the family's own, under names of the game's own: no maker's and no character's name is written anywhere.
-  const said = (html + js + css + read("records.js") + read("render.js") + read("sim.js")).replace(/shantell/gi, "");
+  const said = (html + js + css + read("records.js") + read("render.js") + read("sim.js") + read("light.js")).replace(/shantell/gi, "");
   assert.ok(!/hot ?wheels|mattel|\bsonic\b|shadow the|hedgehog|batman|\bdc\b|sega|nintendo|lego/i.test(said)); // "sonic" as a word of its own: supersonic and hypersonic are speeds
   const seen = {};
-  for (const f of ["sim.js", "render.js", "records.js", "game.js"])
+  for (const f of ["sim.js", "light.js", "render.js", "records.js", "game.js"])
     for (const m of read(f).matchAll(/from "(\.[^"]+)"/g)) {
       // one query per file, so a module is never loaded twice under two addresses
       const [file, query] = m[1].split("?");
@@ -726,7 +922,7 @@ test("what the game ships with is all there: the toys' pictures, the materials, 
       const file = `art/${name}${part}.webp`;
       assert.ok(existsSync(at(file)) && statSync(at(file)).size < 200_000, file);
     }
-  for (const file of ["lib/three.bundle.js", "lib/physics.bundle.js", "lib/THREE-LICENSE.txt", "lib/RAPIER-LICENSE.txt", "lib/three.bundle.js.LEGAL.txt", "lib/build.mjs", "package.json", "README.md"]) assert.ok(existsSync(at(file)), file);
+  for (const file of ["lib/three.bundle.js", "lib/physics.bundle.js", "lib/THREE-LICENSE.txt", "lib/RAPIER-LICENSE.txt", "lib/three.bundle.js.LEGAL.txt", "lib/build.mjs", "package.json", "README.md", "light.js"]) assert.ok(existsSync(at(file)), file);
   // Rapier's WebAssembly, both builds, named in the script that loads them
   const loader = readFileSync(at("lib/physics.bundle.js"), "utf8");
   const wasm = [...loader.matchAll(/"\.\/(rapier2d[\w.-]*\.wasm)"/g)].map((m) => m[1]);

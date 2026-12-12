@@ -960,7 +960,7 @@ legend,
   }
   .toys .row button {
     flex: 0 0 auto;
-    width: min(18%, 54px);
+    width: min(15%, 54px);
   }
   #count {
     height: 30px;
@@ -1009,7 +1009,7 @@ legend,
   }
   .toys .row button {
     flex: 0 0 auto;
-    width: min(18%, 62px);
+    width: min(15%, 62px);
   }
   .facts {
     margin-top: 3px;
@@ -1071,7 +1071,7 @@ legend,
     font-size: 22px;
   }
   .toys .row button {
-    width: min(16%, 52px);
+    width: min(14.5%, 52px);
   }
   .stuff .row i {
     width: min(100%, 40px);
@@ -1210,7 +1210,7 @@ legend,
   }
   #plan .toys .row button {
     flex: 0 0 auto;
-    width: min(18.6%, 48px);
+    width: min(15.2%, 48px);
   }
   #plan .facts {
     margin-top: 2px;
@@ -1342,6 +1342,115 @@ legend,
     font-size: 14px;
   }
 }
+/* ---------- the light-speed sling ---------- */
+/* its switch stands with the sling's place: pressed, it is filled in, and glows a little */
+.hud .reach .switch {
+  margin-right: 6px;
+  white-space: nowrap;
+}
+.switch[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 0 0 0 3px rgba(74, 126, 255, 0.38);
+}
+.switch[aria-pressed="true"]:hover {
+  background: var(--deep);
+}
+/* Its meter covers nineteen powers of ten, from a car crash to what the whole world uses in centuries: the colours of
+   the other one as far as they go, and beyond them the colours of things that glow. A stroke every three powers of ten. */
+.meter.light .scale {
+  --zones: linear-gradient(90deg, #de7413 0%, #d3301f 8%, #a3122e 15.8%, #7a1d8f 21%, #3b1b78 30%, #5a1fa8 42.1%, #b0127a 63.2%, #1456d8 84.2%, #8fdcff 100%);
+}
+.meter.light .scale::after {
+  background: repeating-linear-gradient(90deg, transparent 0 calc(15.789% - 1.5px), rgba(36, 64, 179, 0.55) calc(15.789% - 1.5px) 15.789%);
+}
+/* For such a shot the hall goes dark (render.js), and what is written over the picture is written in light. */
+.game.night {
+  --ink: #dfe7ff;
+  --deep: #f3f6ff;
+  --pencil: #aeb9e6;
+  --paper: #0d1436;
+  --faint: rgba(223, 231, 255, 0.25);
+  --wash: rgba(223, 231, 255, 0.12);
+}
+.game.night .chip:hover {
+  background: #1a2458;
+}
+.game.night .meter::before,
+.game.night .tag {
+  background: rgba(11, 16, 48, 0.72);
+}
+.game.night .meter .read b,
+.game.night .pow {
+  color: #fff;
+}
+.game.night .meter .scale::after {
+  background: repeating-linear-gradient(90deg, transparent 0 calc(15.789% - 1.5px), rgba(223, 231, 255, 0.6) calc(15.789% - 1.5px) 15.789%);
+}
+/* the story of the shot, a line at a time */
+.hud .caption {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  margin: 0 0 2px;
+  max-width: 34ch;
+  font-size: 18px;
+  font-weight: 750;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.hud .caption[hidden] {
+  display: none;
+}
+@media (orientation: landscape) and (min-width: 620px) {
+  .hud .caption {
+    grid-row: 2;
+    grid-column: 2;
+    align-self: end;
+    justify-self: end;
+    max-width: 30ch;
+    margin: 0 6px 4px 0;
+    text-align: right;
+  }
+}
+/* What a light-speed shot is measured in stands under its number: it is long, in German above all. */
+#result.light .score span {
+  display: block;
+}
+/* On a phone held sideways the result has no room for its sentences under the numbers. Those of a light-speed shot are
+   what there is to learn from it, and the stage beside it is mostly empty by then: so they stand beside the numbers. */
+@media (orientation: landscape) and (max-height: 480px) {
+  #result.light {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.35fr);
+    width: min(800px, 100% - 16px);
+  }
+  #result.light .numbers,
+  #result.light .status,
+  #result.light .go {
+    grid-column: 1 / 3;
+  }
+  #result.light .score span {
+    display: inline;
+  }
+  #result.light .lesson {
+    display: block;
+    grid-column: 3;
+    grid-row: 1 / 6;
+    align-self: center;
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.27;
+  }
+}
+/* the moment a fireball fills the picture */
+.flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .meter.top .read b,
   .pow {

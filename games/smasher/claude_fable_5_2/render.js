@@ -8,14 +8,23 @@
 // real: the toys, which are photos of the real ones raised into a relief, and
 // the blocks, lit and shadowed as the materials they are made of.
 //
+// For a shot with the light-speed sling the hall goes dark, as it would for
+// a camera that takes a hundred million pictures a second: what is seen then
+// is what glows by itself. That is drawn here too: the toy white-hot and
+// squeezed, the light it sends ahead, the fire it leaves in the air, blocks
+// that glow, and the fireball.
+//
 // Drawn with three.js (lib/three.bundle.js). Nothing here decides anything:
 // the rules and the physics are in sim.js, and this file shows what they say.
 import * as THREE from "./lib/three.bundle.js?v=1";
-import { BLOCK, SLING, TOYS, MATERIALS } from "./sim.js?v=4";
+import { BLOCK, SLING, TOYS, MATERIALS } from "./sim.js?v=5";
 
 /** The pen. */
 export const INK = "#2440b3";
 const PAPER = "#e8e8e3";
+/** The hall with the lights out, and its paper then. */
+const NIGHT = new THREE.Color("#0b1030"), NIGHT_PAPER = new THREE.Color("#1a2150");
+const SHEET = 0xe3e4e0;
 /** The sheet behind the blocks stands this far behind their middle, in metres. */
 const BACK = -0.62;
 /** How far the sling's two prongs stand apart, to the front and to the back. */
@@ -162,7 +171,9 @@ export class Stage {
     this.clock = 0;
     this.tempo = 1; // how fast time runs for what the stage moves by itself (dust, the sling's bands): the page slows it with the throw
 
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xcfd5e6, 0.42));
+    this.sky = new THREE.HemisphereLight(0xffffff, 0xcfd5e6, 0.42);
+    scene.add(this.sky);
+    this.dark = 0; // how dark the hall is: see night()
     const sun = (this.sun = new THREE.DirectionalLight(0xfffbf4, 3.0));
     sun.castShadow = true;
     const size = light ? 1536 : 2048;
@@ -176,6 +187,7 @@ export class Stage {
     this.#sling();
     this.#dust();
     this.#path();
+    this.#glow();
 
     this.loader = new THREE.TextureLoader();
     this.pictures = new Map(); // material id → its three textures
@@ -307,7 +319,7 @@ export class Stage {
     fibre.wrapS = fibre.wrapT = THREE.RepeatWrapping;
     fibre.repeat.set(260, 30);
     // Not the white of a new sheet: sketching paper, a shade darker, so that what is white on it (styrofoam, a highlight) still shows.
-    const paper = new THREE.MeshStandardMaterial({ color: 0xe3e4e0, map: fibre, roughness: 0.96, metalness: 0, envMapIntensity: 0.5 });
+    const paper = (this.paper = new THREE.MeshStandardMaterial({ color: SHEET, map: fibre, roughness: 0.96, metalness: 0, envMapIntensity: 0.5 }));
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(700, 80), paper);
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(150, 0, 40 + BACK);
@@ -412,7 +424,7 @@ export class Stage {
 
   #sling() {
     const wood = new THREE.MeshStandardMaterial({ color: 0x9a6a3c, roughness: 0.62, metalness: 0 });
-    const rubber = new THREE.MeshStandardMaterial({ color: 0xc23a2c, roughness: 0.55, metalness: 0 });
+    const rubber = (this.rubber = new THREE.MeshStandardMaterial({ color: 0xc23a2c, roughness: 0.55, metalness: 0 }));
     const leather = new THREE.MeshStandardMaterial({ color: 0x4a3222, roughness: 0.8, metalness: 0 });
     this.slingWood = wood;
     const group = new THREE.Group();
@@ -469,6 +481,11 @@ export class Stage {
     this.slingAt = { x: x - Math.cos(angle) * back, y: y - Math.sin(angle) * back, angle };
     this.swing = null;
   }
+  /** Strings the sling for light speed or for the speeds of this world: bands of blue light, or of red rubber. */
+  chargeSling(on) {
+    this.rubber.color.set(on ? 0x3f7bff : 0xc23a2c);
+    this.rubber.emissive.set(on ? 0x2452e6 : 0x000000);
+  }
   /** The toy has left: the pouch snaps past the fork and swings out. */
   snapSling(angle) {
     this.swing = { angle, age: 0 };
@@ -515,6 +532,7 @@ export class Stage {
     }
     if (this.wanted && this.wanted !== kind.id) return; // another toy was asked for while this one loaded
     if (this.toy) this.scene.remove(this.toy);
+    figure.visible = this.toy?.visible ?? true;
     this.toy = figure;
     this.toyKind = kind;
     this.strung = clamp((kind.mass / 40) ** 0.22, 1, 3); // a heavier toy, more bands
@@ -583,17 +601,35 @@ export class Stage {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = true;
     mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ map: picture, alphaTest: 0.5, side: THREE.DoubleSide });
-    const figure = new THREE.Group();
-    figure.add(mesh);
+    // The figure lies along the way it flies, so that it can be squeezed along that way (placeToy); in it the toy is turned to how it lies.
+    const figure = new THREE.Group(), lying = new THREE.Group();
+    lying.add(mesh);
+    figure.add(lying);
     return figure;
   }
 
-  /** Puts the toy where it is: its middle, the angle it lies at, and how far it leans out of the sheet (drawing only). */
-  placeToy(x, y, angle, lean = 0) {
+  /**
+   * Puts the toy where it is: its middle, the angle it lies at, and how far it leans out of the sheet
+   * (drawing only). Near the speed of light a thing is shorter along its way than it is at rest:
+   * `squeeze` is the part of its length that is left, `along` the direction of its flight.
+   */
+  placeToy(x, y, angle, lean = 0, squeeze = 1, along = 0) {
     if (!this.toy) return;
+    const lying = this.toy.children[0];
     this.toy.position.set(x, y, 0);
-    this.toy.rotation.set(0, 0, angle);
-    this.toy.children[0].rotation.set(0, lean, 0);
+    this.toy.rotation.set(0, 0, squeeze < 1 ? along : angle);
+    this.toy.scale.set(squeeze, 1, 1);
+    lying.rotation.set(0, 0, squeeze < 1 ? angle - along : 0);
+    lying.children[0].rotation.set(0, lean, 0);
+  }
+  /** Shows the toy or not: after a shot with the light-speed sling there is none. */
+  hideToy(hidden) {
+    if (this.toy) this.toy.visible = !hidden;
+  }
+  /** How hot the toy glows, 0 to 1. Its picture is its own light then, as much brighter as it is hotter. */
+  glowToy(heat) {
+    const material = this.toy?.children[0].children[0].material;
+    if (material) material.emissiveIntensity = 0.3 + 3.2 * clamp(heat, 0, 1);
   }
 
   /* ------------------------------------------------------------ the blocks */
@@ -634,12 +670,17 @@ export class Stage {
     if (this.blockMaterial) return this.blockMaterial;
     const material = (this.blockMaterial = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }));
     // Every block shows another part of its material's picture: a block-sized cut-out, moved by `aPatch`.
+    // And a block can glow: `aHeat` is how hot it is, from 0 (not at all) through red to white at 1.
     material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying float vHeat;")
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance += mix(vec3(1.0, 0.2, 0.02), vec3(1.0, 0.94, 0.82), smoothstep(0.3, 1.0, vHeat)) * vHeat * vHeat * 5.0;");
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec2 aPatch;")
+        .replace("#include <common>", "#include <common>\nattribute vec2 aPatch;\nattribute float aHeat;\nvarying float vHeat;")
         .replace(
           "#include <uv_vertex>",
           `#include <uv_vertex>
+  vHeat = aHeat;
 #ifdef USE_MAP
   vMapUv += aPatch;
 #endif
@@ -679,6 +720,7 @@ export class Stage {
         uv.setXY(i, uv.getX(i) * 0.5 + side[0], uv.getY(i) * 0.5 + side[1]);
       }
       geometry.setAttribute("aPatch", new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * 2), 2));
+      geometry.setAttribute("aHeat", new THREE.InstancedBufferAttribute(new Float32Array(this.capacity), 1).setUsage(THREE.DynamicDrawUsage));
       const blocks = (this.blocks = new THREE.InstancedMesh(geometry, this.#blockMaterial(), this.capacity));
       blocks.castShadow = blocks.receiveShadow = true;
       blocks.frustumCulled = false;
@@ -695,7 +737,18 @@ export class Stage {
       this.depth[i] = (rnd() - 0.5) * 0.028;
     }
     patch.needsUpdate = true;
+    this.heatBlocks(null);
     this.#dress();
+  }
+  /** How hot every block is, 0 to 1, as one number per block; null for a wall that is cold. */
+  heatBlocks(heat) {
+    const glow = this.blocks?.geometry.attributes.aHeat;
+    if (!glow) return;
+    if (heat) glow.array.set(heat.subarray(0, Math.min(heat.length, glow.array.length)));
+    else if (this.hot) glow.array.fill(0);
+    else return;
+    this.hot = !!heat;
+    glow.needsUpdate = true;
   }
 
   /** Gives every block its shade: none is quite the colour of the next. */
@@ -869,6 +922,176 @@ export class Stage {
       set.points.geometry.setDrawRange(0, n);
       position.needsUpdate = colour.needsUpdate = look.needsUpdate = true;
     }
+  }
+
+  /* ------------------------------------------- what glows in a light-speed shot */
+
+  #glow() {
+    const scene = this.scene;
+    const lit = (extra) => ({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, ...extra });
+    // Fire: discs, each a fireball seen from the side. Its rim is the front it pushes before it; inside it is hot, and whiter the hotter.
+    const MOST = (this.fireMost = 420);
+    const disc = new THREE.PlaneGeometry(2, 2);
+    disc.setAttribute("aGlow", new THREE.InstancedBufferAttribute(new Float32Array(MOST * 3), 3).setUsage(THREE.DynamicDrawUsage)); // how bright, how hot, how much of a rim
+    const fire = (this.fire = new THREE.InstancedMesh(
+      disc,
+      new THREE.ShaderMaterial(
+        lit({
+          vertexShader: `attribute vec3 aGlow; varying vec2 vAt; varying vec3 vGlow;
+            void main() { vAt = position.xy; vGlow = aGlow; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `varying vec2 vAt; varying vec3 vGlow;
+            void main() {
+              float d = length(vAt);
+              if (d > 1.0) discard;
+              float rim = smoothstep(0.78, 0.95, d) * (1.0 - smoothstep(0.95, 1.0, d)) * vGlow.z;
+              float core = 1.0 - d * d;
+              vec3 colour = mix(vec3(1.0, 0.34, 0.07), vec3(0.6, 0.77, 1.0), vGlow.y);
+              gl_FragColor = vec4(colour * (0.3 + 0.4 * core + 0.9 * rim) + vec3(core * core * core) * (0.25 + 0.55 * vGlow.y), vGlow.x);
+              #include <colorspace_fragment>
+            }`,
+        }),
+      ),
+      MOST,
+    ));
+    fire.count = 0;
+    fire.frustumCulled = false;
+    fire.renderOrder = 7;
+    // The light of the moment the sling let go: a thin ring that grows at the speed of light, and is as thin however large it has grown.
+    const ring = (this.ring = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial(
+        lit({
+          uniforms: { uGlow: { value: 0 }, uThin: { value: 0.01 } },
+          vertexShader: `varying vec2 vAt; void main() { vAt = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `varying vec2 vAt; uniform float uGlow; uniform float uThin;
+            void main() {
+              float off = abs(length(vAt) - (1.0 - uThin)) / uThin;
+              if (off > 1.0) discard;
+              gl_FragColor = vec4(1.0, 0.95, 0.8, (1.0 - off * off) * uGlow);
+              #include <colorspace_fragment>
+            }`,
+        }),
+      ),
+    ));
+    ring.visible = false;
+    ring.renderOrder = 6;
+    // What a fast toy leaves in the air behind it: a streak from the sling to where it is, brightest at its head.
+    const streak = new THREE.PlaneGeometry(1, 1);
+    streak.translate(0.5, 0, 0);
+    const trail = (this.trail = new THREE.Mesh(
+      streak,
+      new THREE.ShaderMaterial(
+        lit({
+          uniforms: { uGlow: { value: 0 }, uHot: { value: 0 } },
+          vertexShader: `varying vec2 vAt; void main() { vAt = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `varying vec2 vAt; uniform float uGlow; uniform float uHot;
+            void main() {
+              float across = 1.0 - abs(vAt.y - 0.5) * 2.0;
+              float a = across * mix(0.55, 1.0, smoothstep(0.6, 1.0, vAt.x)) * smoothstep(0.0, 0.02, vAt.x);
+              vec3 colour = mix(vec3(1.0, 0.42, 0.1), vec3(0.66, 0.8, 1.0), uHot) + vec3(across * across * 0.8);
+              gl_FragColor = vec4(colour, a * uGlow);
+              #include <colorspace_fragment>
+            }`,
+        }),
+      ),
+    ));
+    trail.visible = false;
+    trail.renderOrder = 6;
+    // And the toy's own shine.
+    const halo = (this.halo = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial(
+        lit({
+          uniforms: { uGlow: { value: 0 }, uHot: { value: 0 } },
+          vertexShader: `varying vec2 vAt; void main() { vAt = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `varying vec2 vAt; uniform float uGlow; uniform float uHot;
+            void main() {
+              float d = length(vAt);
+              if (d > 1.0) discard;
+              float a = pow(1.0 - d, 2.2);
+              gl_FragColor = vec4(mix(vec3(1.0, 0.5, 0.16), vec3(0.76, 0.86, 1.0), uHot) + vec3(a * 0.5), a * uGlow);
+              #include <colorspace_fragment>
+            }`,
+        }),
+      ),
+    ));
+    halo.visible = false;
+    halo.renderOrder = 8;
+    scene.add(fire, ring, trail, halo);
+  }
+
+  /**
+   * How dark the hall is, from 0 (the lamps are on) to 1: the paper turns the blue of a night sky, the lamps go
+   * down to a glimmer, and what is drawn on the sheet fades. What glows shows on that as it never would on white.
+   */
+  night(amount) {
+    const d = clamp(amount, 0, 1);
+    if (d === this.dark) return;
+    this.dark = d;
+    this.scene.background.set(PAPER).lerp(NIGHT, d);
+    this.paper.color.set(SHEET).lerp(NIGHT_PAPER, d);
+    this.sky.intensity = lerp(0.42, 0.12, d);
+    this.sun.intensity = lerp(3.0, 0.32, d);
+    this.scene.environmentIntensity = lerp(0.62, 0.1, d);
+    for (const strip of this.ruler.children) strip.material.opacity = 1 - 0.65 * d;
+    this.plan.material.opacity = 1 - 0.65 * d;
+  }
+  /**
+   * The fireballs: `discs` holds x, y, the radius in metres, how bright (0 to 1), how hot (0: red, 1: blue-white) and how
+   * much of a rim it has (1 for one that stands alone, less for one of a row that has grown together) for each of `count`.
+   */
+  showFire(discs, count) {
+    const fire = this.fire, n = Math.min(count, this.fireMost), m = fire.instanceMatrix.array, glow = fire.geometry.attributes.aGlow;
+    for (let i = 0; i < n; i++) {
+      const k = i * 16, d = i * 6, r = discs[d + 2];
+      m.fill(0, k, k + 16);
+      m[k] = m[k + 5] = r;
+      m[k + 10] = m[k + 15] = 1;
+      m[k + 12] = discs[d];
+      m[k + 13] = discs[d + 1];
+      m[k + 14] = 0.32;
+      glow.setXYZ(i, discs[d + 3], discs[d + 4], discs[d + 5]);
+    }
+    fire.count = n;
+    fire.instanceMatrix.needsUpdate = glow.needsUpdate = true;
+  }
+  /** The ring of light round (x, y): its radius in metres, and how bright (0 hides it). */
+  showRing(x, y, radius, bright) {
+    const ring = this.ring;
+    ring.visible = bright > 0.004 && radius > 0;
+    if (!ring.visible) return;
+    ring.position.set(x, y, 0.3);
+    ring.scale.setScalar(radius);
+    ring.material.uniforms.uGlow.value = bright;
+    ring.material.uniforms.uThin.value = clamp(Math.max(2.2 / this.view.s, 0.03) / radius, 1e-5, 0.5); // a couple of pixels wide
+  }
+  /** The streak a toy leaves in the air, from one place to another: how wide in metres, how bright, how hot. */
+  showTrail(x0, y0, x1, y1, width, bright, hot) {
+    const trail = this.trail, length = Math.hypot(x1 - x0, y1 - y0);
+    trail.visible = bright > 0.004 && length > 0.01;
+    if (!trail.visible) return;
+    trail.position.set(x0, y0, 0.31);
+    trail.rotation.z = Math.atan2(y1 - y0, x1 - x0);
+    trail.scale.set(length, width, 1);
+    trail.material.uniforms.uGlow.value = bright;
+    trail.material.uniforms.uHot.value = hot;
+  }
+  /** The toy's shine round (x, y): how far it reaches in metres, how bright, how hot. */
+  showHalo(x, y, reach, bright, hot) {
+    const halo = this.halo;
+    halo.visible = bright > 0.004;
+    if (!halo.visible) return;
+    halo.position.set(x, y, 0.33);
+    halo.scale.setScalar(reach);
+    halo.material.uniforms.uGlow.value = bright;
+    halo.material.uniforms.uHot.value = hot;
+  }
+  /** Nothing glows any more. */
+  clearGlow() {
+    this.fire.count = 0;
+    this.ring.visible = this.trail.visible = this.halo.visible = false;
+    this.glowToy(0);
+    this.heatBlocks(null);
   }
 
   /* ------------------------------------------------------- the throw's path */

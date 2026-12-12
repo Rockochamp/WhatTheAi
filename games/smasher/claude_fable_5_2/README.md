@@ -14,7 +14,10 @@ The four boxes of the plan's flow are the game.
    hero, two racers and a dragon truck. They are the photos, cut free of the
    floor they stood on and raised into a relief, so each has a front that
    catches the light and turns like a solid thing. Each weighs what the real
-   thing would: 40 kg, 100 kg, 800 and 900 kg, and five tonnes.
+   thing would: 40 kg, 100 kg, 800 and 900 kg, and five tonnes. The sixth is
+   a fat mosquito of one gram, there to show what speed alone can do: it is
+   modelled and not photographed, drawn as large as the toys, and the air
+   takes it at the size of a real one.
 2. **Set the blocks.** From 1 to 10,000, and what they are made of: styrofoam,
    wood, concrete, steel or gold. A block is a cube of 20 cm, so its material
    says what it weighs: 200 g, 3.8 kg, 19 kg, 63 kg or 154 kg.
@@ -32,7 +35,8 @@ The four boxes of the plan's flow are the game.
    more. A pull straight back goes at the middle of the wall's face; back and
    down goes higher up the wall and back and up lower. The two round buttons
    beside the count move the sling nearer to the wall or further from it,
-   from 5 to 50 metres.
+   from 5 to 50 metres. The switch next to them strings the sling for light
+   speed: see "The light-speed sling".
 
 While the sling is pulled, a meter says how hard the blow will be: the
 energy of the toy's motion, half its weight times the square of its speed.
@@ -147,7 +151,9 @@ below are all there is.
   shows times the square of its speed (drag coefficient 1.05). For steel that
   is nothing; a block of styrofoam is slowed by more than a g at 10 m/s, so
   styrofoam flutters down where wood is thrown clear. The air also carries a
-  twentieth of a styrofoam block's weight.
+  twentieth of a styrofoam block's weight. The mosquito, a gram behind a
+  square centimetre, is the toy the air stops: let go at ten times the speed
+  of sound, it is at a wall twelve metres off at under half of that.
 - **The stage ends** eight metres behind the sling, sixteen past the wall,
   and at a roof high above the picture. A block that flies off it has
   nothing left in its way, so its flight is finished on paper, with the sums
@@ -156,6 +162,78 @@ below are all there is.
   to land.
 - **The pen's dots** are the same sums in the same steps and passes, so the
   path that is drawn is the path the toy takes, to within a few millimetres.
+
+## The light-speed sling
+
+A switch beside the sling's place (`Light speed`) strings it with bands of
+light, and then the pull says which part of the speed of light the toy
+leaves at: 0.01 % at the shortest pull (30 km a second, about as fast as the
+Earth goes round the Sun), 99.9999 % at the full one, and every equal length
+of pull multiplies the energy by the same number. Half the pull is 3 % of
+light speed. The throw is a straight line: in forty billionths of a second
+nothing falls.
+
+The meter gets a scale of its own, nineteen powers of ten long, and compares
+with electricity instead of traffic: a mosquito of one gram at 99 % of light
+speed carries 5.5 × 10¹⁴ J, as much as all of Switzerland uses as
+electricity in 23 hours (58.0 TWh in 2025, Swiss Federal Office of Energy);
+the truck at the full pull, as much energy as the whole world uses in 536
+years (592 EJ in 2024, Energy Institute). The energy is (γ − 1)·m·c², with
+γ = 1/√(1 − β²): up to a tenth of light speed that is the ½·m·v² of the
+other sling, and towards light speed it grows without end, which is why
+nothing that weighs anything gets there.
+
+Such a shot is at the wall before a block can move, so it is not the
+engine's. `light.js` works it out on paper, and the page shows it as a film:
+
+- **Slowed down** by as much as it takes to see the toy fly: twelve metres
+  in a little over four seconds, which near light speed is a hundred million
+  times slower than life. A stopwatch counts billionths of a second.
+- **The hall goes dark**, as it would for a camera that fast, and what is
+  seen is what glows by itself.
+- **The toy is squeezed** along its way by the factor γ, as things near
+  light speed are: seven times shorter at 99 %. The pen says how much. (This
+  is where a thing is at one moment, not what a camera would photograph of
+  it.)
+- **A ring of light** leaves the sling with the toy and grows at the speed
+  of light: at 99 % it is hardly ahead.
+- **The air cannot get out of the way.** What the toy meets, it catches and
+  takes along, losing speed and setting heat free so that energy and
+  momentum come out right (Einstein's sums, not Newton's). It meets 1.2 kg
+  of air for every square metre of its face on every metre: a mosquito more
+  than its own weight on the way to the wall, so a slow one burns up like a
+  shooting star and arrives with two fifths of its energy. Near light speed
+  most of the air's atoms go through a thing as thin as a mosquito instead
+  of stopping in it, and those that hit, hit so hard that nuclei merge or
+  shatter: the strong nuclear force, which is quantum physics. The heat
+  stays where it was set free as far as the toy is slow, and flies on with
+  it as far as it is fast.
+- **The wall** catches the toy block by block. A gram is stopped in the
+  first block; a truck goes through a wall of 150 and takes most of its
+  energy with it, out of the hall.
+- **Heat set free that fast is a fireball**, which grows no faster than
+  light and then as a blast in air does (Taylor's law: r⁵ ∝ E·t²/ρ). A block
+  that takes up more heat than it takes to pull it apart into single atoms
+  is plasma: 1.9 MJ for a kilogram of gold, 7.4 of steel, about 30 of
+  concrete, 54 of wood, 71 of styrofoam (heats of formation of the atoms,
+  from the tables). The other blocks are pushed by the blast, by
+  C·√(ρ·E/r) for every square metre they show it, with C = ¼, and less
+  beyond the distance ∛(E/p) at which a blast is spent; one that would leave
+  faster than ten times the speed of sound is blown off the stage at once.
+- **Then time runs faster and faster**, and what is left of the wall is
+  handed to the engine with the pushes it got (`Smash.blast`), and falls as
+  any wall falls. Where nothing is left, the fireball fills the picture.
+
+All of this is rules of thumb: good for which of ten it is, not for the
+second digit. Nobody has thrown a gram at a wall at this speed. The result
+says so, and such a shot is not ranked. What it shows in numbers: the speed,
+the energy and what else is as much, how long the toy took to the wall, and
+how many blocks are plasma, blown away, or still in place.
+
+With the mosquito: at the shortest pull it nudges a wall of 150 gold blocks
+and moves none; at 1 % of light speed it turns the block it hits to plasma
+and knocks most of the others away; at 99 % nothing is left of that wall,
+whatever it is made of.
 
 ## The points
 
@@ -173,17 +251,20 @@ Add `?demo` to the address and the page builds a wall, pulls the sling and
 lets go, over and over, each time with another toy and another wall. Nothing
 of it is saved. `?demo&toy=hero&material=steel&n=40&kmh=6174` begins with that one, thrown
 at that speed (the speed of sound unless it is said); without `demo`, the
-first three set the plan the page opens with.
+first three set the plan the page opens with. `?demo&light=0.99` shoots with
+the light-speed sling instead, at that part of light speed; `?light` alone
+opens the page with that sling strung.
 
 ## Files
 
 | File | What it does |
 | --- | --- |
 | `sim.js` | The rules and the physics without drawing: materials, toys, the wall, the sling, the air, one smash from the pull to the last block at rest, and what it is worth. Runs in Node as it does on the page. |
-| `render.js` | The picture, with three.js: the paper and what the pen draws on it, the sling, the toys as reliefs of their photos, the blocks, dust and sparks, the camera. |
-| `game.js` | The page: the plan, the wall going up, the pull, how fast time is shown, the result, both languages, sounds, `?demo`. |
+| `light.js` | The light-speed sling, without drawing: the speed and energy a pull gives, what the air and the wall take of it, which blocks turn to plasma, are blown away or pushed, and which moment of a shot its film shows when. |
+| `render.js` | The picture, with three.js: the paper and what the pen draws on it, the sling, the toys as reliefs of their photos, the blocks, dust and sparks, the camera; and the dark hall of a light-speed shot with what glows in it. |
+| `game.js` | The page: the plan, the wall going up, the pull, how fast time is shown, the film of a light-speed shot, the result, both languages, sounds, `?demo`. |
 | `records.js` | What a smash is and how two compare. The names it offers. The player's name, the records on this device, the shared board and the rankings panel are the site's own (`/js/rankings`). The board is `smasher/claude_fable_5_2` on the site's own service (`/api`), used only on whatthe.ai. |
-| `toys.data.js` | What was measured on the toys' photos: sizes and outlines. Written by `scripts/smasher-toys.py`. |
+| `toys.data.js` | What was measured on the toys' pictures: sizes and outlines. Written by `scripts/smasher-toys.py`. |
 | `art/` | The toys (`<toy>.webp`, `<toy>-relief.png`) and the materials (`<material>.webp`, `-n.webp`, `-r.webp`: colour, fine relief, roughness). |
 | `lib/` | The two libraries, built by `lib/build.mjs`, and their licences. |
 
@@ -200,6 +281,13 @@ real walls, with the same engine and the same steps as the page.
   in this repository; the script says which part of which photo it uses, and
   no crop reaches a person. The toys keep whatever their makers printed on
   them; the game gives them names of its own.
+- **The mosquito** is the one toy that was never on the floor. It is built
+  by `scripts/smasher_mosquito.py` from a few dozen simple solids (body,
+  eye, sucking tube, two wings, six banded legs), lit as the photos are, and
+  handed over as a photo ends up: a picture on a transparent ground, and how
+  near each part of it is. `python scripts/smasher-toys.py --only mosquito`
+  makes it anew and leaves the photographed toys as they are. A photo of a
+  real one can take its place the same way the other toys came in.
 - **The materials** are computed by `scripts/smasher-textures.py`: growth
   rings, fibres and a knot for the wood, clouds of cement, sand and air holes
   for the concrete, brushing, mill scale and scratches for the steel, the
@@ -248,5 +336,11 @@ are left out because they cost more than the physics of a standing wall:
 its housekeeping after every step, which asks about each body in turn, and
 any change to the unit of length the engine works in, which makes it look
 for contacts between blocks that are nowhere near each other.
+
+The film of a light-speed shot costs no physics at all: it is drawn from a
+few dozen numbers. Its fireballs are drawn over each other, and a phone has
+to fill each of them in, so of a row that has grown together only every so
+many are drawn: never more than a few over any one place, however large
+they get. What is left of the wall afterwards is a smash like any other.
 
 English and German, chosen from the browser and switchable.
