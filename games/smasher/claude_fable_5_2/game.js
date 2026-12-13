@@ -5,7 +5,8 @@
 import { prefs, runId, clamp, Sound } from "../../../js/fable/kit.js?v=1";
 import { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, STAGE, DISTANCE, SOUND, HYPERSONIC, BLOCK, wallOf, wallStart, launchSpeed, pullFor, energyOf, flightPath, aimAt, toyOf, materialOf, clampAngle, poseOf } from "./sim.js?v=5";
 import { C, FATE, lightShot, lightSpeed, lightPull, lightEnergy, whereAt, filmOf, reachOf } from "./light.js?v=1";
-import { Stage } from "./render.js?v=5";
+import { LightSound, beats } from "./lightsound.js?v=1";
+import { Stage } from "./render.js?v=6";
 import { rankings, rules, makeRecord, player, WORDS } from "./records.js?v=5";
 
 const $ = (id) => document.getElementById(id);
@@ -22,7 +23,7 @@ const query = new URLSearchParams(location.search);
 const TEXT = {
   en: {
     title: "Project Smasher, Claude Fable 5.2 edition",
-    lede: "Pick a toy, say how many blocks, watch the wall go up. Then pull back and let go.",
+    lede: "Pick a toy, say how many blocks, watch the wall go up. Then aim, pull back and let go.",
     stepToy: "Pick a toy",
     stepBlocks: "Set the blocks",
     stepBuild: "Watch it build",
@@ -67,7 +68,8 @@ const TEXT = {
     blocksLeft: (n, all) => `${n === 1 ? "block" : "blocks"}, ${all}`,
     smashedSoFar: "smashed",
     hurry: coarse ? "Tap to hurry it up" : "Click or press Space to hurry it up",
-    pull: coarse ? "Pull back anywhere. A little is slow, all the way is hypersonic!" : "Drag back anywhere and let go: a little is slow, all the way is hypersonic. Or aim with the arrow keys and press Space.",
+    aimHint: coarse ? "Aim: slide the cross to where it should hit, then let go." : "Aim: click the wall where it should hit. The Up and Down keys move the cross.",
+    pull: coarse ? "Pull back and let go. A little is slow, all the way is hypersonic! A tap aims again." : "Drag back and let go: a little is slow, all the way is hypersonic. Or the Left and Right keys, then Space. A click aims again.",
     further: "Pull further",
     kmh: (v) => `${v} km/h`,
     verdicts: ["Missed. The wall never noticed.", "Not a block moved.", "A scratch.", "A dent.", "A proper hole.", "Wrecked.", "Flattened. Not a block where it stood."],
@@ -78,13 +80,14 @@ const TEXT = {
     itself: "This smash played itself. It is not saved.",
     sayPlan: "The plan. Pick a toy, the number of blocks and what they are made of.",
     sayBuild: (n) => `Building a wall of ${n}.`,
-    sayAim: "The wall stands. Pull the sling back and let go.",
+    sayAim: "The wall stands. First aim: move the cross on the wall. Then pull the sling back and let go.",
+    sayPull: "Now pull the sling back and let go.",
     sayDone: (n, all, score) => `${n} of ${all} smashed, ${score} points.`,
     tooLittle: "Less than one point: too little to rank.",
     // the light-speed sling
     light: "Light speed",
     lightLabel: "The light-speed sling",
-    pullLight: coarse ? "The light-speed sling: all the way is 99.9999 % of the speed of light." : "The light-speed sling: drag back and let go, or aim with the arrow keys and press Space. All the way is 99.9999 % of the speed of light.",
+    pullLight: coarse ? "Pull back and let go: all the way is 99.9999 % of the speed of light. A tap aims again." : "Drag back and let go, or the Left and Right keys, then Space: all the way is 99.9999 % of the speed of light. A click aims again.",
     ofLight: (pct) => `${pct} % of light speed`,
     lightUnit: "of light speed",
     kms: (v) => `${v} km a second`,
@@ -119,7 +122,7 @@ const TEXT = {
   },
   de: {
     title: "Project Smasher, Claude Fable 5.2 Edition",
-    lede: "Wähl ein Spielzeug, sag wie viele Klötze, schau der Mauer beim Wachsen zu. Dann zieh auf und lass los.",
+    lede: "Wähl ein Spielzeug, sag wie viele Klötze, schau der Mauer beim Wachsen zu. Dann ziel, zieh auf und lass los.",
     stepToy: "Spielzeug wählen",
     stepBlocks: "Klötze wählen",
     stepBuild: "Bauen lassen",
@@ -164,7 +167,8 @@ const TEXT = {
     blocksLeft: (n, all) => `${n === 1 ? "Klotz" : "Klötze"}, ${all}`,
     smashedSoFar: "umgehauen",
     hurry: coarse ? "Tippen, dann geht es schneller" : "Klicken oder Leertaste, dann geht es schneller",
-    pull: coarse ? "Irgendwo aufziehen. Wenig ist langsam, ganz durch ist Hyperschall!" : "Irgendwo aufziehen und loslassen: wenig ist langsam, ganz durch ist Hyperschall. Oder mit den Pfeiltasten zielen und die Leertaste drücken.",
+    aimHint: coarse ? "Zielen: Schieb das Kreuz dorthin, wo es treffen soll, und lass los." : "Zielen: Klick an die Mauer, wo es treffen soll. Die Pfeiltasten hoch und runter bewegen das Kreuz.",
+    pull: coarse ? "Aufziehen und loslassen. Wenig ist langsam, ganz durch ist Hyperschall! Antippen zielt neu." : "Aufziehen und loslassen: wenig ist langsam, ganz durch ist Hyperschall. Oder die Pfeiltasten links und rechts, dann die Leertaste. Ein Klick zielt neu.",
     further: "Weiter aufziehen",
     kmh: (v) => `${v} km/h`,
     verdicts: ["Daneben. Die Mauer hat nichts gemerkt.", "Kein Klotz hat sich bewegt.", "Ein Kratzer.", "Eine Delle.", "Ein ordentliches Loch.", "Zertrümmert.", "Dem Erdboden gleich. Kein Klotz steht, wo er stand."],
@@ -175,12 +179,13 @@ const TEXT = {
     itself: "Dieser Smash hat sich selbst gespielt. Er wird nicht gespeichert.",
     sayPlan: "Der Plan. Wähl ein Spielzeug, die Anzahl Klötze und woraus sie sind.",
     sayBuild: (n) => `Eine Mauer aus ${n} wird gebaut.`,
-    sayAim: "Die Mauer steht. Zieh die Schleuder auf und lass los.",
+    sayAim: "Die Mauer steht. Erst zielen: das Kreuz auf der Mauer verschieben. Dann die Schleuder aufziehen und loslassen.",
+    sayPull: "Jetzt die Schleuder aufziehen und loslassen.",
     sayDone: (n, all, score) => `${n} von ${all} umgehauen, ${score} Punkte.`,
     tooLittle: "Weniger als ein Punkt: zu wenig für die Rangliste.",
     light: "Lichttempo",
     lightLabel: "Die Lichtschleuder",
-    pullLight: coarse ? "Die Lichtschleuder: ganz durchgezogen sind es 99.9999 % der Lichtgeschwindigkeit." : "Die Lichtschleuder: aufziehen und loslassen, oder mit den Pfeiltasten zielen und die Leertaste drücken. Ganz durchgezogen sind es 99.9999 % der Lichtgeschwindigkeit.",
+    pullLight: coarse ? "Aufziehen und loslassen: ganz durchgezogen sind es 99.9999 % der Lichtgeschwindigkeit. Antippen zielt neu." : "Aufziehen und loslassen, oder die Pfeiltasten links und rechts, dann die Leertaste: ganz durchgezogen sind es 99.9999 % der Lichtgeschwindigkeit. Ein Klick zielt neu.",
     ofLight: (pct) => `${pct} % der Lichtgeschwindigkeit`,
     lightUnit: "der Lichtgeschwindigkeit",
     kms: (v) => `${v} km pro Sekunde`,
@@ -364,6 +369,7 @@ function setState(next) {
   $("result").hidden = next !== "done";
   $("hud").hidden = !["build", "aim", "throw"].includes(next);
   $("tag").hidden = next !== "aim";
+  $("cross").hidden = $("step").hidden = next !== "aim";
   $("meter").hidden = next !== "aim" && next !== "throw";
   $("reach").hidden = next !== "aim" || itself;
   if (next !== "throw") $("pow").hidden = $("caption").hidden = true;
@@ -447,17 +453,6 @@ const sfx = {
     sound.noise({ dur: 1.5, gain: 0.3, freq: 260, to: 45, type: "lowpass", at: later(0.07) });
     sound.tone({ freq: 46, to: 24, dur: 1.3, type: "sine", gain: 0.34, at: later(0.07) });
   },
-  /** The light-speed sling lets go: its bands sing up out of hearing. */
-  zap() {
-    sound.tone({ freq: 240, to: 5200, dur: 0.22, type: "sawtooth", gain: 0.1 });
-    sound.noise({ dur: 0.12, gain: 0.22, freq: 5200, type: "highpass" });
-  },
-  /** A fireball: a crack, and a roll that is deeper and longer the larger it is (0 to 1). */
-  fireball(size) {
-    sound.noise({ dur: 0.1, gain: 0.3, freq: 2800, type: "highpass" });
-    sound.noise({ dur: 0.8 + 2.2 * size, gain: 0.22 + 0.14 * size, freq: 380, to: 40, type: "lowpass" });
-    sound.tone({ freq: 62, to: 22, dur: 0.9 + 2 * size, type: "sine", gain: 0.3 + 0.1 * size });
-  },
   result(good) {
     const notes = good > 0.6 ? [392, 523, 659, 784] : good > 0 ? [392, 494, 587] : [330, 262];
     notes.forEach((freq, i) => sound.tone({ freq, dur: 0.2, type: "triangle", gain: 0.1, at: later(i * 0.11) }));
@@ -469,6 +464,9 @@ function showSound() {
 }
 sound.muted = store.get("muted") === "1";
 const wake = () => sound.unlock();
+// A light-speed shot has sounds of its own (lightsound.js): they play into the same output, so the switch is theirs too.
+let thunder = null;
+const loud = () => (sound.ready ? (thunder ??= new LightSound(sound.ctx, sound.fx, sound.noiseBuffer)) : null);
 
 // ---------- the plan sheet ----------
 function buildSheet() {
@@ -659,6 +657,7 @@ function hurry() {
   else if (state === "throw" && (hitAt || film) && !hurried) {
     hurried = true;
     sfx.tap();
+    if (film && !film.fired) thunder?.hush(); // what sounds under the slow flight was made for its length
   }
 }
 function tickBuild(dt) {
@@ -692,11 +691,47 @@ function tickBuild(dt) {
 }
 
 // ---------- aiming ----------
-const pulling = { on: false, id: null, x: 0, y: 0, power: 0, angle: 0.35, creaked: 0 };
+// A throw takes two steps, so that each can be done with care. First where the toy is to hit: a cross on the wall's
+// face, which the finger moves up and down while the picture shows the wall as large as it gets. Then how hard: the
+// pull, whose length alone counts, with the whole way from the sling to the wall in the picture. Whatever the pull,
+// the sling leans as it takes to meet the cross. A tap goes back to the first step.
+const pulling = { on: false, id: null, x: 0, y: 0, moved: 0, power: 0, angle: 0.35, creaked: 0 };
+/** Where the cross stands, as a part of the wall's height (it is kept from one wall to the next), and the finger that moves it. */
+const sight = { step: 1, part: 0.5, on: false, id: null, fromY: 0, from: 0 };
+/** As far above the floor as the cross goes: over the wall's top by a quarter of its height, for a throw that is to come down on it. */
+const sightTop = () => smash.wall.height + Math.max(0.6, 0.25 * smash.wall.height);
+/** The height the cross stands at, in metres. */
+const sightY = () => clamp(sight.part * smash.wall.height, 0.1, sightTop());
+/** The elevation of a straight line from the sling's fork to the wall's face at this height. */
+const straightAt = (y) => clampAngle(Math.atan2(y - SLING.y, smash.wallX + 0.05 - SLING.x));
+/**
+ * The elevation a pull of this length takes to meet the cross: a fast throw flies level and a slow one has to be
+ * lobbed. Where the pull does not reach that far, it is the throw that gets furthest; and at light speed nothing
+ * has the time to fall, so it is a straight line.
+ */
+function angleFor(power) {
+  if (light.on || power < SLING.least) return straightAt(sightY());
+  return aimAt(smash.toyKind, smash.wallX + 0.05, sightY(), clamp(power, SLING.least, 1)) ?? 0.62;
+}
+/** Puts the cross at this height, and the sling with it. */
+function setSight(y) {
+  sight.part = clamp(y, 0.1, sightTop()) / smash.wall.height;
+  setPull(pulling.power, angleFor(pulling.power));
+}
+/** Which of the two steps it is: 1, the cross; 2, the pull. */
+function setStep(step) {
+  if (sight.step !== step && step === 2 && state === "aim") say(t("sayPull"));
+  sight.step = step;
+  game.dataset.aim = String(step);
+  $("step").textContent = String(step);
+  if (state === "aim") $("hint").textContent = stepHint();
+}
 function startAim() {
   setState("aim");
-  smash.aim(0, 0.35);
-  Object.assign(pulling, { on: false, power: 0, angle: 0.35 });
+  Object.assign(pulling, { on: false, power: 0 });
+  sight.on = false;
+  setStep(itself ? 2 : 1);
+  setPull(0, angleFor(0));
   showLight();
   showHud();
   showReach();
@@ -723,8 +758,8 @@ function moveSling(step) {
   smash = new Smash({ toy: plan.toy, material: plan.material, count: plan.count, distance: plan.distance });
   wall = smash.wall;
   wallX = smash.wallX;
-  smash.aim(0, 0.35);
-  Object.assign(pulling, { power: 0, angle: 0.35 });
+  pulling.power = 0;
+  setPull(0, angleFor(0));
   drawPlan();
   showReach();
   showMeter(0);
@@ -756,14 +791,17 @@ function showLight() {
   shownMeter = "";
 }
 const pullHint = () => t(light.on ? "pullLight" : "pull");
+/** What the step that it is asks for. */
+const stepHint = () => (sight.step === 1 ? t("aimHint") : pullHint());
 /** Takes the light-speed sling, or the other one again. */
 function setLight(on) {
   if (state !== "aim" || itself || pulling.on) return;
   light.on = on;
-  setPull(0, 0.35);
+  pulling.power = 0;
+  setPull(0, angleFor(0));
   showLight();
   showMeter(0);
-  $("hint").textContent = pullHint();
+  $("hint").textContent = stepHint();
 }
 function setPull(power, angle) {
   const allowed = smash.aim(power, angle);
@@ -796,30 +834,23 @@ function letGo() {
   setState("throw");
   showHud();
 }
-/**
- * The elevation a pull of this length asks for. A pull straight back is a throw at the middle of the wall's
- * face, however hard: a fast one flies level and a slow one has to be lobbed, and the sling leans as that
- * takes. `lean` is how far the finger strays from straight back, in radians: back and down is higher up the
- * wall, back and up lower, and an eighth of a turn reaches its top or its foot. Further down than that goes
- * over the wall. Where the pull does not reach that far, it is the throw that gets furthest.
- */
-function aimFor(power, lean) {
-  const high = smash.wall.height, middle = Math.max(0.15, high / 2), part = lean / (Math.PI / 4);
-  const y = part > 1 ? high + (part - 1) * 8 : part > 0 ? middle + part * Math.max(0, high - 0.05 - middle) : middle + Math.max(part, -1) * (middle - 0.1);
-  if (light.on) return straightAt(y); // at light speed nothing has the time to fall
-  return aimAt(smash.toyKind, smash.wallX + 0.05, y, clamp(power, SLING.least, 1)) ?? 0.62;
-}
-/** The elevation of a straight line from the sling's fork to the wall's face at this height. */
-const straightAt = (y) => clampAngle(Math.atan2(y - SLING.y, smash.wallX + 0.05 - SLING.x));
-/** The keyboard's aim: the first key sets a throw that meets the wall, the arrows change it. */
-function keyAim(dPower, dAngle) {
+/** The keyboard's pull: the first key sets a throw that gets to the wall (half the speed of sound, or a hundredth of light's), the next ones pull further or less far. */
+function keyPull(dPower) {
   if (state !== "aim") return;
-  if (pulling.power < SLING.least) {
-    const kind = smash.toyKind, y = Math.max(0.15, smash.wall.height * 0.55);
-    const power = light.on ? lightPull(0.01) : pullFor(SOUND / 2);
-    const angle = light.on ? straightAt(y) : (aimAt(kind, smash.wallX + 0.05, y, power) ?? 0.5);
-    setPull(power, angle);
-  } else setPull(clamp(pulling.power + dPower, SLING.least, 1), pulling.angle + dAngle);
+  setStep(2);
+  const power = pulling.power < SLING.least ? (light.on ? lightPull(0.01) : pullFor(SOUND / 2)) : clamp(pulling.power + dPower, SLING.least, 1);
+  setPull(power, angleFor(power));
+}
+/** And its aim: the cross goes up or down by half a block. The sling stays as far back as the keys had pulled it. */
+function keySight(up) {
+  if (state !== "aim") return;
+  setStep(1);
+  setSight(sightY() + (up * BLOCK) / 2);
+}
+/** The wall, as large as it gets: with room before its face for the cross, and over its top for what the plan wrote there and for a cross that stands above it. */
+function wallScene() {
+  const u = clamp(Math.max(wall.height, wall.width * 0.6), 0.5, 3.2); // as large as the plan's writing is (render.js)
+  return { x0: wallX - Math.max(1.5, 0.5 * wall.width), x1: wallX + wall.width + (stage.planReach?.right ?? 0.5) + 0.2, y0: -0.25, y1: Math.max(sightTop() + 0.5, wall.height + 0.9 * u + 0.5) };
 }
 /** The pen draws a throw as far as the wall: its last stroke ends on the wall's face, or on its top. A throw that clears the wall is drawn to its end. */
 function untilWall(path) {
@@ -864,7 +895,48 @@ function tickAim(dt) {
     tag.style.transform = `translate(${Math.round(clamp(at.x - 40, 6, innerWidth - tag.offsetWidth - 6))}px, ${Math.round(Math.max(120, at.y - 4))}px) translateY(-100%)`; // it stands on the toy, however many lines it has
   }
   showMeter(pulling.power);
-  stage.look(wholeScene());
+  // the cross stands on the wall's face, wherever the picture has gone to
+  const cross = stage.toScreen(smash.wallX, sightY());
+  $("cross").style.transform = `translate(${cross.x.toFixed(1)}px, ${cross.y.toFixed(1)}px)`;
+  stage.look(sight.step === 1 ? wallScene() : wholeScene());
+  showCharge(light.on && strong && sight.step === 2 ? (pulling.power - SLING.least) / (1 - SLING.least) : 0, dt);
+}
+
+// ---------- the light-speed sling, pulled ----------
+// It is no rubber band, and it shows before it has thrown anything: the further it is pulled, the darker the hall
+// gets round it, the more its bands shine, the more lightning runs along them and off the toy, and the higher it
+// hums (lightsound.js). Let off, all of that is gone again. Once it lets go, the film takes over (startFilm).
+const charge = { level: 0, bolt: 0 };
+/** How large a dot of light has to be to be seen where the picture is now: no smaller than a few pixels. */
+const dotSize = (least = 0.035) => Math.max(least, 2.8 / stage.scale);
+function showCharge(level, dt) {
+  if (!level && !charge.level) return;
+  charge.level = level;
+  if (level) loud()?.charge(level);
+  else thunder?.charge(0);
+  stage.night(0.42 * level ** 1.4);
+  stage.glowSling(level);
+  if (!level) {
+    stage.showBolts([]);
+    stage.showHalo(0, 0, 0, 0, 0);
+    return;
+  }
+  const size = Math.max(...smash.toyKind.size), x = smash.toy[0], y = smash.toy[1];
+  stage.showHalo(x, y, size * (0.55 + 0.6 * level) + 0.2, (0.25 + 0.5 * level) * (0.85 + 0.15 * Math.random()), 0.5 + 0.5 * level);
+  if (!reduced) stage.jolt((1.8 * level * level) / stage.scale); // it trembles, by a pixel or two at the most
+  // the lightning is drawn anew twenty times a second
+  charge.bolt -= dt;
+  if (charge.bolt > 0) return;
+  charge.bolt = 0.05;
+  const { tips, pouch } = stage.slingPoints, lines = [], thick = 0.012 + 0.022 * level, bright = 0.45 + 0.55 * level;
+  for (let i = 0; i < 2; i++) lines.push([tips[0][0], tips[0][1], pouch[0], pouch[1], thick, bright, 0.04 + 0.07 * level]);
+  if (!reduced)
+    for (let i = Math.floor(level * 5 + Math.random()); i > 0; i--) {
+      const turn = Math.random() * Math.PI * 2, far = size * 0.4 + (0.3 + 1.6 * level) * Math.random();
+      lines.push([x, y, x + Math.cos(turn) * far, Math.max(0.03, y + Math.sin(turn) * far), thick * 0.8, bright * 0.8, 0.2]);
+    }
+  stage.showBolts(lines);
+  if (!reduced) stage.spray(pouch[0], pouch[1], Math.round(level * 3 * Math.random()), { speed: 2 + 5 * level, size: dotSize(), span: 0.45, pull: 4 });
 }
 
 // ---------- the throw ----------
@@ -1039,6 +1111,7 @@ function damage() {
 // second. Then time is let run faster and faster, and whatever is left of the wall is handed to the engine and
 // falls as walls do. Where nothing is left, the fireball fills the picture, and then there is the result.
 const FIRES = 420; // as many fireballs as the stage draws
+const HOLD = 0.42; // for so long the film stands still before the toy arrives, in seconds
 function startFilm() {
   const pull = smash.pull, n = smash.count;
   const shot = lightShot({ toy: plan.toy, material: plan.material, count: plan.count, distance: plan.distance, power: pull.power, angle: pull.angle });
@@ -1064,15 +1137,35 @@ function startFilm() {
     chief: shot.sources.reduce((most, source) => ((source.block >= 0 || !source.span) && (!most || source.energy > most.energy) ? source : most), null), // and the largest of them, or the one on the floor
     fired: false,
     ending: null,
+    // ---- the show round it
+    size: lightMeterAt(shot.energy), // how large a thing this is, 0 to 1: for what is heard and how hard the picture shakes
+    held: false, // the film has stood still for the moment before the toy arrives,
+    hold: 0, // and for so many seconds it still does
+    flare: reduced ? 0.3 : 0.6, // how white the picture is from a flash: one as the sling lets go, one as the toy arrives
+    rumble: 0, // how much the picture still shakes from the arrival
+    struck: null, // where the toy arrived, and when: { x, y, t }
+    burst: { x: SLING.x, y: SLING.y, left: 0.3, whole: 0.3, reach: 2.2 }, // lightning that flies off a place for a moment
+    beats: [], // when the heart beats while the toy flies, in seconds of the film
+    beat: 0,
+    pulse: 0,
+    bolt: 0,
+    sparks: 0,
+    reach: 0, // how far the fire has got at the most
+    rang: false,
   };
+  const flight = film.reel.parts[0], voice = loud();
+  film.beats = beats(flight.to - flight.from);
+  charge.level = 0;
+  voice?.launch(film.size);
+  voice?.flight(flight.to - flight.from, clamp((shot.beta - 0.02) / 0.5, 0, 1));
+  if (!reduced) stage.spray(SLING.x, SLING.y, 60, { speed: 30, toward: shot.angle, spread: 0.7, size: dotSize(), span: 0.16, pull: 3 });
+  stage.jolt(9 / stage.scale);
   slow = hitAt = null;
   hurried = false;
   told = 0;
   shownSmashed = -1;
   stage.showPath(null);
   stage.snapSling(pull.angle);
-  sfx.twang(1);
-  sfx.zap();
   setState("throw");
   $("laid").textContent = "0";
   $("of").textContent = t("watch").ns;
@@ -1096,8 +1189,26 @@ function tickFilm(dt) {
   f.dusk = Math.min(1, f.dusk + dt * 2.6);
   stage.night(f.dusk * f.dusk * (3 - 2 * f.dusk));
   game.classList.toggle("night", f.dusk > 0.45);
-  stage.tempo = 0.2;
-  if (!f.ending) f.at = Math.min(reel.length, f.at + dt * (hurried ? HURRY : 1));
+  // The moment before the toy arrives the film stands still, and nothing is heard: then it arrives. (A film that is
+  // hurried along does not stop for that.)
+  let step = dt * (hurried ? HURRY : 1);
+  const arrives = reel.parts[0].to;
+  if (f.hold > 0) {
+    f.hold -= dt;
+    step = 0;
+  } else if (!f.held && reel.parts.length > 1 && f.at < arrives && f.at + step >= arrives) {
+    f.held = true;
+    if (!hurried) {
+      f.hold = HOLD;
+      f.at = arrives - 1e-4;
+      step = 0;
+      thunder?.hush();
+      stage.showBolts([]);
+    }
+  }
+  const holds = f.hold > 0;
+  stage.tempo = holds ? 0 : 0.2;
+  if (!f.ending) f.at = Math.min(reel.length, f.at + step);
   const now = (f.now = reel.at(f.at)), part = reel.part(f.at);
   const hot = clamp((shot.beta - 0.02) / 0.5, 0, 1); // how blue what glows is: red-hot for a shooting star, blue-white near light speed
 
@@ -1147,19 +1258,88 @@ function tickFilm(dt) {
     }
   }
   stage.showFire(f.discs, f.count);
+  f.reach = Math.max(f.reach, reach);
+  const dot = dotSize(), spark = [1 - 0.38 * hot, 0.62 + 0.2 * hot, 0.25 + 0.75 * hot]; // sparks are orange for a shooting star, blue-white near light speed
   if (!f.fired && part !== "flight") {
+    // ---- the toy arrives: a flash, a crack, and the picture shakes
     f.fired = true;
-    sfx.fireball(lightMeterAt(shot.energy));
-    stage.jolt(0.1);
+    f.struck = { x: here.x, y: Math.max(here.y, 0.05), t: now };
+    f.flare = reduced ? 0.35 : 0.95;
+    f.rumble = 0.5 + 0.5 * f.size;
+    f.burst = { x: f.struck.x, y: f.struck.y, left: 0.55, whole: 0.55, reach: clamp(1.2 + 6 * f.size, 1.5, 0.45 * Math.hypot(innerWidth, innerHeight) / stage.scale) };
+    loud()?.hit(f.size);
+    if (!reduced) {
+      stage.spray(f.struck.x, f.struck.y, 90 + Math.round(70 * f.size), { speed: 55, size: dot * 1.2, span: 0.3, pull: 9.81, colour: spark, within: 0.3, floor: true });
+      stage.spray(f.struck.x, f.struck.y, 40, { speed: 22, toward: shot.angle + Math.PI, spread: 1.1, size: dot * 1.6, span: 0.4, pull: 9.81, colour: [1, 1, 1], floor: true });
+    }
+  }
+  // the light of that moment: a second ring, round where the toy arrived
+  if (f.struck) {
+    const gone = C * (now - f.struck.t);
+    stage.showRing(f.struck.x, f.struck.y, gone, 0.9 * clamp(1.5 - gone / (smash.wallX + smash.wall.width + 4), 0, 1), 1);
+  }
+  // the heart that is heard while the toy flies is seen as well: the picture's edges close in with every beat
+  while (f.beat < f.beats.length && f.at >= f.beats[f.beat]) {
+    f.beat++;
+    f.pulse = 1;
+    if (!hurried) stage.jolt(2.2 / stage.scale);
+  }
+  f.pulse *= Math.exp(-dt * 6);
+  $("vignette").style.opacity = (f.dusk * (holds ? 1 : part === "flight" ? clamp(0.45 + 0.3 * (f.at / arrives) + 0.25 * f.pulse, 0, 1) : f.ending ? 0 : 0.4)).toFixed(3);
+  // the flashes die away, and so does the shaking
+  f.flare *= Math.exp(-dt * 5.5);
+  if (f.rumble > 0.02) {
+    stage.jolt((13 * f.rumble) / stage.scale);
+    f.rumble *= Math.exp(-dt * 1.6);
+  }
+  // sparks come off the toy all the way: the air it meets
+  if (there && part === "flight" && !holds && !reduced) {
+    f.sparks += dt * (14 + 30 * hot);
+    const ahead = Math.max(...kind.size) * 0.5 * Math.max(0.05, 1 / gamma);
+    for (; f.sparks >= 1; f.sparks--) stage.spray(here.x + shot.dx * ahead, here.y + shot.dy * ahead, 1, { speed: 14, toward: shot.angle + Math.PI, spread: 1.25, size: dot, span: 0.16, pull: 2, colour: spark, within: Math.max(...kind.size) * 0.3 });
+  }
+  // and lightning: off the sling as it lets go, round the toy as it flies and ahead of it to the wall at the last,
+  // off the place where it arrives, and through the fire while that is young. Drawn anew twenty times a second.
+  f.bolt -= dt;
+  f.burst.left -= dt;
+  if (f.bolt <= 0 && !holds) {
+    f.bolt = 0.05;
+    const lines = [], rnd = Math.random, thin = 2.2 / stage.scale;
+    if (f.burst.left > 0 && !reduced) {
+      const b = f.burst, fresh = b.left / b.whole;
+      for (let i = 0; i < 9; i++) {
+        const turn = rnd() * Math.PI * 2, far = b.reach * (0.35 + 0.65 * rnd());
+        lines.push([b.x, b.y, b.x + Math.cos(turn) * far, Math.max(0.03, b.y + Math.sin(turn) * far), thin * (1 + 1.5 * fresh), 0.35 + 0.65 * fresh, 0.14]);
+      }
+    }
+    if (there && part === "flight") {
+      const size = Math.max(...kind.size), near = clamp((u - 0.78) / 0.2, 0, 1);
+      for (let i = reduced ? 1 : 2 + Math.round(2 * hot); i > 0; i--) {
+        const turn = rnd() * Math.PI * 2, far = size * (0.35 + 0.7 * rnd()) + 0.15;
+        lines.push([here.x, here.y, here.x + Math.cos(turn) * far, Math.max(0.03, here.y + Math.sin(turn) * far), thin, 0.75, 0.22]);
+      }
+      // the last of the way it reaches ahead, to the wall
+      if (shot.hit && near > 0 && !reduced)
+        for (let i = 0; i < 2; i++) lines.push([here.x, here.y, smash.wallX, clamp(here.y + (rnd() - 0.5) * 2.4 * near, 0.05, smash.wall.height), thin * (1 + near), 0.35 + 0.6 * near, 0.09]);
+    } else if (f.struck && !reduced && part !== "flight") {
+      const young = clamp(1 - (f.at - arrives) / 1.6, 0, 1), far = Math.min(Math.max(reach, 0.8), 0.5 * Math.hypot(innerWidth, innerHeight) / stage.scale);
+      for (let i = Math.round(5 * young); i > 0; i--) {
+        const turn = rnd() * Math.PI * 2, r = far * (0.4 + 0.6 * rnd());
+        lines.push([f.struck.x, f.struck.y, f.struck.x + Math.cos(turn) * r, Math.max(0.03, f.struck.y + Math.sin(turn) * r), thin * 1.3, 0.4 + 0.5 * young, 0.16]);
+      }
+    }
+    stage.showBolts(lines);
   }
 
   // ---- the blocks: each as the heat reaches it
   const before = f.gone;
   while (f.next < f.order.length && shot.when[f.order[f.next]] <= now) reached(f, f.order[f.next++]);
   // a block that turns to plasma is white for a moment, and then it is not there
-  while (f.flashed < f.flashing.length && f.at - f.flashing[f.flashed + 1] > 0.14) {
-    f.place[f.flashing[f.flashed] * 3 + 1] = 1e6;
-    f.flashed += 2;
+  for (let sparked = 0; f.flashed < f.flashing.length && f.at - f.flashing[f.flashed + 1] > 0.14; f.flashed += 2) {
+    const i = f.flashing[f.flashed];
+    // (a few of them throw sparks as they go: every one of ten thousand would be more than can be drawn)
+    if (!reduced && sparked++ < 5) stage.spray(smash.home[i * 2], smash.home[i * 2 + 1], 3, { speed: 26, size: dot, span: 0.22, pull: 6, colour: spark, floor: true });
+    f.place[i * 3 + 1] = 1e6;
   }
   // and one that is blown away leaves as fast as it was sent
   for (const i of f.flying) {
@@ -1206,7 +1386,9 @@ function tickFilm(dt) {
     const whole = { x0: -1.4, x1: right + (stage.planReach?.right ?? 0.5) + 0.2, y0: -0.25, y1: Math.max(smash.wall.height + 0.9 * u0 + 0.5, SLING.y + 1.5) };
     const tall = Math.max(...kind.size) * 0.6 + 0.2;
     const beside = { x0: here.x - 1.6, x1: here.x + 2.6, y0: here.y - tall, y1: here.y + tall };
-    stage.look({ x0: whole.x0 + (beside.x0 - whole.x0) * close, x1: whole.x1 + (beside.x1 - whole.x1) * close, y0: whole.y0 + (beside.y0 - whole.y0) * close, y1: whole.y1 + (beside.y1 - whole.y1) * close });
+    // And for the moment the film stands still it leans in, towards where the toy is about to arrive.
+    const lean = holds ? 0.22 : 0, to = { x0: whole.x0 + (beside.x0 - whole.x0) * close, x1: whole.x1 + (beside.x1 - whole.x1) * close, y0: whole.y0 + (beside.y0 - whole.y0) * close, y1: whole.y1 + (beside.y1 - whole.y1) * close };
+    stage.look({ x0: to.x0 + (here.x - to.x0) * lean, x1: to.x1 + (here.x - to.x1) * lean, y0: to.y0 + (here.y - to.y0) * lean * 0.5, y1: to.y1 + (here.y - to.y1) * lean });
   } else {
     // no further back than takes in the sling and as much again beyond the wall: a fireball that outgrows that fills the picture
     const centre = shot.blast ?? shot.end, far = reach * 1.2;
@@ -1220,10 +1402,19 @@ function tickFilm(dt) {
   if (f.ending) {
     f.ending.age += dt;
     white = Math.max(white, clamp(f.ending.age / 0.35, 0, 1));
+  }
+  // where all is white, what is heard turns dull and the ears ring: once
+  if (white > 0.55 && !f.rang) {
+    f.rang = true;
+    loud()?.white(f.ending ? 2.2 : 1.5);
+  }
+  white = Math.max(white, f.flare);
+  if (f.ending) {
     if (f.ending.age > 0.95) {
       // behind the white the lamps come on again over an empty stage, and then the white lifts
-      const flash = $("flash");
-      stopLight();
+      const flash = $("flash"), burnt = f.ending.burnt;
+      stopLight(true);
+      if (burnt) stage.scorch(...burnt);
       stage.hideToy(true);
       flash.style.transition = "none";
       flash.style.opacity = reduced ? "0.85" : "1";
@@ -1246,10 +1437,17 @@ function endFilm() {
   smash.drain();
   stage.hideToy(true);
   $("tag").hidden = true;
+  // What the fire leaves on the paper: a burn round where it was, as wide as it got (within what the sheet can show),
+  // and darker the more energy there was. It stays until the next wall is built.
+  const burnt = f.struck && (shot.hit || shot.end.why !== "away") ? [at.x, Math.max(at.y, 0), clamp(0.6 * f.reach, 0.8, 7), 0.4 + 0.55 * f.size] : null;
   if (!shot.left) {
-    f.ending = { age: 0 };
+    f.ending = { age: 0, burnt };
     return;
   }
+  if (burnt) stage.scorch(...burnt);
+  stage.showBolts([]);
+  stage.showRing(0, 0, 0, 0, 1);
+  $("vignette").style.opacity = "0";
   // From here it is a smash like any other, shown as those are: slowly at first, then as fast as the eye can follow.
   ember = { discs: f.discs, count: f.count, heat: f.heat, fade: 1 };
   film = null;
@@ -1278,8 +1476,11 @@ function tickEmber(dt) {
   e.fade = Math.max(0, e.fade - dt / 1.6);
   stage.night(e.fade * e.fade);
   game.classList.toggle("night", e.fade > 0.55);
-  const dim = Math.exp(-dt * 3.2), cool = Math.exp(-dt * 1.3);
-  for (let i = 0; i < e.count; i++) e.discs[i * 6 + 3] *= dim;
+  const dim = Math.exp(-dt * 3.2), cool = Math.exp(-dt * 1.3), redden = Math.exp(-dt * 4.5);
+  for (let i = 0; i < e.count; i++) {
+    e.discs[i * 6 + 3] *= dim;
+    e.discs[i * 6 + 4] *= redden;
+  }
   for (let i = 0; i < e.heat.length; i++) e.heat[i] *= cool;
   stage.showFire(e.discs, e.count);
   stage.heatBlocks(e.heat);
@@ -1287,12 +1488,20 @@ function tickEmber(dt) {
   stage.clearGlow();
   ember = null;
 }
-/** Puts out whatever a light-speed shot left burning, turns the lamps on again and gives the sling its toy back. */
-function stopLight() {
+/**
+ * Puts out whatever a light-speed shot left burning or sounding, turns the lamps on again and gives the sling its toy
+ * back. The burn in the paper goes too, unless it is to be kept: fresh paper comes with the next wall.
+ */
+function stopLight(keep = false) {
   film = ember = shotDone = null;
+  charge.level = 0;
+  if (!keep) thunder?.stop(); // (what still rings from a shot that left nothing rings out under its result)
   stage?.clearGlow();
+  stage?.glowSling(0);
+  if (!keep) stage?.scorch(0, 0, 0, 0);
   stage?.night(0);
   stage?.hideToy(false);
+  $("vignette").style.opacity = "0";
   game.classList.remove("night");
   const flash = $("flash");
   flash.style.transition = "none";
@@ -1398,7 +1607,7 @@ function showHud() {
   } else if (state === "aim") {
     showCount(n);
     $("of").textContent = t("blocksLeft")(n, weight(smash.material.mass * n));
-    $("hint").textContent = pullHint();
+    $("hint").textContent = stepHint();
   } else if (state === "throw") {
     showCount(Math.max(0, shownSmashed));
     $("of").textContent = t("smashedSoFar");
@@ -1436,9 +1645,8 @@ function nextDemo() {
   Promise.all([stage.showToy(toy), stage.showMaterial(material)]).then(() => startBuild(1.3));
 }
 function playItself() {
-  const kind = smash.toyKind, y = Math.max(0.15, smash.wall.height * 0.6);
-  const power = light.on ? lightPull(light.demo) : pullFor(demoSpeed);
-  const angle = light.on ? straightAt(y) : (aimAt(kind, smash.wallX + 0.05, y, power) ?? 0.5);
+  sight.part = Math.max(0.15, smash.wall.height * 0.6) / smash.wall.height;
+  const power = light.on ? lightPull(light.demo) : pullFor(demoSpeed), angle = angleFor(power);
   const began = performance.now();
   const draw = () => {
     if (state !== "aim" || !itself) return;
@@ -1505,28 +1713,56 @@ function wire() {
   canvas.addEventListener("pointerdown", (e) => {
     wake();
     if (state === "build" || state === "throw") return hurry();
-    if (state !== "aim" || itself || pulling.on) return;
+    if (state !== "aim" || itself || pulling.on || sight.on) return;
     e.preventDefault();
-    Object.assign(pulling, { on: true, id: e.pointerId, x: e.clientX, y: e.clientY });
-    canvas.setPointerCapture?.(e.pointerId);
+    try {
+      canvas.setPointerCapture?.(e.pointerId);
+    } catch {
+      /* a pointer that cannot be held is followed for as long as it stays on the picture */
+    }
+    if (sight.step === 1) {
+      // The first step. Under a mouse the cross goes where the pointer is; a finger would hide it there, so it stays
+      // where it stands and goes the way the finger goes.
+      Object.assign(sight, { on: true, id: e.pointerId, fromY: e.clientY, from: sightY() });
+      if (e.pointerType === "mouse") setSight(stage.toWorld(e.clientX, e.clientY).y);
+      return;
+    }
+    // The second: a pull, from wherever the finger came down (or, if it goes nowhere, a tap: see below).
+    Object.assign(pulling, { on: true, id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 });
     game.classList.add("pulling");
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (!pulling.on || e.pointerId !== pulling.id || state !== "aim") return;
+    if (state !== "aim") return;
+    if (sight.on && e.pointerId === sight.id) return setSight(e.pointerType === "mouse" ? stage.toWorld(e.clientX, e.clientY).y : sight.from + (sight.fromY - e.clientY) / stage.scale);
+    if (!pulling.on || e.pointerId !== pulling.id) return;
     // The sling follows the finger from wherever it came down. Half of the screen's shorter side is a full pull:
     // a long way, so that the last of it is felt, and from the middle of a phone there is just room for it.
     const full = Math.min(240, Math.min(innerWidth, innerHeight) * 0.5);
     const dx = (e.clientX - pulling.x) / full, dy = (e.clientY - pulling.y) / full;
     const power = Math.hypot(dx, dy);
-    // How far back says how hard, and which way where on the wall (aimFor). A pull forward is no pull.
-    setPull(dx > 0.2 * power ? 0 : power, power < 0.02 ? pulling.angle : aimFor(power, Math.atan2(dy, -dx)));
+    pulling.moved = Math.max(pulling.moved, power * full);
+    // How far back says how hard, and nothing else: where it hits is the cross's business. A pull forward is no pull.
+    setPull(dx > 0.2 * power ? 0 : power, angleFor(power));
     $("hint").textContent = pullHint();
   });
   const up = (e) => {
+    if (sight.on && e.pointerId === sight.id) {
+      // the cross stands: on to the pull
+      sight.on = false;
+      if (e.type === "pointercancel" || state !== "aim") return;
+      sfx.tap();
+      return setStep(2);
+    }
     if (!pulling.on || e.pointerId !== pulling.id) return;
     pulling.on = false;
     game.classList.remove("pulling");
-    if (e.type === "pointercancel") return setPull(0, pulling.angle);
+    if (e.type === "pointercancel") return setPull(0, angleFor(0));
+    if (pulling.moved < 8 && state === "aim") {
+      // a tap, and no pull: the cross is to be moved again
+      setPull(0, angleFor(0));
+      sfx.tap();
+      return setStep(1);
+    }
     letGo();
   };
   canvas.addEventListener("pointerup", up);
@@ -1543,16 +1779,18 @@ function wire() {
       return hurry();
     }
     if (state === "aim" && !itself) {
-      const step = { ArrowLeft: [0.04, 0], ArrowRight: [-0.04, 0], ArrowUp: [0, 0.02], ArrowDown: [0, -0.02] }[e.key];
+      // Up and Down move the cross, Left and Right pull; Space says that the cross stands, and then lets go.
+      const step = { ArrowLeft: [keyPull, 0.04], ArrowRight: [keyPull, -0.04], ArrowUp: [keySight, 1], ArrowDown: [keySight, -1] }[e.key];
       if (step) {
         e.preventDefault();
         wake();
-        return keyAim(...step);
+        return step[0](step[1]);
       }
       if ((e.key === " " || e.key === "Enter") && !button) {
         e.preventDefault();
         wake();
-        if (pulling.power < SLING.least) return keyAim(0, 0);
+        if (sight.step === 1) return setStep(2);
+        if (pulling.power < SLING.least) return keyPull(0);
         return letGo();
       }
     }
@@ -1661,7 +1899,9 @@ window.__smasher = {
   result: () => result,
   stepCost: () => stepCost,
   tempo: () => (state === "throw" ? showing : 1),
-  film: () => (film ? { at: film.at, length: film.reel.length, part: film.reel.part(film.at), time: film.now, ending: !!film.ending } : null),
+  sight: () => ({ step: sight.step, y: sightY(), part: sight.part, power: pulling.power, angle: pulling.angle }),
+  film: () => (film ? { at: film.at, length: film.reel.length, part: film.reel.part(film.at), time: film.now, ending: !!film.ending, hold: film.hold, flare: film.flare, struck: !!film.struck } : null),
+  heard: () => thunder?.said ?? [], // which of the light-speed sounds were called for, and when by the sound's own clock
   shot: () => shotDone && { beta: shotDone.beta, energy: shotDone.energy, counts: shotDone.counts, left: shotDone.left },
   peek: (rect) => ((peek = rect), rect || measure()),
   retitle: (title) => stage.showPlan(wall, wallX, { title, width: metres(wall.width), height: metres(wall.height) }), // for the pictures the site shows of the game

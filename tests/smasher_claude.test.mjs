@@ -856,6 +856,56 @@ test("what a light-speed shot leaves of the wall is the engine's: it falls as an
   assert.ok(gone.result.seconds <= REST.quiet + 2 * REST.every + 1e-9 && gone.result.far > 20);
 });
 
+/* ---------------------------------------------- what a light-speed shot sounds like */
+
+test("the light-speed sounds: the heart beats faster towards the wall, and every cue can be given as a film gives them", async () => {
+  const { LightSound, beats } = await import(dir + "lightsound.js?v=1");
+  const times = beats(4.2);
+  assert.ok(times.length >= 5 && times[0] > 0.2 && times.at(-1) < 4.2 - 0.25, "all of them within the flight");
+  for (let i = 2; i < times.length; i++) assert.ok(times[i] - times[i - 1] < times[i - 1] - times[i - 2], "each sooner after the last than the one before");
+  assert.deepEqual(beats(0.5), [], "a flight too short for a heartbeat has none");
+  // A stand-in for the browser's sound: nodes that take any setting and can be connected to anything. What it
+  // shows is that every cue runs to its end and that they are written down in the order they were given; what
+  // they sound like only ears can say (what can be measured of them, scripts/smasher-sounds.cjs measures).
+  const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
+  let started = 0, stopped = 0;
+  const node = () => new Proxy({ connect: (to) => to, disconnect() {}, start: () => void started++, stop: () => void stopped++ }, { get: (own, key) => (key in own ? own[key] : (own[key] = param())) });
+  const ctx = new Proxy({ currentTime: 0, sampleRate: 8000, createBuffer: (channels, n) => ({ getChannelData: () => new Float32Array(n) }) }, { get: (own, key) => (key in own ? own[key] : String(key).startsWith("create") ? node : undefined) });
+  const light = new LightSound(ctx, node(), {});
+  light.real = false; // nothing to tidy up later: there is no later here
+  light.charge(0);
+  assert.deepEqual(light.said, [], "a sling that is not pulled makes no sound");
+  for (let i = 1; i <= 40; i++) {
+    ctx.currentTime += 1 / 60;
+    light.charge(i / 40);
+  }
+  assert.ok(started >= 5, "it hums");
+  light.charge(0); // let off again
+  ctx.currentTime += 1;
+  light.charge(0.7);
+  light.launch(1);
+  light.flight(4.2, 1);
+  const flying = started;
+  ctx.currentTime += 4.2;
+  light.hush();
+  assert.ok(stopped >= flying - 60, "whatever sounded is cut off");
+  ctx.currentTime += 0.42;
+  light.hit(1);
+  ctx.currentTime += 0.9;
+  light.white(2.2);
+  assert.ok(light.groups.has("hit") && light.groups.has("ring") && !light.groups.has("flight"));
+  light.stop();
+  assert.equal(light.groups.size, 0, "and then all of it");
+  assert.deepEqual(light.said.map(([cue]) => cue), ["charge", "charge", "launch", "flight", "hush", "hit", "white", "stop"]);
+  assert.deepEqual(light.said.map(([, at]) => at).slice(2), [1.667, 1.667, 5.867, 6.287, 7.187, 7.187], "each with its time");
+  // a weak shot, hurried along, and one that is aborted: no cue needs another to have come first
+  light.hit(0.1);
+  light.hush();
+  light.white(1.5);
+  light.launch(0);
+  light.stop();
+});
+
 /* ------------------------------------------------------------------- the page */
 
 test("the page: nothing from another site, nothing put together as markup, both languages complete", () => {
@@ -863,7 +913,7 @@ test("the page: nothing from another site, nothing put together as markup, both 
   const html = read("game.html"), js = read("game.js"), css = read("game.css");
   assert.ok(!/<script[^>]+src="https?:|<link[^>]+rel="(stylesheet|preload)"[^>]+href="https?:/.test(html), "no code, styles or fonts from other sites");
   assert.ok(!/cloudflareinsights/.test(html), "a game a small child plays is not counted by anyone else");
-  for (const f of ["game.js", "render.js", "sim.js", "light.js", "records.js"]) {
+  for (const f of ["game.js", "render.js", "sim.js", "light.js", "lightsound.js", "records.js"]) {
     assert.ok(!/innerHTML|insertAdjacentHTML|document\.write|\bfetch\(/.test(read(f)), `${f}: nothing put together as markup, nothing fetched by hand`);
     assert.ok(!/https?:\/\//.test(read(f).replace(/\/\/[^\n]*/g, "")), `${f}: no address of another site`);
   }
@@ -893,13 +943,19 @@ test("the page: nothing from another site, nothing put together as markup, both 
   assert.match(html, /<whattheai-shortlist class="shortlist" id="shortlist" tone="light">/);
   assert.match(html, /<whattheai-sign><\/whattheai-sign>/);
   assert.match(html, /<html lang="en">/);
+  // A throw takes two steps: the cross says where, the pull says how hard, and nothing else.
+  assert.match(html, /id="cross"[^>]*hidden/, "the cross is in the page, and hidden until the wall stands");
+  assert.match(html, /<b class="nr" id="step" hidden><\/b><span id="hint"><\/span>/, "the hint says which step it is");
+  assert.match(js, /setPull\(dx > 0\.2 \* power \? 0 : power, angleFor\(power\)\)/, "which way the finger strays while it pulls does not move the aim");
+  assert.match(js, /ArrowLeft: \[keyPull, 0\.04\], ArrowRight: \[keyPull, -0\.04\], ArrowUp: \[keySight, 1\], ArrowDown: \[keySight, -1\]/, "on a keyboard: up and down aim, left and right pull");
+  assert.match(js, /if \(pulling\.moved < 8 && state === "aim"\)/, "a tap is no pull: it goes back to the cross");
   // The four boxes of the plan's flow, in the order the plan had them.
   assert.deepEqual([...html.matchAll(/data-step="(\w+)"/g)].map((m) => m[1]), ["toy", "blocks", "build", "smash"]);
   // The toys are the family's own, under names of the game's own: no maker's and no character's name is written anywhere.
-  const said = (html + js + css + read("records.js") + read("render.js") + read("sim.js") + read("light.js")).replace(/shantell/gi, "");
+  const said = (html + js + css + read("records.js") + read("render.js") + read("sim.js") + read("light.js") + read("lightsound.js")).replace(/shantell/gi, "");
   assert.ok(!/hot ?wheels|mattel|\bsonic\b|shadow the|hedgehog|batman|\bdc\b|sega|nintendo|lego/i.test(said)); // "sonic" as a word of its own: supersonic and hypersonic are speeds
   const seen = {};
-  for (const f of ["sim.js", "light.js", "render.js", "records.js", "game.js"])
+  for (const f of ["sim.js", "light.js", "lightsound.js", "render.js", "records.js", "game.js"])
     for (const m of read(f).matchAll(/from "(\.[^"]+)"/g)) {
       // one query per file, so a module is never loaded twice under two addresses
       const [file, query] = m[1].split("?");
@@ -922,7 +978,7 @@ test("what the game ships with is all there: the toys' pictures, the materials, 
       const file = `art/${name}${part}.webp`;
       assert.ok(existsSync(at(file)) && statSync(at(file)).size < 200_000, file);
     }
-  for (const file of ["lib/three.bundle.js", "lib/physics.bundle.js", "lib/THREE-LICENSE.txt", "lib/RAPIER-LICENSE.txt", "lib/three.bundle.js.LEGAL.txt", "lib/build.mjs", "package.json", "README.md", "light.js"]) assert.ok(existsSync(at(file)), file);
+  for (const file of ["lib/three.bundle.js", "lib/physics.bundle.js", "lib/THREE-LICENSE.txt", "lib/RAPIER-LICENSE.txt", "lib/three.bundle.js.LEGAL.txt", "lib/build.mjs", "package.json", "README.md", "light.js", "lightsound.js"]) assert.ok(existsSync(at(file)), file);
   // Rapier's WebAssembly, both builds, named in the script that loads them
   const loader = readFileSync(at("lib/physics.bundle.js"), "utf8");
   const wasm = [...loader.matchAll(/"\.\/(rapier2d[\w.-]*\.wasm)"/g)].map((m) => m[1]);

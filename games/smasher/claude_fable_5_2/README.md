@@ -24,19 +24,29 @@ The four boxes of the plan's flow are the game.
 3. **Watch it build.** The wall is laid block by block where its outline was
    drawn. One block is there in half a second; ten thousand take a little
    under seven, coming faster and faster. A tap hurries it up.
-4. **Smash.** Pull back anywhere on the picture and let go (or aim with the
-   arrow keys and press Space). How far the sling is pulled says how fast
-   the toy leaves, for every toy alike: the shortest pull that throws is
-   1 km/h, all the way is ten times the speed of sound, 12,348 km/h, and
-   every equal length of pull between them multiplies the speed by the same
-   number. So the first half of the pull is for a careful hand (8 km/h at
-   three tenths, 66 at half), the speed of sound lies at 78 hundredths, and
-   from 93 on the throw is hypersonic: five times the speed of sound and
-   more. A pull straight back goes at the middle of the wall's face; back and
-   down goes higher up the wall and back and up lower. The two round buttons
-   beside the count move the sling nearer to the wall or further from it,
-   from 5 to 50 metres. The switch next to them strings the sling for light
-   speed: see "The light-speed sling".
+4. **Smash**, in two steps, so that each can be done with care.
+   - *Aim.* A cross stands on the wall's face, and the picture shows the
+     wall as large as it gets. A finger slides the cross up or down from
+     wherever it touches (it is never under the finger) and lets go; a mouse
+     clicks the place; the Up and Down keys move it half a block, and Space
+     says that it stands. It can stand a little above the wall, for a throw
+     that is to come down on it.
+   - *Pull.* Back anywhere on the picture, and let go (or the Left and Right
+     keys, then Space). Only how far counts: whatever the pull, the sling
+     leans by itself as it takes to meet the cross, level for a fast throw
+     and lobbed for a slow one. A tap instead of a pull goes back to the
+     cross. A badge beside the hint says which step it is.
+
+   How far the sling is pulled says how fast the toy leaves, for every toy
+   alike: the shortest pull that throws is 1 km/h, all the way is ten times
+   the speed of sound, 12,348 km/h, and every equal length of pull between
+   them multiplies the speed by the same number. So the first half of the
+   pull is for a careful hand (8 km/h at three tenths, 66 at half), the speed
+   of sound lies at 78 hundredths, and from 93 on the throw is hypersonic:
+   five times the speed of sound and more. The two round buttons beside the
+   count move the sling nearer to the wall or further from it, from 5 to
+   50 metres. The switch next to them strings the sling for light speed: see
+   "The light-speed sling".
 
 While the sling is pulled, a meter says how hard the blow will be: the
 energy of the toy's motion, half its weight times the square of its speed.
@@ -224,6 +234,47 @@ engine's. `light.js` works it out on paper, and the page shows it as a film:
   handed to the engine with the pushes it got (`Smash.blast`), and falls as
   any wall falls. Where nothing is left, the fireball fills the picture.
 
+Round that, the film is told the way films are, so that what the numbers
+say can be felt. None of the following is physics, and none of it changes
+what happens to the wall:
+
+- **The sling charges** while it is pulled: the hall darkens round it, its
+  bands shine, lightning runs along them and off the toy, and it hums,
+  higher and more restless the further the pull.
+- **A flash and a crack** as it lets go; sparks come off the toy all the
+  way, and lightning plays round it and, at the last, ahead of it to the
+  wall. The picture's edges are dark and close in with every beat of a heart
+  that is heard under the flight, faster the nearer the wall is, with the
+  ticking of a counter for radiation and a rush that climbs.
+- **The moment before it arrives the film stands still** for four tenths of
+  a second, and nothing is heard. Then the flash, a second ring of light
+  round where the toy arrived (that one is physics: the light of that moment,
+  spreading at its own speed), lightning, sparks off every block that turns
+  to plasma, and a picture that shakes.
+- **Where the fire fills the picture** what is heard turns dull and the ears
+  ring, as after too loud a bang.
+- **A burn stays on the paper** where the fire was, as wide as it got within
+  what the sheet shows, until the next wall is built.
+
+In truth nothing could be heard in forty billionths of a second, and no
+microphone would be left to hear it. The sounds are in `lightsound.js`, all
+made on the spot; they are weighted towards what a phone's small loudspeaker
+can give, which is next to nothing below 200 Hz. (The two short sounds a
+light-speed shot had before were almost wholly below that: its fireball lay
+45 dB below full scale in the range from 250 Hz to 8 kHz, and 25 dB below
+in all.)
+`node scripts/smasher-sounds.cjs` renders a shot at the full pull without a
+loudspeaker, through the chain the page plays into, and prints how loud each
+part is; with a file name it writes the shot as a sound file to listen to.
+As measured that way: in its first three tenths of a second the hit lies
+12 dB below full scale (RMS), and 15 dB below in a phone's range, which is
+eleven decibels over the last second of the flight; the moment before it is
+silent; and the highest sample is about 2 dB under full scale, so nothing
+is cut off. Whether they are good sounds, only ears can say.
+
+Visitors who asked their device for less motion get the film without the
+shaking, the sparks and most of the lightning, and with fainter flashes.
+
 All of this is rules of thumb: good for which of ten it is, not for the
 second digit. Nobody has thrown a gram at a wall at this speed. The result
 says so, and such a shot is not ranked. What it shows in numbers: the speed,
@@ -261,15 +312,18 @@ opens the page with that sling strung.
 | --- | --- |
 | `sim.js` | The rules and the physics without drawing: materials, toys, the wall, the sling, the air, one smash from the pull to the last block at rest, and what it is worth. Runs in Node as it does on the page. |
 | `light.js` | The light-speed sling, without drawing: the speed and energy a pull gives, what the air and the wall take of it, which blocks turn to plasma, are blown away or pushed, and which moment of a shot its film shows when. |
-| `render.js` | The picture, with three.js: the paper and what the pen draws on it, the sling, the toys as reliefs of their photos, the blocks, dust and sparks, the camera; and the dark hall of a light-speed shot with what glows in it. |
-| `game.js` | The page: the plan, the wall going up, the pull, how fast time is shown, the film of a light-speed shot, the result, both languages, sounds, `?demo`. |
+| `lightsound.js` | What a light-speed shot sounds like: the sling charging, the launch, what is heard under the slow flight, the silence before the toy arrives, the hit, and the ringing of ears. Made from tones and noise on the spot. |
+| `render.js` | The picture, with three.js: the paper and what the pen draws on it, the sling, the toys as reliefs of their photos, the blocks, dust and sparks, the camera; and the dark hall of a light-speed shot with what glows in it, its lightning, and the burn it leaves on the paper. |
+| `game.js` | The page: the plan, the wall going up, the two steps of a throw (the cross, then the pull), how fast time is shown, the film of a light-speed shot, the result, both languages, sounds, `?demo`. |
 | `records.js` | What a smash is and how two compare. The names it offers. The player's name, the records on this device, the shared board and the rankings panel are the site's own (`/js/rankings`). The board is `smasher/claude_fable_5_2` on the site's own service (`/api`), used only on whatthe.ai. |
 | `toys.data.js` | What was measured on the toys' pictures: sizes and outlines. Written by `scripts/smasher-toys.py`. |
 | `art/` | The toys (`<toy>.webp`, `<toy>-relief.png`) and the materials (`<material>.webp`, `-n.webp`, `-r.webp`: colour, fine relief, roughness). |
 | `lib/` | The two libraries, built by `lib/build.mjs`, and their licences. |
 
 Tests: `node --test tests/smasher_claude.test.mjs`. They throw real toys at
-real walls, with the same engine and the same steps as the page.
+real walls, with the same engine and the same steps as the page. The sounds
+of a light-speed shot are measured by `node scripts/smasher-sounds.cjs`
+(see "The light-speed sling").
 
 ## Where the pictures come from
 
