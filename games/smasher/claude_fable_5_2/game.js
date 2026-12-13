@@ -3,11 +3,13 @@
 // block, the pull on the sling, and what the smash was worth. And the film
 // of a shot with the light-speed sling, which is over before a block can move.
 import { prefs, runId, clamp, Sound } from "../../../js/fable/kit.js?v=1";
-import { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, STAGE, DISTANCE, SOUND, HYPERSONIC, BLOCK, wallOf, wallStart, launchSpeed, pullFor, energyOf, flightPath, aimAt, toyOf, materialOf, clampAngle, poseOf } from "./sim.js?v=5";
-import { C, FATE, lightShot, lightSpeed, lightPull, lightEnergy, whereAt, filmOf, reachOf } from "./light.js?v=1";
+import { Smash, loadPhysics, CHOICES, MATERIALS, COUNT, SLING, STAGE, DISTANCE, SOUND, HYPERSONIC, BLOCK, SHELL, MOVED, wallOf, wallStart, launchSpeed, pullFor, energyOf, flightPath, aimAt, toyOf, materialOf, clampAngle, poseOf } from "./sim.js?v=6";
+import { C, FATE, lightShot, lightSpeed, lightPull, lightEnergy, whereAt, filmOf, reachOf } from "./light.js?v=2";
 import { LightSound, beats } from "./lightsound.js?v=1";
-import { Stage } from "./render.js?v=6";
-import { rankings, rules, makeRecord, player, WORDS } from "./records.js?v=5";
+import { TANK, SHOULDER, SHOT, RELOAD, muzzleAt, gunAngle, cut, ringOf, noteOf, SASER } from "./tank.js?v=1";
+import { TankSound } from "./tanksound.js?v=1";
+import { Stage } from "./render.js?v=7";
+import { rankings, rules, makeRecord, player, WORDS } from "./records.js?v=6";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("smasherFable.");
@@ -43,7 +45,7 @@ const TEXT = {
     more: "One block more",
     round: "A round number",
     turn: "Turn the phone sideways for a bigger picture.",
-    toyLike: { mosquito: "hundreds of times as heavy as a real one", alien: "as heavy as a twelve-year-old", hero: "as heavy as a grown man in armour", blue: "as heavy as a Formula 1 car", teal: "as heavy as a Formula 1 car with a full tank", dragon: "as heavy as a real monster truck" },
+    toyLike: { mosquito: "hundreds of times as heavy as a real one", alien: "as heavy as a twelve-year-old", hero: "as heavy as a grown man in armour", tank: "as heavy as a real battle tank", blue: "as heavy as a Formula 1 car", teal: "as heavy as a Formula 1 car with a full tank", dragon: "as heavy as a real monster truck" },
     big: " A wall this big comes down in slow motion.",
     zones: ["Tap", "Nudge", "Thump", "Bang", "Crash", "GIGANTIC", "COLOSSAL", "MONSTROUS", "EARTH-SHAKING"],
     toyLine: (toy, kg, like) => `${toy}: ${kg}, ${like}`,
@@ -114,6 +116,30 @@ const TEXT = {
     lessonAir: " The air could not get out of its way and heated it like a shooting star.",
     lessonNuclei: " The air's atoms hit it so hard that nuclei merged and shattered: the strong nuclear force, a piece of quantum physics.",
     lessonGuess: " It was over before a block could move. What became of the wall is an estimate: nobody has thrown anything this fast.",
+    fineTank: "The tank robot is not thrown. It stands where the sling stood and may fire as often as it likes, until no block is where it was. As a tank it has a cannon: a shell that is fast and heavy, and bursts as it hits. Tap the tank and it folds up into a robot with a sound laser in each arm: they hum at the pitch the blocks ring at, until those shake apart.",
+    cannon: "Cannon",
+    lasers: "Lasers",
+    weaponsLabel: "The tank robot's weapons",
+    tankCannon: coarse ? "Touch where the shell should hit, and let go. Tap the tank and it becomes a robot." : "Press where the shell should hit, and let go. Or the Up and Down keys, and Space.",
+    tankLoad: "Loading the next shell…",
+    tankLaser: coarse ? "Hold a finger on the wall: the two beams cut where it is, and the blocks turn into sound." : "Hold the mouse on the wall: the two beams cut where it is, and the blocks turn into sound. Or hold Space, with the Up and Down keys.",
+    tankFew: "What glows is still standing: aim there.",
+    tankUp: "It folds up into a robot…",
+    tankDown: "…and down into a tank again.",
+    standing: (all) => `of ${all} still standing`,
+    sayTank: "The wall stands. The tank robot does not throw. As a tank it fires its cannon where you touch. As a robot it cuts with two sound lasers.",
+    shellLine: (like) => `A shell of 11.4 kg at 5,040 km/h, with 2 kg of explosive in it: ${like}`,
+    laserLine: (stuff, heard) => `The pitch a block of ${stuff} rings at. The beams hum it until the block shakes apart. You hear it 4 octaves lower: ${heard} Hz.`,
+    laserWord: "Sound",
+    tankVerdict: "The wall is gone.",
+    tankUnit: "blocks down",
+    tankNumbers: { shots: "Shells fired", each: "Each one brought", beams: "Lasers on for", sung: "Turned into sound", knocked: "Knocked down", rings: (stuff) => `A block of ${stuff} rings at` },
+    seconds: (s) => `${s} s`,
+    hertz: (hz) => `${hz} Hz`,
+    lessonShell: (motion, charge) => `A shell is two blows in one: ${motion} from its speed, and ${charge} from the charge that goes off as it hits. `,
+    lessonSaser: "The lasers do it with hardly any force. Sound at exactly the pitch a block rings at makes it shake more with every wave, until it comes apart: that is resonance, and how a singer can break a glass. Sound lasers are real (they are called sasers), but these two are made up. ",
+    lessonPitch: "Steel rings highest and styrofoam lowest, because sound runs fastest through what is stiff and light.",
+    tankUnranked: "The tank robot is not ranked: it may fire as often as it likes.",
     unranked: "Shots with the light-speed sling are not ranked.",
     sayLight: (pct) => `A shot at ${pct} % of light speed.`,
     langLabel: "Sprache wechseln: Deutsch",
@@ -142,7 +168,7 @@ const TEXT = {
     more: "Ein Klotz mehr",
     round: "Eine runde Zahl",
     turn: "Dreh das Handy quer, dann ist das Bild grösser.",
-    toyLike: { mosquito: "mehrere hundertmal so schwer wie eine echte", alien: "so schwer wie ein Kind von zwölf Jahren", hero: "so schwer wie ein Mann in Rüstung", blue: "so schwer wie ein Formel-1-Auto", teal: "so schwer wie ein Formel-1-Auto mit vollem Tank", dragon: "so schwer wie ein echter Monstertruck" },
+    toyLike: { mosquito: "mehrere hundertmal so schwer wie eine echte", alien: "so schwer wie ein Kind von zwölf Jahren", hero: "so schwer wie ein Mann in Rüstung", tank: "so schwer wie ein echter Kampfpanzer", blue: "so schwer wie ein Formel-1-Auto", teal: "so schwer wie ein Formel-1-Auto mit vollem Tank", dragon: "so schwer wie ein echter Monstertruck" },
     big: " Eine so grosse Mauer fällt in Zeitlupe.",
     zones: ["Stups", "Schubs", "Rums", "Krach", "Wumms", "GIGANTISCH", "KOLOSSAL", "MONSTRÖS", "ERDERSCHÜTTERND"],
     toyLine: (toy, kg, like) => `${toy}: ${kg}, ${like}`,
@@ -212,6 +238,30 @@ const TEXT = {
     lessonAir: " Die Luft konnte nicht ausweichen und heizte es auf wie eine Sternschnuppe.",
     lessonNuclei: " Die Atome der Luft trafen es so hart, dass Kerne verschmolzen und zerplatzten: die starke Kernkraft, ein Stück Quantenphysik.",
     lessonGuess: " Es war vorbei, bevor sich ein Klotz bewegen konnte. Was aus der Mauer wurde, ist geschätzt: So schnell hat noch niemand etwas geworfen.",
+    fineTank: "Der Panzer-Roboter wird nicht geworfen. Er steht dort, wo die Schleuder stand, und darf so oft schiessen, wie er will, bis kein Klotz mehr an seinem Platz ist. Als Panzer hat er eine Kanone: ein Geschoss, schnell und schwer, das beim Aufprall explodiert. Tipp auf den Panzer, und er klappt sich zum Roboter auf, mit einem Schall-Laser in jedem Arm: Die summen in der Tonhöhe, bei der die Klötze klingen, bis sie zerfallen.",
+    cannon: "Kanone",
+    lasers: "Laser",
+    weaponsLabel: "Die Waffen des Panzer-Roboters",
+    tankCannon: coarse ? "Tipp dorthin, wo das Geschoss treffen soll, und lass los. Tipp auf den Panzer, und er wird zum Roboter." : "Drück dorthin, wo das Geschoss treffen soll, und lass los. Oder die Pfeiltasten hoch und runter, dann die Leertaste.",
+    tankLoad: "Das nächste Geschoss wird geladen…",
+    tankLaser: coarse ? "Halt einen Finger auf die Mauer: Dort schneiden die zwei Strahlen, und die Klötze werden zu Schall." : "Halt die Maus auf die Mauer: Dort schneiden die zwei Strahlen, und die Klötze werden zu Schall. Oder halt die Leertaste, mit den Pfeiltasten hoch und runter.",
+    tankFew: "Was leuchtet, steht noch: Ziel dorthin.",
+    tankUp: "Er klappt sich zum Roboter auf…",
+    tankDown: "…und wieder zum Panzer zusammen.",
+    standing: (all) => `von ${all} stehen noch`,
+    sayTank: "Die Mauer steht. Der Panzer-Roboter wirft nicht. Als Panzer schiesst er mit der Kanone dorthin, wo du tippst. Als Roboter schneidet er mit zwei Schall-Lasern.",
+    shellLine: (like) => `Ein Geschoss von 11.4 kg mit 5'040 km/h, darin 2 kg Sprengstoff: ${like}`,
+    laserLine: (stuff, heard) => `Bei dieser Tonhöhe klingt ein Klotz aus ${stuff}. Die Strahlen summen sie, bis er zerfällt. Du hörst es 4 Oktaven tiefer: ${heard} Hz.`,
+    laserWord: "Schall",
+    tankVerdict: "Die Mauer ist weg.",
+    tankUnit: "Klötze unten",
+    tankNumbers: { shots: "Geschosse", each: "Jedes brachte", beams: "Laser an für", sung: "Zu Schall geworden", knocked: "Umgeworfen", rings: (stuff) => `Ein Klotz aus ${stuff} klingt bei` },
+    seconds: (s) => `${s} s`,
+    hertz: (hz) => `${hz} Hz`,
+    lessonShell: (motion, charge) => `Ein Geschoss ist zwei Schläge in einem: ${motion} aus seinem Tempo und ${charge} aus der Ladung, die beim Aufprall hochgeht. `,
+    lessonSaser: "Die Laser schaffen es fast ohne Kraft. Schall in genau der Tonhöhe, bei der ein Klotz klingt, lässt ihn mit jeder Welle stärker zittern, bis er zerfällt: Das ist Resonanz, und so kann eine Sängerin ein Glas zerspringen lassen. Schall-Laser gibt es wirklich (sie heissen Saser), aber diese zwei sind erfunden. ",
+    lessonPitch: "Stahl klingt am höchsten und Styropor am tiefsten, weil Schall am schnellsten durch das läuft, was steif und leicht ist.",
+    tankUnranked: "Der Panzer-Roboter kommt nicht in die Rangliste: Er darf so oft schiessen, wie er will.",
     unranked: "Schüsse mit der Lichtschleuder kommen nicht in die Rangliste.",
     sayLight: (pct) => `Ein Schuss mit ${pct} % der Lichtgeschwindigkeit.`,
     langLabel: "Switch language: English",
@@ -338,7 +388,11 @@ const plan = {
 // Where the sling can stand, in metres from the wall's foot: it is moved while it is aimed.
 const RANGES = [5, 8, 12, 18, 25, 35, 50];
 const rangeAt = (metres) => RANGES.reduce((best, r, i) => (Math.abs(r - metres) < Math.abs(RANGES[best] - metres) ? i : best), 0);
-plan.distance = RANGES[rangeAt(Number(query.get("far") ?? store.get("far")) || DISTANCE.start)];
+/** The tank robot stands nearer to its wall than the sling does to its own, unless it is moved: it is the bigger of the two to look at. Each keeps its own distance. */
+const TANK_FAR = 5;
+const farKey = () => (toyOf(plan.toy).weapons ? "tankfar" : "far");
+const farOf = () => RANGES[rangeAt(Number(query.get("far") ?? store.get(farKey())) || (toyOf(plan.toy).weapons ? TANK_FAR : DISTANCE.start))];
+plan.distance = farOf();
 // The slider is finer at its lower end: one more block matters among ten and not among nine hundred.
 const CURVE = 2.8;
 const fromSlider = (v) => Math.round(1 + (COUNT.max - 1) * (v / 1000) ** CURVE);
@@ -367,13 +421,19 @@ function setState(next) {
   state = game.dataset.state = next;
   $("plan").hidden = next !== "plan";
   $("result").hidden = next !== "done";
-  $("hud").hidden = !["build", "aim", "throw"].includes(next);
+  $("hud").hidden = !["build", "aim", "throw", "tank"].includes(next);
   $("tag").hidden = next !== "aim";
-  $("cross").hidden = $("step").hidden = next !== "aim";
-  $("meter").hidden = next !== "aim" && next !== "throw";
-  $("reach").hidden = next !== "aim" || itself;
-  if (next !== "throw") $("pow").hidden = $("caption").hidden = true;
-  const at = { plan: 0, build: 2, aim: 3, throw: 3, done: 4 }[next];
+  $("cross").hidden = next !== "aim" && next !== "tank";
+  $("step").hidden = next !== "aim";
+  $("meter").hidden = next !== "aim" && next !== "throw" && next !== "tank";
+  $("reach").hidden = (next !== "aim" && next !== "tank") || itself;
+  if (next !== "throw" && next !== "tank") $("pow").hidden = true;
+  if (next !== "throw") $("caption").hidden = true;
+  if (next !== "tank") $("meter").classList.remove("sound");
+  // a tank has its two weapons where the sling has its switch for light speed
+  $("btn-light").hidden = next === "tank";
+  $("btn-cannon").hidden = $("btn-lasers").hidden = next !== "tank";
+  const at = { plan: 0, build: 2, aim: 3, throw: 3, tank: 3, done: 4 }[next];
   [...$("flow").children].forEach((step, i) => {
     step.classList.toggle("now", next === "plan" ? i < 2 : i === at);
     step.classList.toggle("done", next !== "plan" && i < at);
@@ -471,7 +531,7 @@ const loud = () => (sound.ready ? (thunder ??= new LightSound(sound.ctx, sound.f
 // ---------- the plan sheet ----------
 function buildSheet() {
   $("toys").replaceChildren(
-    ...TOYS.map((toy) => {
+    ...CHOICES.map((toy) => {
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.toy = toy.id;
@@ -486,6 +546,7 @@ function buildSheet() {
         sfx.tap();
         plan.toy = toy.id;
         store.set("toy", toy.id);
+        plan.distance = farOf();
         showPlan();
         stage?.want(toy.id);
         stage?.showToy(toy.id);
@@ -548,6 +609,7 @@ function showPlan() {
     button.setAttribute("aria-label", words.toys[button.dataset.toy]);
     button.title = words.toys[button.dataset.toy];
   }
+  $("fine").textContent = t(toy.weapons ? "fineTank" : "fine");
   $("toy-name").textContent = words.toys[toy.id];
   $("toy-facts").textContent = weight(toy.mass);
   $("toy-tail").textContent = `, ${t("toyLike")[toy.id]}`; // left out where a line has no room for it
@@ -581,6 +643,8 @@ function drawPlan() {
  */
 function wholeScene() {
   const u = clamp(Math.max(wall.height, wall.width * 0.6), 0.5, 3.2);
+  // the tank robot stands where the sling would, and is longer than that is, and as a robot taller
+  if (toyOf(plan.toy).weapons) return { x0: TANK.x - 1.2 * TANK.scale, x1: wallX + wall.width + (stage?.planReach?.right ?? 0.5) + 0.2, y0: TANK_FLOOR, y1: Math.max(wall.height + 0.9 * u + 0.5, TANK.scale * (1.3 + 2.4 * (state === "tank" ? tank.form : 0))) };
   const pulled = state === "aim" || state === "throw" ? pulling.power : 0;
   const reach = Math.max(1, 0.3 + SLING.pull * pulled + Math.max(...toyOf(plan.toy).size) * 0.55); // how far back the toy's far end is, or the sling's foot
   // Once the toy is on its way the picture goes with it: the sling is left behind, and the wall comes nearer.
@@ -600,6 +664,7 @@ function applyLanguage() {
   $("btn-nearer").setAttribute("aria-label", t("slingNearer"));
   $("btn-further").setAttribute("aria-label", t("slingFurther"));
   $("btn-light").setAttribute("aria-label", t("lightLabel"));
+  $("weapons").setAttribute("aria-label", t("weaponsLabel"));
   $("btn-light").setAttribute("aria-pressed", String(light.on));
   showReach();
   shownMeter = "";
@@ -608,7 +673,8 @@ function applyLanguage() {
   bestSmashes?.refresh();
   showPlan();
   if (state === "done") showResult();
-  if (state === "build" || state === "aim" || state === "throw") showHud();
+  if (state === "build" || state === "aim" || state === "throw" || state === "tank") showHud();
+  if (state === "tank") showTankMeter();
   document.title ||= t("title"); // the site writes the page's title; this is for a copy without one
   measure();
 }
@@ -641,6 +707,7 @@ async function startBuild(pace = 1) {
   wallX = smash.wallX;
   smash.aim(0, 0.35);
   stopLight();
+  if (smash.armed) Object.assign(tank, { form: 0, goal: 0, gun: 0, recoil: 0, rock: 0, drive: 7, beam: 0 });
   drawPlan();
   stage.layWall(smash.count);
   stage.clearWall();
@@ -683,10 +750,21 @@ function tickBuild(dt) {
   const rows = Math.max(1, Math.ceil(b.laid / smash.wall.cols));
   const high = Math.max(1.5, rows * BLOCK + 1.0), reach = Math.max(smash.wall.width, 1.6);
   const { left = 0.5, right = 0.5 } = stage.planReach ?? {};
-  stage.look({ x0: smash.wallX - left - 0.12, x1: smash.wallX + reach + right + 0.12, y0: -0.2, y1: high }, { closest: 460 });
+  // (a tank is seen to arrive: the picture reaches as far as its place)
+  stage.look({ x0: smash.armed ? TANK.x - 1.2 * TANK.scale : smash.wallX - left - 0.12, x1: smash.wallX + reach + right + 0.12, y0: smash.armed ? TANK_FLOOR : -0.2, y1: high }, { closest: 460 });
+  if (smash.armed) {
+    // meanwhile the tank drives to its place: fast at first, and it brakes as it gets there
+    const speed = tank.drive > 0.01 ? Math.max(0.6, 2.2 * Math.sqrt(tank.drive)) : 0;
+    tank.drive = Math.max(0, tank.drive - speed * dt * b.pace);
+    stage.poseTank(tankLamps({ form: 0, gun: 0 }), tank.drive, speed);
+    rattle()?.roll(tank.drive > 0.01 ? clamp(speed / 5, 0.25, 1) : 0);
+  }
   if (b.clock >= b.ends) {
     sfx.built();
-    startAim();
+    if (smash.armed) {
+      tankSound?.roll(0);
+      startTank();
+    } else startAim();
   }
 }
 
@@ -747,17 +825,26 @@ function showReach() {
 }
 /** Moves the sling a step nearer to the wall or further from it. The wall is the same one: it is set up again where it now stands. */
 function moveSling(step) {
-  if (state !== "aim" || itself || pulling.on) return;
+  if (state === "tank" ? tank.hold.on || !smash.toyOut : state !== "aim" || itself || pulling.on) return;
   const next = RANGES[clamp(RANGES.indexOf(plan.distance) + step, 0, RANGES.length - 1)];
   if (next === plan.distance) return;
   wake();
   sfx.tap();
   plan.distance = next;
-  store.set("far", next);
+  store.set(farKey(), next);
   smash.free();
   smash = new Smash({ toy: plan.toy, material: plan.material, count: plan.count, distance: plan.distance });
   wall = smash.wall;
   wallX = smash.wallX;
+  if (smash.armed) {
+    // the same wall, whole again, where it now stands: what was shot at it is forgotten
+    Object.assign(tank, { shots: 0, seconds: 0, over: 0, dose: new Float32Array(smash.count), glow: new Float32Array(smash.count), glowing: false, down: new Uint8Array(smash.count), downs: 0, shown: -1 });
+    stage.heatBlocks(null);
+    drawPlan();
+    showReach();
+    showHud();
+    return measure();
+  }
   pulling.power = 0;
   setPull(0, angleFor(0));
   drawPlan();
@@ -1086,7 +1173,7 @@ function pow(hit, zone = zoneOf(hit.energy)) {
   // over the place of the blow, and all of it in the picture however long the word is
   el.style.left = `${Math.round(clamp(at.x - el.offsetWidth * 0.45, 10, Math.max(10, innerWidth - el.offsetWidth - 14)))}px`;
   el.style.top = `${Math.round(clamp(at.y - 50, 70, innerHeight - 220))}px`;
-  if (!shotDone) showMeter(pullFor(hit.speed)); // and the meter says what it arrived with
+  if (!shotDone && !smash.armed) showMeter(pullFor(hit.speed)); // and the meter says what it arrived with
 }
 /** The wall and everything that came off it, as far as it is worth looking: what flew further has left the stage, or is about to. */
 function damage() {
@@ -1495,6 +1582,7 @@ function tickEmber(dt) {
 function stopLight(keep = false) {
   film = ember = shotDone = null;
   charge.level = 0;
+  stopTank();
   if (!keep) thunder?.stop(); // (what still rings from a shot that left nothing rings out under its result)
   stage?.clearGlow();
   stage?.glowSling(0);
@@ -1507,6 +1595,381 @@ function stopLight(keep = false) {
   flash.style.transition = "none";
   flash.style.opacity = "0";
   $("caption").hidden = true;
+}
+
+// ---------- the tank robot ----------
+// One toy is not thrown: it stands where the sling stands and has two weapons (tank.js). As a tank it
+// fires its cannon at where the cross is: touch, move, let go. As a robot it has a sound laser in each
+// hand, and they cut where the finger is for as long as it is held down. It may fire as often as it
+// likes, so the engine runs for as long as anything moves, and the round is over when no block is
+// left where it stood. A touch on the tank itself, or one of its two buttons, folds it up or down.
+const tank = {
+  form: 0, // 0 a tank, 1 a robot, and between them folding
+  goal: 0, // which of the two it is, or is becoming
+  gun: 0, // how far the cannon is raised
+  recoil: 0, rock: 0, // what is left of the last shot's kick: the barrel's, and the hull's
+  loaded: 0, // seconds until the cannon can fire again
+  drive: 0, // how far it still has to roll to its place while the wall is built
+  hold: { on: false, id: null }, // the finger or the mouse that aims
+  key: false, // Space is held: the lasers, by keyboard
+  target: [0, 0], // where the lasers point
+  beam: 0, // how far on they are, 0 to 1
+  ends: null, // and where the two beams end: [x, y]
+  at: -1, // the block they are at work on
+  dose: new Float32Array(0), // how far every block is on its way to being sound
+  glow: new Float32Array(0), glowing: false, // how much every block glows: with what it has had of the beams, or because it is one of the last standing
+  down: new Uint8Array(0), downs: 0, // which blocks are down, and how many
+  warm: false, // some block has had some of it
+  noted: 0, // when a block's note was last heard
+  shots: 0, seconds: 0, // what the result counts: shells, and seconds of laser
+  shown: -1, counted: 0, // the number under the picture
+  over: 0, // for how long nothing has stood
+  lit: false, // the lasers' light is on what they cut
+  word: 0, // how long the word over the last blow has stood
+};
+let tankSound = null; // what it sounds like (tanksound.js): made when the first sound is called for
+const rattle = () => (sound.ready ? (tankSound ??= new TankSound(sound.ctx, sound.fx, sound.noiseBuffer)) : null);
+/** How far below the floor's line the picture has to reach for a tank: its near track stands nearer to the camera than the wall does, and so lower in the picture. */
+const TANK_FLOOR = -0.45 * TANK.scale;
+/** A shell on its way is shown at this speed at most, in metres a second: fast, and the eye still follows its red tail. */
+const SHELL_SHOWN = 45;
+/**
+ * How many blocks are still where they stood: neither knocked from their place nor turned into sound. Once down, a
+ * block counts as down, wherever a later blast throws it: back to its place, even.
+ */
+function standingNow() {
+  const { place, home, out, count } = smash, down = tank.down, far = MOVED * MOVED;
+  if (down.length !== count) return count;
+  let n = tank.downs;
+  for (let i = 0; i < count; i++) {
+    if (down[i]) continue;
+    const dx = place[i * 3] - home[i * 2], dy = place[i * 3 + 1] - home[i * 2 + 1];
+    if (out[i] || dx * dx + dy * dy > far) {
+      down[i] = 1;
+      n++;
+    }
+  }
+  tank.downs = n;
+  return count - n;
+}
+/** A pose with the lamps as they are for it: the robot's eyes and the light under its nose, the muzzle that glows red before a shot, the hands. */
+function tankLamps(pose) {
+  const robot = pose.form ?? 0, ready = tank.loaded <= 0 ? 1 : 0.15;
+  return { ...pose, lit: { muzzle: (1 - robot) * (0.25 + 0.5 * ready + 2 * (pose.recoil ?? 0)), nose: 0.55 + 0.6 * robot, eyes: robot, hands: [0.25 * robot + tank.beam, 0.25 * robot + tank.beam], feet: tank.loaded > 0 && robot < 1 ? "red" : 0.7 } };
+}
+/** Are only a few blocks left standing, after something was done to the wall? (A twelfth of it, or a dozen.) */
+const fewStand = () => tank.downs > 0 && tank.shown > 0 && tank.shown <= Math.max(12, smash.count / 12);
+const tankHint = () => (tank.form !== tank.goal ? t(tank.goal ? "tankUp" : "tankDown") : fewStand() ? t("tankFew") : tank.goal ? t("tankLaser") : tank.loaded > 0.3 ? t("tankLoad") : t("tankCannon"));
+function startTank() {
+  Object.assign(tank, { form: 0, goal: 0, gun: 0, recoil: 0, rock: 0, loaded: 0.4, drive: 0, key: false, beam: 0, ends: null, at: -1, warm: false, shots: 0, seconds: 0, shown: -1, over: 0, dose: new Float32Array(smash.count), glow: new Float32Array(smash.count), glowing: false, down: new Uint8Array(smash.count), downs: 0 });
+  setState("tank");
+  tank.hold.on = false;
+  tempo = 1;
+  slow = hitAt = null;
+  hurried = false;
+  behind = 0;
+  setStep(2); // the cross stands still: it is moved by touching where it should be
+  tankSight(0.5 * smash.wall.height);
+  showWeapon();
+  showHud();
+  showReach();
+  showTankMeter();
+  say(t("sayTank"));
+}
+/** Which weapon it is: the two buttons, and the hint. */
+function showWeapon() {
+  game.dataset.weapon = tank.goal ? "lasers" : "cannon";
+  $("btn-cannon").setAttribute("aria-pressed", String(!tank.goal));
+  $("btn-lasers").setAttribute("aria-pressed", String(!!tank.goal));
+  if (state === "tank") $("hint").textContent = tankHint();
+}
+/** Takes the cannon (a tank) or the lasers (a robot): it folds down or up. */
+function setWeapon(robot) {
+  if (state !== "tank" || !!tank.goal === robot) return;
+  tank.goal = robot ? 1 : 0;
+  tank.key = tank.hold.on = false;
+  rattle()?.turn(robot, TANK.turn);
+  sfx.tap();
+  showWeapon();
+  showTankMeter();
+}
+/** The meter over the picture: for the cannon what a shell brings, for the lasers the pitch the blocks ring at. */
+function showTankMeter() {
+  const meter = $("meter"), zone = zoneOf(SHOT.all), stuff = smash.material;
+  shownMeter = "";
+  meter.classList.remove("light");
+  meter.classList.toggle("sound", !!tank.goal);
+  meter.style.setProperty("--at", tank.goal ? `${(clamp(Math.log2(ringOf(stuff) / 1000) / 4, 0.03, 1) * 100).toFixed(1)}%` : `${(meterAt(SHOT.all) * 100).toFixed(1)}%`);
+  meter.style.setProperty("--heat", tank.goal ? "#2a6bff" : zoneHeat(zone));
+  meter.classList.toggle("top", !tank.goal && zone >= 5);
+  $("meter-word").textContent = tank.goal ? t("laserWord") : zoneWord(zone);
+  $("meter-energy").textContent = tank.goal ? t("hertz")(figure(Math.round(ringOf(stuff)))) : joules(SHOT.all);
+  $("meter-like").textContent = tank.goal ? t("laserLine")(names().materials[stuff.id], figure(Math.round(ringOf(stuff) / 2 ** SASER.octaves))) : t("shellLine")(likeOf(SHOT.all));
+}
+/** The lowest place on the wall's face that the cannon can point at, in metres over the floor: it cannot be lowered far. */
+const gunLow = () => Math.max(0.1, TANK.scale * TANK.gun.y + (smash.wallX + 0.05 - (TANK.x + TANK.scale * TANK.gun.x)) * Math.tan(TANK.gun.low));
+/** Puts the cross at this height: where the cannon aims. On the wall, and no lower than the cannon can point. */
+function tankSight(y) {
+  sight.part = clamp(y, Math.min(gunLow(), smash.wall.height - 0.05), smash.wall.height - 0.05) / smash.wall.height;
+  tank.target = [smash.wallX + 0.05, sightY()];
+}
+/** The cannon fires at where the cross is. False while it is being loaded, or while it is no tank. */
+function fireCannon() {
+  if (state !== "tank" || tank.form > 0 || tank.goal || tank.loaded > 0) return false;
+  const angle = gunAngle(smash.wallX + 0.05, sightY()), [x, y] = muzzleAt(angle);
+  if (!smash.fire(x, y, angle)) return false;
+  Object.assign(tank, { gun: angle, loaded: RELOAD, recoil: 1, rock: 1, shots: tank.shots + 1 });
+  tempo = Math.min(1, SHELL_SHOWN / SHELL.speed);
+  slow = hitAt = null;
+  const far = Math.max(1, smash.wallX - x);
+  rattle()?.fire();
+  tankSound?.whizz(far / SHELL_SHOWN, 0.03);
+  stage.flashAt(x + 0.4 * Math.cos(angle), y + 0.4 * Math.sin(angle), 2.4);
+  stage.lightAt(x + 0.6, y + 0.2, [1, 0.72, 0.38], 30, 10);
+  stage.burst(x, y, 0.9, 1);
+  if (!reduced) stage.spray(x, y, 16, { speed: 14, toward: angle, spread: 0.5, colour: [1, 0.72, 0.3], size: dotSize(), span: 0.3, pull: 4 });
+  stage.jolt(9 / stage.scale);
+  $("hint").textContent = tankHint();
+  return true;
+}
+/** Is this place of the page on the tank itself? A touch there folds it up or down. */
+function onTank(e) {
+  const at = stage.toWorld(e.clientX, e.clientY), s = TANK.scale;
+  return at.x > TANK.x - 1.3 * s && at.x < TANK.x + (1.3 + 0.6 * (1 - tank.form)) * s && at.y > -0.15 * s && at.y < (1.1 + 2.5 * tank.form) * s;
+}
+/** Where a touch points: the cross goes to its height, and the lasers to the place itself (no nearer than a little before the robot). */
+function tankAim(e) {
+  const at = stage.toWorld(e.clientX, e.clientY);
+  tankSight(at.y);
+  tank.target = [Math.max(at.x, SHOULDER[0] + 1.6 * TANK.scale), Math.max(at.y, 0.05)];
+}
+function tankDown(e) {
+  if (tank.hold.on) return;
+  e.preventDefault();
+  if (onTank(e)) return setWeapon(!tank.goal);
+  if (tank.form !== tank.goal) return; // while it folds there is nothing to aim
+  try {
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  } catch {
+    /* a pointer that cannot be held is followed for as long as it stays on the picture */
+  }
+  Object.assign(tank.hold, { on: true, id: e.pointerId });
+  tankAim(e);
+}
+function tankMove(e) {
+  if (tank.hold.on && e.pointerId === tank.hold.id) tankAim(e);
+}
+function tankUp(e) {
+  if (!tank.hold.on || e.pointerId !== tank.hold.id) return;
+  tank.hold.on = false;
+  if (e.type !== "pointercancel" && !tank.goal) fireCannon(); // the cannon fires as the finger lets go; the lasers only stop
+}
+function tickTank(dt) {
+  const material = smash.material.id;
+  // ---- it folds up or down, and the hall darkens for a robot: its lasers are light
+  if (tank.form !== tank.goal) {
+    tank.form = clamp(tank.form + (Math.sign(tank.goal - tank.form) * dt) / TANK.turn, 0, 1);
+    if (tank.form === tank.goal) {
+      stage.jolt(5 / stage.scale);
+      $("hint").textContent = tankHint();
+    }
+  }
+  const robot = tank.form >= 1, dusk = tank.form * tank.form * (3 - 2 * tank.form);
+  stage.night(0.9 * dusk);
+  game.classList.toggle("night", dusk > 0.5);
+  // ---- the cannon follows the cross; what the last shot left of its kick dies away; the next shell is loaded
+  if (!tank.goal) tank.gun += (gunAngle(smash.wallX + 0.05, sightY()) - tank.gun) * (1 - Math.exp(-dt * 12));
+  tank.recoil *= Math.exp(-dt * 6);
+  tank.rock *= Math.exp(-dt * 4.5);
+  if (tank.loaded > 0 && (tank.loaded -= dt) <= 0) {
+    tank.loaded = 0;
+    sfx.tap();
+    $("hint").textContent = tankHint();
+  }
+  // ---- the lasers: on while the robot is touched (or Space is held), and they cut where they point
+  const firing = robot && (tank.hold.on || tank.key);
+  if (tank.key && !tank.hold.on) tank.target = [smash.wallX + 0.05, sightY()];
+  tank.beam += ((firing ? 1 : 0) - tank.beam) * (1 - Math.exp(-dt * (firing ? 18 : 9)));
+  tank.at = -1;
+  let cutting = 0;
+  if (firing) {
+    // both beams leave the hands along the arms, which point from the shoulders at the place
+    const angle = clamp(Math.atan2(tank.target[1] - SHOULDER[1], tank.target[0] - SHOULDER[0]), TANK.arm.low, TANK.arm.high);
+    const dx = Math.cos(angle), dy = Math.sin(angle), long = TANK.arm.long * TANK.scale, ox = SHOULDER[0] + dx * long, oy = SHOULDER[1] + dy * long;
+    const done = cut(smash, tank.dose, ox, oy, dx, dy, dt, 2, smash.wallX + smash.wall.width + STAGE.beyond - ox);
+    tank.seconds += dt;
+    tank.ends = [ox + dx * done.far, Math.max(0.02, oy + dy * done.far)];
+    tank.at = done.at;
+    tank.warm = true;
+    cutting = done.at >= 0 || done.gone.length ? 1 : 0;
+    // what the blocks that went turn into: grains, rings, notes, and the note each rang with
+    const look = stage.dustColour, much = clamp(2.5 / (done.gone.length + stage.singing / 120), 0.12, 1);
+    done.gone.forEach(({ x, y }, i) => {
+      stage.sing(x, y, i % 2 ? [1, 0.3, 0.8] : [0.3, 0.6, 1], look, much);
+      const due = performance.now();
+      if (due - tank.noted > 42) {
+        tank.noted = due;
+        rattle()?.note(noteOf(smash.material, y, smash.wall.height), material, clamp((x - smash.wallX) / Math.max(1, smash.wall.width) - 0.5, -0.8, 0.8));
+      }
+    });
+    if (cutting && !reduced) stage.spray(tank.ends[0], tank.ends[1], 2, { speed: 5, toward: angle + Math.PI, spread: 1.3, colour: Math.random() < 0.5 ? [0.35, 0.6, 1] : [1, 0.35, 0.8], size: dotSize(), span: 0.3, pull: 3 });
+  }
+  if (firing) rattle()?.beam(1, cutting);
+  else tankSound?.beam(0);
+  // What a block had of it wears off again when the beams have left it. And once only a few blocks are left standing
+  // they are hard to tell from what lies about them: those glow, so that they can be found.
+  const few = fewStand();
+  if (tank.warm || few || tank.glowing) {
+    const keeps = Math.exp(-dt * 2.2), { dose, down, glow } = tank, found = few ? (reduced ? 0.36 : 0.33 + 0.09 * Math.sin(performance.now() / 170)) : 0;
+    let any = false;
+    for (let i = 0; i < dose.length; i++) {
+      if (dose[i] > 0 && i !== tank.at) {
+        dose[i] = dose[i] < 0.02 ? 0 : dose[i] * keeps;
+        any ||= dose[i] > 0;
+      }
+      glow[i] = down[i] ? 0 : Math.max(dose[i], found);
+    }
+    tank.warm = any || tank.at >= 0;
+    tank.glowing = tank.warm || few;
+    stage.heatBlocks(tank.glowing ? glow : null);
+  }
+  // ---- time: a shell is shown slowly enough to follow, and what it throws about too; the moment it goes off slower still
+  const flying = !smash.toyOut;
+  const wanted = flying ? Math.min(1, SHELL_SHOWN / SHELL.speed) : smash.phase === "fly" ? Math.min(1, SHOWN / Math.max(smash.busiest, 1e-6)) : 1;
+  tempo = wanted < tempo ? wanted : tempo + (wanted - tempo) * (1 - Math.exp(-dt * 7));
+  let pace = tempo;
+  if (slow) {
+    slow.age += dt;
+    const back = clamp((slow.age - 0.4) / 0.5, 0, 1);
+    pace = tempo * (DEEP + (1 - DEEP) * back * back * (3 - 2 * back));
+    if (back >= 1) slow = null;
+  }
+  showing = pace;
+  stage.tempo = clamp(Math.sqrt(pace), 0.2, 1);
+  dust = Math.min(3, dust + 180 * dt * stage.tempo);
+  if (smash.phase === "fly") {
+    const began = performance.now(), from = smash.time, budget = behind > 0.5 ? LONG : BUDGET;
+    const steps = smash.advance(dt * pace, MOST, budget);
+    if (steps) stepCost += ((performance.now() - began) / steps - stepCost) * 0.2;
+    behind = smash.time - from < 0.6 * dt * pace ? Math.min(1, behind + dt) : Math.max(0, behind - 2 * dt);
+  }
+  // ---- what happened in the engine
+  for (const e of smash.drain()) {
+    if (e.type === "impact") {
+      // the shell meets the wall: for a moment it is a thing that hits, as a toy is
+      slow = { age: 0 };
+      hitAt = { x: e.x, y: e.y };
+      sfx.impact(material, 1);
+      stage.burst(e.x + 0.3, e.y, 1, 1);
+      stage.jolt(6 / stage.scale);
+    } else if (e.type === "burst") {
+      // and then its charge goes off
+      slow = { age: 0 };
+      hitAt = { x: e.x, y: e.y };
+      rattle()?.burst(1);
+      stage.flashAt(e.x, e.y, 4.2);
+      stage.lightAt(e.x, e.y + 0.3, [1, 0.62, 0.26], 90, 4.5);
+      for (const [dx, dy] of [[0, 0], [-0.4, 0.3], [0.4, 0.2]]) stage.burst(e.x + dx, e.y + dy, 1);
+      if (!reduced) stage.spray(e.x, e.y, 70, { speed: 30, colour: [1, 0.62, 0.22], size: dotSize() * 1.2, span: 0.5, pull: 9.81, within: 0.3, floor: true });
+      stage.jolt(14 / stage.scale);
+      pow({ x: e.x, y: e.y, energy: SHOT.all });
+      tank.word = 0;
+    } else if (e.type === "bump") {
+      if (e.speed > 2 && performance.now() - lastThud > 45) {
+        lastThud = performance.now();
+        sfx.thud(clamp(e.speed / 20, 0, 1));
+      }
+    } else if (e.type === "knock") {
+      const strength = clamp(e.jolt / 9, 0.08, 1), due = performance.now();
+      if (dust >= 1) {
+        dust--;
+        stage.burst(e.x, e.y, strength * 0.8);
+      }
+      if (due - lastKnock > 42) {
+        lastKnock = due;
+        sfx.knock(material, strength);
+      }
+    }
+  }
+  // ---- what there is to see of it: the shell with its red tail, the beams, the tank itself
+  if (flying) {
+    const k = smash.between, x = smash.toyBefore[0] + (smash.toy[0] - smash.toyBefore[0]) * k, y = smash.toyBefore[1] + (smash.toy[1] - smash.toyBefore[1]) * k;
+    stage.showShell(x, y, Math.atan2(smash.toyVelocity.y, smash.toyVelocity.x), Math.min(2.4, Math.hypot(x - muzzleAt(tank.gun)[0], y - muzzleAt(tank.gun)[1])));
+  } else stage.showShell(null);
+  stage.poseTank(tankLamps({ form: tank.form, gun: tank.gun, aim: robot && (firing || tank.beam > 0.05) ? tank.ends ?? tank.target : null, recoil: tank.recoil, rock: tank.rock }));
+  if (tank.beam > 0.02 && tank.ends && robot) {
+    const hands = stage.tankPoints.hands, flicker = reduced ? 1 : 0.88 + 0.12 * Math.random();
+    stage.showBeams(hands.map((from) => ({ from, to: [tank.ends[0], tank.ends[1], 0], bright: tank.beam * flicker })));
+    stage.showHalo(tank.ends[0], tank.ends[1], 0.6 + 0.6 * cutting, 0.8 * tank.beam * (0.5 + 0.5 * cutting), 0.85);
+    stage.lightAt(tank.ends[0] - 0.3, tank.ends[1] + 0.2, [0.72, 0.5, 1], 16 * tank.beam * (0.55 + 0.45 * cutting) * flicker);
+    tank.lit = true;
+  } else {
+    stage.showBeams(null);
+    stage.showHalo(0, 0, 0, 0, 0);
+    if (tank.lit) stage.lightAt(0, 0, [1, 1, 1], 0);
+    tank.lit = false;
+  }
+  // (the word over a blow is not left standing: after this one comes the next)
+  if (!$("pow").hidden && (tank.word += dt) > 1.6) $("pow").hidden = true;
+  // ---- the cross, the picture, the number under it
+  const cross = stage.toScreen(smash.wallX, sightY());
+  $("cross").style.transform = `translate(${cross.x.toFixed(1)}px, ${cross.y.toFixed(1)}px)`;
+  // The picture: the tank and its wall. What was thrown far is let go out of it (there is always a next shot to look at);
+  // while the tank folds the picture goes to it, and to the place of a blow for the moment of it.
+  const whole = wholeScene(), been = damage();
+  if (tank.form !== tank.goal && !reduced) stage.look({ x0: TANK.x - 1.7 * TANK.scale, x1: TANK.x + 2.2 * TANK.scale, y0: TANK_FLOOR, y1: 3.8 * TANK.scale }, { closest: 300 });
+  else if (slow && hitAt && !reduced) stage.look({ x0: hitAt.x - 3, x1: hitAt.x + 3.6, y0: Math.max(-0.3, hitAt.y - 2.2), y1: hitAt.y + 2.4 }, { closest: 260 });
+  else stage.look({ x0: whole.x0, x1: Math.max(whole.x1, Math.min(been.x1, smash.wallX + smash.wall.width + 3.5)), y0: TANK_FLOOR, y1: Math.max(whole.y1, Math.min(been.y1, smash.wall.height + 2.5)) });
+  if (performance.now() - tank.counted > 120) {
+    tank.counted = performance.now();
+    const now = standingNow(), were = fewStand();
+    if (now !== tank.shown) showCount((tank.shown = now));
+    if (fewStand() !== were) $("hint").textContent = tankHint();
+    // ---- and the end: nothing stands any more, and it has come to rest (or a few seconds have passed)
+    tank.over = now === 0 ? tank.over + 0.12 : 0;
+    if (now === 0 && !flying && (smash.phase !== "fly" ? tank.over > 0.8 : tank.over > 5)) finishTank();
+  }
+}
+/** Whatever the tank shows and sounds is put away: its beams, its shell, the dark. */
+function stopTank() {
+  tankSound?.stop();
+  tank.hold.on = tank.key = false;
+  tank.beam = 0;
+  tank.at = -1;
+  if (!stage?.tank) return;
+  stage.showBeams(null);
+  stage.showShell(null);
+  stage.heatBlocks(null);
+  stage.lightAt(0, 0, [1, 1, 1], 0);
+  stage.hush(); // what was still in the air of the last blocks
+}
+function finishTank() {
+  result = { ...smash.result(), tank: { shots: tank.shots, seconds: tank.seconds, sung: smash.sung } };
+  tankSound?.beam(0);
+  stage.showBeams(null);
+  stage.showHalo(0, 0, 0, 0, 0);
+  stage.night(0);
+  game.classList.remove("night");
+  tank.beam = 0;
+  stage.poseTank(tankLamps({ form: tank.form, gun: tank.gun }));
+  setState("done");
+  showResult();
+  sfx.result(1);
+  say(`${$("verdict").textContent} ${t("tankUnranked")}`);
+  $("save-status").textContent = t("tankUnranked");
+  $("btn-again").focus({ preventScroll: true });
+}
+/** What a round with the tank robot came to. */
+function showTankResult() {
+  const r = result, n = t("tankNumbers"), stuff = materialOf(r.material), name = names().materials[stuff.id];
+  $("verdict").textContent = t("tankVerdict");
+  $("score").textContent = figure(r.blocks);
+  const rows = [];
+  if (r.tank.shots) rows.push([n.shots, figure(r.tank.shots)], [n.each, joules(SHOT.all)]);
+  if (r.tank.sung) rows.push([n.beams, t("seconds")(figure(r.tank.seconds, 1))], [n.sung, t("blocks")(figure(r.tank.sung), r.tank.sung === 1)], [n.rings(name), t("hertz")(figure(Math.round(ringOf(stuff))))]);
+  if (r.blocks - r.tank.sung > 0) rows.push([n.knocked, t("blocks")(figure(r.blocks - r.tank.sung), r.blocks - r.tank.sung === 1)]);
+  $("lesson").textContent = (r.tank.shots ? t("lessonShell")(joules(SHOT.motion), joules(SHOT.charge)) : "") + (r.tank.sung ? t("lessonSaser") + t("lessonPitch") : "");
+  writeRows(rows);
 }
 
 // ---------- the end ----------
@@ -1574,8 +2037,9 @@ function showLightResult() {
 }
 function showResult() {
   if (!result) return;
-  $("score-unit").textContent = t(result.light ? "lightUnit" : "points");
-  $("result").classList.toggle("light", !!result.light);
+  $("score-unit").textContent = t(result.tank ? "tankUnit" : result.light ? "lightUnit" : "points");
+  $("result").classList.toggle("light", !!(result.light || result.tank));
+  if (result.tank) return showTankResult();
   if (result.light) return showLightResult();
   const r = result, share = r.smashed / r.blocks;
   const verdict = !r.hit ? 0 : r.smashed === 0 ? 1 : share >= 1 ? 6 : share >= 0.6 ? 5 : share >= 0.25 ? 4 : share >= 0.05 ? 3 : 2;
@@ -1612,6 +2076,10 @@ function showHud() {
     showCount(Math.max(0, shownSmashed));
     $("of").textContent = t("smashedSoFar");
     $("hint").textContent = "";
+  } else if (state === "tank") {
+    showCount(standingNow());
+    $("of").textContent = t("standing")(figure(n));
+    $("hint").textContent = tankHint();
   }
 }
 /** The big number at the foot of the picture. In the thousands it is set a size smaller, so that its line holds what follows it. */
@@ -1669,27 +2137,43 @@ function frame(now) {
   if (!stage) return;
   let pace = 3.2;
   const seconds = now / 1000;
-  if (state !== "throw") stage.tempo = 1; // only a throw slows the stage's own time
+  if (state !== "throw" && state !== "tank") stage.tempo = 1; // only a throw slows the stage's own time, or a shell
   if (state === "plan") {
     // the toy waits in the pouch and looks about
     const kind = toyOf(plan.toy);
-    const angle = 0.3, lead = kind.lead === null ? 0 : angle + kind.lead;
-    const y = SLING.y + 0.025 * Math.sin(seconds * 2.1);
-    stage.placeToy(SLING.x - 0.12, y, lead, reduced ? 0 : 0.2 * Math.sin(seconds * 1.1));
-    stage.placeSling(SLING.x - 0.12, y, angle, Math.max(...kind.size) * 0.3);
+    if (kind.weapons) stage.poseTank(tankLamps({ form: 0, gun: reduced ? 0.08 : 0.08 + 0.05 * Math.sin(seconds * 0.9) }));
+    else {
+      const angle = 0.3, lead = kind.lead === null ? 0 : angle + kind.lead;
+      const y = SLING.y + 0.025 * Math.sin(seconds * 2.1);
+      stage.placeToy(SLING.x - 0.12, y, lead, reduced ? 0 : 0.2 * Math.sin(seconds * 1.1));
+      stage.placeSling(SLING.x - 0.12, y, angle, Math.max(...kind.size) * 0.3);
+    }
     stage.look(wholeScene());
   } else if (smash) {
     if (state === "build") tickBuild(dt);
     else if (state === "aim") tickAim(dt);
-    else if (state === "throw") {
+    else if (state === "tank") {
+      tickTank(dt);
+      pace = tank.form !== tank.goal ? 4 : slow ? 5 : 2.6;
+    } else if (state === "throw") {
       if (film) tickFilm(dt);
       else tickThrow(dt);
       pace = film ? 3.6 : slow ? 5 : 2.4;
     } else if (state === "done") stage.look(damage());
     if (ember) tickEmber(dt);
     // A light-speed shot draws the blocks and the toy itself, while it is a film; and after it there is no toy.
-    if (state !== "build" && !film) stage.showBlocks(smash.place, smash.before, state === "throw" ? smash.between : 1);
-    if (!film && !shotDone) {
+    if (state !== "build" && !film) {
+      // (the block the lasers are at work on trembles: it is drawn a hair off its place, more the nearer it is to going)
+      const shaken = state === "tank" ? tank.at : -1, was = shaken >= 0 ? [smash.place[shaken * 3], smash.place[shaken * 3 + 1]] : null;
+      if (was && !reduced) {
+        const far = 0.018 * (0.3 + tank.dose[shaken]);
+        smash.place[shaken * 3] += (Math.random() - 0.5) * far;
+        smash.place[shaken * 3 + 1] += (Math.random() - 0.5) * far;
+      }
+      stage.showBlocks(smash.place, smash.before, state === "throw" || state === "tank" ? smash.between : 1);
+      if (was) [smash.place[shaken * 3], smash.place[shaken * 3 + 1]] = was;
+    }
+    if (!film && !shotDone && !smash.armed) {
       const kind = smash.toyKind, k = state === "throw" ? smash.between : 1;
       const x = smash.toyBefore[0] + (smash.toy[0] - smash.toyBefore[0]) * k, y = smash.toyBefore[1] + (smash.toy[1] - smash.toyBefore[1]) * k;
       let turn = smash.toy[2] - smash.toyBefore[2];
@@ -1713,6 +2197,7 @@ function wire() {
   canvas.addEventListener("pointerdown", (e) => {
     wake();
     if (state === "build" || state === "throw") return hurry();
+    if (state === "tank") return tankDown(e);
     if (state !== "aim" || itself || pulling.on || sight.on) return;
     e.preventDefault();
     try {
@@ -1732,6 +2217,7 @@ function wire() {
     game.classList.add("pulling");
   });
   canvas.addEventListener("pointermove", (e) => {
+    if (state === "tank") return tankMove(e);
     if (state !== "aim") return;
     if (sight.on && e.pointerId === sight.id) return setSight(e.pointerType === "mouse" ? stage.toWorld(e.clientX, e.clientY).y : sight.from + (sight.fromY - e.clientY) / stage.scale);
     if (!pulling.on || e.pointerId !== pulling.id) return;
@@ -1746,6 +2232,7 @@ function wire() {
     $("hint").textContent = pullHint();
   });
   const up = (e) => {
+    if (state === "tank") return tankUp(e);
     if (sight.on && e.pointerId === sight.id) {
       // the cross stands: on to the pull
       sight.on = false;
@@ -1778,6 +2265,21 @@ function wire() {
       wake();
       return hurry();
     }
+    if (state === "tank") {
+      // Up and Down move the cross; Space fires the cannon, or holds the lasers on for as long as it is held
+      const way = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+      if (way) {
+        e.preventDefault();
+        return tankSight(sightY() + (way * BLOCK) / 2);
+      }
+      if ((e.key === " " || e.key === "Enter") && !button) {
+        e.preventDefault();
+        wake();
+        if (tank.form >= 1) tank.key = true;
+        else if (!e.repeat) fireCannon();
+      }
+      return;
+    }
     if (state === "aim" && !itself) {
       // Up and Down move the cross, Left and Right pull; Space says that the cross stands, and then lets go.
       const step = { ArrowLeft: [keyPull, 0.04], ArrowRight: [keyPull, -0.04], ArrowUp: [keySight, 1], ArrowDown: [keySight, -1] }[e.key];
@@ -1796,6 +2298,15 @@ function wire() {
     }
   });
 
+  addEventListener("keyup", (e) => {
+    if (e.key === " " || e.key === "Enter") tank.key = false;
+  });
+  for (const [id, robot] of [["btn-cannon", false], ["btn-lasers", true]])
+    $(id).addEventListener("click", (e) => {
+      wake();
+      setWeapon(robot);
+      if (e.detail > 0) e.currentTarget.blur();
+    });
   $("btn-build").addEventListener("click", () => startBuild());
   $("btn-again").addEventListener("click", () => startBuild(1.7));
   $("btn-new").addEventListener("click", toPlan);
@@ -1902,6 +2413,10 @@ window.__smasher = {
   sight: () => ({ step: sight.step, y: sightY(), part: sight.part, power: pulling.power, angle: pulling.angle }),
   film: () => (film ? { at: film.at, length: film.reel.length, part: film.reel.part(film.at), time: film.now, ending: !!film.ending, hold: film.hold, flare: film.flare, struck: !!film.struck } : null),
   heard: () => thunder?.said ?? [], // which of the light-speed sounds were called for, and when by the sound's own clock
+  tank: () => ({ form: tank.form, goal: tank.goal, gun: tank.gun, loaded: tank.loaded, shots: tank.shots, seconds: tank.seconds, beam: tank.beam, at: tank.at, standing: smash ? standingNow() : 0, sung: smash?.sung ?? 0, phase: smash?.phase, flying: smash ? !smash.toyOut : false }),
+  rattled: () => tankSound?.said ?? [], // and which of the tank robot's
+  screen: (x, y) => stage.toScreen(x, y), // where a place of the hall is on the page
+  wall: () => ({ x: smash.wallX, width: smash.wall.width, height: smash.wall.height }),
   shot: () => shotDone && { beta: shotDone.beta, energy: shotDone.energy, counts: shotDone.counts, left: shotDone.left },
   peek: (rect) => ((peek = rect), rect || measure()),
   retitle: (title) => stage.showPlan(wall, wallX, { title, width: metres(wall.width), height: metres(wall.height) }), // for the pictures the site shows of the game

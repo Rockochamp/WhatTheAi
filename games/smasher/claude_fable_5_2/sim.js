@@ -181,7 +181,32 @@ export const materialOf = (id) => MATERIALS.find((m) => m.id === id) ?? MATERIAL
  *           throw's direction (the cars go nose first, the hero head first);
  *           null for a toy that stays upright whichever way it is thrown
  *   deep    how far its relief stands out, in metres (drawing only)
+ *   weapons, shell  the tank's alone: see below
  */
+/**
+ * What the tank's cannon fires. A real battle tank's gun is a smooth tube 120 mm across, and one of the
+ * rounds it fires at walls leaves it at 1,400 m/s, four times as fast as sound, and weighs 11.4 kg (its
+ * maker's figures for the round called M830A1). It carries an explosive charge, taken here as two
+ * kilograms of TNT at 4.184 MJ each: a round figure of the right size, not one from a data sheet. So a
+ * shot brings two kinds of energy: that of its motion, 11.2 MJ, and that of its charge, 8.4 MJ.
+ * `fuse` is how long after it first touches something the charge goes off, in seconds: by then its nose
+ * is a hand's breadth into a wall of wood, and a wall of gold has stopped it. So it bursts at the wall's face.
+ * The rest is what the engine needs of it as a body, as for a toy: a dart half a metre long.
+ */
+export const SHELL = Object.freeze({
+  id: "shell", mass: 11.4, speed: 1400, charge: 2 * 4.184e6, fuse: 0.0006,
+  bounce: 0.05, friction: 0.5, lead: 0, deep: 0.12,
+  size: [0.56, 0.12], hull: [[-0.28, -0.05], [0.14, -0.06], [0.28, 0], [0.14, 0.06], [-0.28, 0.05]], middle: [0, 0],
+  hullArea: 0.058, air: Math.PI * 0.06 ** 2, volume: 0.0035,
+});
+/**
+ * The push a blast of `energy` joules gives every square metre that faces it, `r` metres off, in pascal
+ * seconds. It is the rule the fireball of a light-speed shot goes by (pushOf in light.js, where it is
+ * explained; a test holds the two together): a quarter of the root of the air's density times the
+ * energy over the distance, and less far out than the blast's own reach, where it is only a bang.
+ */
+export const blastPush = (energy, r) => (0.25 * Math.sqrt((AIR * energy) / r)) / Math.sqrt(1 + r / Math.cbrt(energy / 101325));
+
 export const TOYS = [
   { id: "mosquito", mass: 0.001, bounce: 0.3, friction: 0.4, lead: 0, deep: 0.16, air: 1e-4, volume: 1e-6 },
   { id: "alien", mass: 40, bounce: 0.55, friction: 0.6, lead: null, deep: 0.24 },
@@ -190,7 +215,16 @@ export const TOYS = [
   { id: "teal", mass: 900, bounce: 0.25, friction: 0.45, lead: 0, deep: 0.16 },
   { id: "dragon", mass: 5000, bounce: 0.15, friction: 0.5, lead: 0, deep: 0.27 },
 ].map((t) => Object.freeze({ ...t, ...MEASURED[t.id] }));
-export const toyOf = (id) => TOYS.find((t) => t.id === id) ?? TOYS.find((t) => t.id === "blue");
+/**
+ * The tank robot. It is not a toy for the sling: it is not thrown (`weapons` says so) but stands where the sling
+ * stands, at `place` (the middle of its hull, how long that is and how high, in metres: a box that blocks bounce
+ * off), and has two weapons (tank.js). Its weight is a real battle tank's, about 60 t; what flies is its `shell`.
+ * It is no photo but a model (tankmodel.js), so its picture is one of that model, and it has no outline.
+ */
+export const TANK_ROBOT = Object.freeze({ id: "tank", mass: 60000, bounce: 0, friction: 0.6, lead: 0, deep: 0, weapons: true, shell: SHELL, place: Object.freeze({ x: -2.7, long: 4, high: 1 }), image: "art/tank.webp", pixels: [640, 308], size: [5.4, 1.7] });
+/** All there is to choose from: the toys for the sling, and the tank robot. */
+export const CHOICES = Object.freeze([...TOYS, TANK_ROBOT]);
+export const toyOf = (id) => CHOICES.find((t) => t.id === id) ?? TOYS.find((t) => t.id === "blue");
 
 /**
  * The sling. It is the one thing here that no workshop could build: with it
@@ -398,6 +432,10 @@ export const loadPhysics = () => (loading ??= RAPIER.init());
  * stands again (LOOSE): many times the work for the same smash, there to
  * compare with.
  *
+ * A tank is not thrown: it fires (`fire`), as often as is asked of it, and its sound lasers take
+ * blocks apart (`vanish`). Its wall is never "done": when everything has come to rest the phase is
+ * "aim" again, until the next shot or cut.
+ *
  * `phase` is "aim", "stroke" (the sling is throwing), "fly" or "done".
  * `place` holds x, y and angle of every block, `before` the same one step
  * earlier (to draw between two steps), `toy` and `toyBefore` those of the
@@ -410,7 +448,12 @@ export const loadPhysics = () => (loading ??= RAPIER.init());
 export class Smash {
   constructor({ toy = "blue", material = "wood", count = COUNT.start, distance = DISTANCE.start, held = true } = {}) {
     this.held = held;
-    this.toyKind = toyOf(toy);
+    this.kind = toyOf(toy); // what was chosen,
+    this.toyKind = this.kind.shell ?? this.kind; // and what flies: a tank stays where it is and fires its shell
+    this.armed = !!this.kind.weapons;
+    this.shots = 0; // how often a tank has fired,
+    this.sung = 0; // how many blocks its lasers have taken apart,
+    this.fuse = null; // and when the shell that has just hit goes off
     this.material = materialOf(material);
     this.wall = wallOf(count);
     this.wallX = wallStart(distance);
@@ -442,6 +485,11 @@ export class Smash {
 
     const ground = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -2));
     this.ground = world.createCollider(RAPIER.ColliderDesc.cuboid(2000, 2).setFriction(FLOOR.friction).setRestitution(FLOOR.bounce), ground);
+    // A tank is not thrown and nothing shifts it, but it is in the way of what comes back at it: its hull, as a box that stands.
+    if (this.kind.place) {
+      const { x, long, high } = this.kind.place;
+      world.createCollider(RAPIER.ColliderDesc.cuboid(long / 2, high / 2).setFriction(this.kind.friction).setRestitution(0.1), world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x, high / 2)));
+    }
 
     const n = this.count, m = this.material;
     this.home = new Float32Array(n * 2);
@@ -513,11 +561,19 @@ export class Smash {
     const shape = RAPIER.ColliderDesc.convexHull(new Float32Array(t.hull.flat())) ?? RAPIER.ColliderDesc.ball(Math.min(...t.size) / 2);
     this.toyCollider = world.createCollider(shape.setMass(t.mass).setFriction(t.friction).setRestitution(t.bounce).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), this.toyBody);
     this.toyBody.setGravityScale(lift(toyDensity(t)), false);
+    if (this.armed) {
+      // There is no shell until the tank fires one. And as it may fire at any time, the engine counts its time
+      // from the start in the unit a shell needs (ENGINE): nothing has to be changed over while blocks are on the move.
+      this.toyBody.setEnabled(false);
+      this.toyOut = true;
+      this.clock = clockFor(t.speed);
+      world.gravity = { x: 0, y: -GRAVITY / (this.clock * this.clock) };
+    }
   }
 
   /** Pulls the sling: `power` is the pull as a part of the full one, `angle` the elevation of the throw. Returns the pull the sling allows. */
   aim(power, angle) {
-    if (this.phase !== "aim") return this.pull;
+    if (this.phase !== "aim" || this.armed) return this.pull;
     this.pull = pullOf(this.toyKind, power, angle);
     this.toy[0] = this.pull.x;
     this.toy[1] = this.pull.y;
@@ -533,7 +589,7 @@ export class Smash {
   }
   /** Lets go. False when the sling is hardly pulled: that is not a throw. */
   release() {
-    if (this.phase !== "aim" || this.pull.power < SLING.least) return false;
+    if (this.phase !== "aim" || this.armed || this.pull.power < SLING.least) return false;
     this.phase = "stroke";
     this.strokeAt = this.time;
     this.events.push({ type: "release", power: this.pull.power });
@@ -592,6 +648,97 @@ export class Smash {
     return true;
   }
 
+  /** Something is about to move on a tank's stage: the engine has work again. */
+  #rouse() {
+    if (this.phase === "fly") return;
+    this.phase = "fly";
+    this.quiet = 0;
+    this.looked = this.time;
+    this.thrownAt ??= this.time;
+  }
+  /**
+   * The tank fires: a shell leaves the muzzle at (x, y) with this elevation. False for anything that is not
+   * a tank, and while the last shell is still on its way: it fires one at a time.
+   */
+  fire(x, y, angle) {
+    if (!this.armed || this.phase === "stroke" || !this.toyOut) return false;
+    const t = this.toyKind, clock = this.clock, dir = heading(angle);
+    this.#rouse();
+    const body = this.toyBody;
+    body.setEnabled(true);
+    body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    body.setTranslation({ x, y }, true);
+    body.setRotation(angle, true);
+    body.setLinvel({ x: (dir.x * t.speed) / clock, y: (dir.y * t.speed) / clock }, true);
+    body.setAngvel(0, true);
+    body.setAngularDamping(0.15 / clock);
+    this.toy.set([x, y, angle]);
+    this.toyBefore.set(this.toy);
+    this.toyVelocity = this.toyWas = { x: dir.x * t.speed, y: dir.y * t.speed };
+    this.toyOut = false;
+    this.impact = null;
+    this.fuse = null;
+    this.thrownAt = this.time;
+    this.thrown = { speed: t.speed, angle, power: 1, energy: 0.5 * t.mass * t.speed * t.speed + t.charge };
+    this.busiest = Math.max(this.busiest, t.speed);
+    this.shots++;
+    this.events.push({ type: "throw", speed: t.speed, x, y });
+    return true;
+  }
+  /** The shell's charge goes off where the shell is, and the shell is no more. */
+  #burst() {
+    const x = this.toy[0], y = Math.max(this.toy[1], 0.02), energy = this.toyKind.charge;
+    this.fuse = null;
+    this.toyBody.setEnabled(false);
+    this.toyOut = true;
+    this.toyVelocity = this.toyWas = { x: 0, y: 0 };
+    this.shock(x, y, energy);
+    this.events.push({ type: "burst", x, y, energy });
+  }
+  /**
+   * A blast of `energy` joules at (x, y): every block is pushed away from it, as hard as blastPush says for
+   * its distance and its weight, and whatever that moves is let loose. A block right on it has no way of its
+   * own to go, and goes up. Like a throw, it leaves a block turning this way or that.
+   */
+  shock(x, y, energy) {
+    const { place, bodies, clock } = this, perKilo = (BLOCK * BLOCK) / this.material.mass;
+    this.#rouse();
+    let fastest = 0;
+    for (let i = 0; i < this.count; i++) {
+      if (this.out[i]) continue;
+      const ox = place[i * 3] - x, oy = place[i * 3 + 1] - y, far = Math.hypot(ox, oy);
+      const push = blastPush(energy, Math.max(far, BLOCK / 2)) * perKilo;
+      if (push <= LOOSE.speed) continue;
+      if (this.stands[i]) this.#loosen(i);
+      const body = bodies[i], v = body.linvel(), ux = far > 1e-3 ? ox / far : 0, uy = far > 1e-3 ? oy / far : 1;
+      body.setLinvel({ x: v.x + (ux * push) / clock, y: v.y + (uy * push) / clock }, true);
+      body.setAngvel(body.angvel() + (clamp((push / BLOCK) * 0.5, 0, 40) * (((Math.imul(i + 1, 2654435761) >>> 0) / 4294967296) * 2 - 1)) / clock, true);
+      fastest = Math.max(fastest, push + Math.hypot(v.x, v.y) * clock);
+    }
+    this.busiest = Math.max(this.busiest, fastest);
+  }
+  /**
+   * A block is no more: the tank's sound laser has taken it apart. It is the engine's no longer, and whatever
+   * stood on it or leaned on it is let loose, to fall or to stay. False for a block that was gone already.
+   */
+  vanish(i) {
+    if (!(i >= 0 && i < this.count) || this.out[i]) return false;
+    if (this.stands[i]) this.#loosen(i);
+    const x = this.place[i * 3], y = this.place[i * 3 + 1];
+    this.bodies[i].setEnabled(false);
+    this.out[i] = 1;
+    this.left++;
+    this.sung++;
+    // it is counted apart from the smashed (`sung`), so for those it lies where it began
+    this.lies[i * 2] = this.home[i * 2];
+    this.lies[i * 2 + 1] = this.home[i * 2 + 1];
+    this.place[i * 3 + 1] = this.before[i * 3 + 1] = 1e6;
+    this.velocity[i * 2] = this.velocity[i * 2 + 1] = 0;
+    this.#rouse();
+    this.#stirs(x, y, 2 * LOOSE.brisk, 1);
+    return true;
+  }
+
   /**
    * How long the next step will be, in seconds. While nothing flies it is STEP; a toy on its way and
    * blocks knocked about get steps as short as the fastest of them needs (stepFor), and the sling's
@@ -624,6 +771,7 @@ export class Smash {
     world.physicsPipeline.step(world.gravity, ip, world.islands, world.broadPhase, world.narrowPhase, world.bodies, world.colliders, world.softBodies, world.impulseJoints, world.multibodyJoints, world.ccdSolver, this.queue, undefined);
     this.#read();
     this.queue.drainCollisionEvents((a, b, started) => started && this.#met(a === this.toyCollider.handle ? b : a));
+    if (this.fuse !== null && this.time >= this.fuse) this.#burst();
     if (this.phase === "fly") this.#rest();
   }
   /**
@@ -980,6 +1128,7 @@ export class Smash {
     if (this.phase !== "fly") return;
     const speed = Math.hypot(this.toyWas.x, this.toyWas.y);
     const floor = other === this.ground.handle;
+    if (this.armed && this.fuse === null && !this.toyOut) this.fuse = this.time + this.toyKind.fuse; // a shell goes off a moment after it first touches anything
     if (!floor && !this.impact) {
       this.impact = { time: this.time - this.thrownAt, speed, energy: 0.5 * this.toyKind.mass * speed * speed, x: this.toy[0], y: this.toy[1] };
       this.events.push({ type: "impact", ...this.impact });
@@ -1001,6 +1150,14 @@ export class Smash {
       }
       const slow = Math.hypot(this.toyVelocity.x, this.toyVelocity.y) < REST.slow;
       this.quiet = most < REST.still && slow ? this.quiet + REST.every : 0;
+    }
+    if (this.armed) {
+      // A tank's wall is at rest until the next shot or cut, and that is all: there is no last one.
+      if (this.quiet >= REST.quiet && this.toyOut) {
+        this.phase = "aim";
+        this.events.push({ type: "rest", after: flown });
+      }
+      return;
     }
     // A toy that left the stage without touching anything is not waited for.
     const gone = !this.impact && this.toyOut;
@@ -1024,7 +1181,7 @@ export class Smash {
     const worth = tally(this.material, this.home, this.spots());
     return {
       ...worth,
-      toy: this.toyKind.id,
+      toy: this.kind.id,
       material: this.material.id,
       blocks: this.count,
       weight: worth.smashed * this.material.mass,

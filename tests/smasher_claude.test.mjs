@@ -9,10 +9,11 @@ import { SITE_BLOCKLIST } from "./helpers/blocklist.mjs";
 
 globalThis.offensiveWords = SITE_BLOCKLIST; // names are checked against the site's real list
 const dir = "../games/smasher/claude_fable_5_2/";
-const { Smash, loadPhysics, TOYS, MATERIALS, COUNT, SLING, FLOOR, BLOCK, BOND, STEP, TRAVEL, SHORTEST, PASSES, STIFF, ENGINE, LOOSE, STAGE, DISTANCE, SOUND, HYPERSONIC, SLOWEST, FASTEST, FURTHEST, GRAVITY, MOVED, REST, RULESET, MAX_SCORE, materialOf, toyOf, wallOf, wallStart, roofOf, launchSpeed, pullFor, energyOf, strokeTime, strokeLeft, stepFor, passesFor, clockFor, reachOf, dragOf, pullOf, poseOf, clampAngle, flightPath, comesDown, aimAt, tally, mostPoints, faceOf } = await import(dir + "sim.js?v=5");
-const { C, LIGHT, ATOMISE, BLAST, FATE, excessOf, betaOf, lightSpeed, lightPull, lightEnergy, sweep, caught, reachTime, reachOf: fireReach, spentAt, pushOf, lightShot, whereAt, filmOf } = await import(dir + "light.js?v=1");
-const { validRecord, makeRecord, compareRecords, NAMES, BOARD, WORDS, TOP_KMH, rules } = await import(dir + "records.js?v=5");
+const { Smash, loadPhysics, TOYS, TANK_ROBOT, CHOICES, SHELL, blastPush, MATERIALS, COUNT, SLING, FLOOR, BLOCK, BOND, STEP, TRAVEL, SHORTEST, PASSES, STIFF, ENGINE, LOOSE, STAGE, DISTANCE, SOUND, HYPERSONIC, SLOWEST, FASTEST, FURTHEST, GRAVITY, MOVED, REST, RULESET, MAX_SCORE, materialOf, toyOf, wallOf, wallStart, roofOf, launchSpeed, pullFor, energyOf, strokeTime, strokeLeft, stepFor, passesFor, clockFor, reachOf, dragOf, pullOf, poseOf, clampAngle, flightPath, comesDown, aimAt, tally, mostPoints, faceOf } = await import(dir + "sim.js?v=6");
+const { C, LIGHT, ATOMISE, BLAST, FATE, excessOf, betaOf, lightSpeed, lightPull, lightEnergy, sweep, caught, reachTime, reachOf: fireReach, spentAt, pushOf, lightShot, whereAt, filmOf } = await import(dir + "light.js?v=2");
+const { validRecord, makeRecord, compareRecords, NAMES, BOARD, WORDS, TOP_KMH, rules } = await import(dir + "records.js?v=6");
 const { MEASURED } = await import(dir + "toys.data.js?v=2");
+const { TANK, SHOULDER, SHOT, RELOAD, muzzleAt, gunAngle, STIFFNESS, soundIn, ringOf, SASER, takesFor, noteOf, firstBlock, cut } = await import(dir + "tank.js?v=1");
 const { createRankings, nameAllowed } = await import("../js/rankings/rankings.js");
 await loadPhysics();
 
@@ -655,7 +656,7 @@ test("records: what a smash is, which are possible, and which of two is better",
   assert.deepEqual(rules.row({ ...record, toy: "dragon", material: "wood", blocks: 150 }, "de"), { detail: "150 aus Holz, Drachenlaster" });
   for (const lang of ["en", "de"]) {
     assert.ok(rules.about(lang).length > 200 && !rules.about(lang).includes("ß"));
-    assert.deepEqual(Object.keys(WORDS[lang].toys), TOYS.map((t) => t.id));
+    assert.deepEqual(Object.keys(WORDS[lang].toys), CHOICES.map((t) => t.id), "a name for every toy, and for the tank robot");
     assert.deepEqual(Object.keys(WORDS[lang].materials), MATERIALS.map((m) => m.id));
   }
   assert.deepEqual([BOARD.id, BOARD.game, BOARD.edition], ["smasher/claude_fable_5_2", "Project Smasher", "Claude Fable 5.2"]);
@@ -913,7 +914,7 @@ test("the page: nothing from another site, nothing put together as markup, both 
   const html = read("game.html"), js = read("game.js"), css = read("game.css");
   assert.ok(!/<script[^>]+src="https?:|<link[^>]+rel="(stylesheet|preload)"[^>]+href="https?:/.test(html), "no code, styles or fonts from other sites");
   assert.ok(!/cloudflareinsights/.test(html), "a game a small child plays is not counted by anyone else");
-  for (const f of ["game.js", "render.js", "sim.js", "light.js", "lightsound.js", "records.js"]) {
+  for (const f of ["game.js", "render.js", "sim.js", "light.js", "lightsound.js", "records.js", "tank.js", "tankmodel.js", "tanksound.js"]) {
     assert.ok(!/innerHTML|insertAdjacentHTML|document\.write|\bfetch\(/.test(read(f)), `${f}: nothing put together as markup, nothing fetched by hand`);
     assert.ok(!/https?:\/\//.test(read(f).replace(/\/\/[^\n]*/g, "")), `${f}: no address of another site`);
   }
@@ -952,10 +953,10 @@ test("the page: nothing from another site, nothing put together as markup, both 
   // The four boxes of the plan's flow, in the order the plan had them.
   assert.deepEqual([...html.matchAll(/data-step="(\w+)"/g)].map((m) => m[1]), ["toy", "blocks", "build", "smash"]);
   // The toys are the family's own, under names of the game's own: no maker's and no character's name is written anywhere.
-  const said = (html + js + css + read("records.js") + read("render.js") + read("sim.js") + read("light.js") + read("lightsound.js")).replace(/shantell/gi, "");
-  assert.ok(!/hot ?wheels|mattel|\bsonic\b|shadow the|hedgehog|batman|\bdc\b|sega|nintendo|lego/i.test(said)); // "sonic" as a word of its own: supersonic and hypersonic are speeds
+  const said = (html + js + css + read("records.js") + read("render.js") + read("sim.js") + read("light.js") + read("lightsound.js") + read("tank.js") + read("tankmodel.js") + read("tanksound.js")).replace(/shantell/gi, "");
+  assert.ok(!/hot ?wheels|mattel|\bsonic\b|shadow the|hedgehog|batman|\bdc\b|sega|nintendo|lego|transformer|autobot|decepticon|hasbro/i.test(said)); // "sonic" as a word of its own: supersonic and hypersonic are speeds
   const seen = {};
-  for (const f of ["sim.js", "light.js", "lightsound.js", "render.js", "records.js", "game.js"])
+  for (const f of ["sim.js", "light.js", "lightsound.js", "render.js", "records.js", "game.js", "tank.js", "tankmodel.js", "tanksound.js"])
     for (const m of read(f).matchAll(/from "(\.[^"]+)"/g)) {
       // one query per file, so a module is never loaded twice under two addresses
       const [file, query] = m[1].split("?");
@@ -978,7 +979,7 @@ test("what the game ships with is all there: the toys' pictures, the materials, 
       const file = `art/${name}${part}.webp`;
       assert.ok(existsSync(at(file)) && statSync(at(file)).size < 200_000, file);
     }
-  for (const file of ["lib/three.bundle.js", "lib/physics.bundle.js", "lib/THREE-LICENSE.txt", "lib/RAPIER-LICENSE.txt", "lib/three.bundle.js.LEGAL.txt", "lib/build.mjs", "package.json", "README.md", "light.js", "lightsound.js"]) assert.ok(existsSync(at(file)), file);
+  for (const file of ["lib/three.bundle.js", "lib/physics.bundle.js", "lib/THREE-LICENSE.txt", "lib/RAPIER-LICENSE.txt", "lib/three.bundle.js.LEGAL.txt", "lib/build.mjs", "package.json", "README.md", "light.js", "lightsound.js", "tank.js", "tankmodel.js", "tanksound.js"]) assert.ok(existsSync(at(file)), file);
   // Rapier's WebAssembly, both builds, named in the script that loads them
   const loader = readFileSync(at("lib/physics.bundle.js"), "utf8");
   const wasm = [...loader.matchAll(/"\.\/(rapier2d[\w.-]*\.wasm)"/g)].map((m) => m[1]);
@@ -988,4 +989,275 @@ test("what the game ships with is all there: the toys' pictures, the materials, 
   assert.match(readFileSync(at("lib/THREE-LICENSE.txt"), "utf8"), /MIT License/);
   assert.match(readFileSync(new URL("../fonts/OFL-ShantellSans.txt", import.meta.url), "utf8"), /SIL OPEN FONT LICENSE/);
   assert.ok(existsSync(new URL("../fonts/shantell-sans-latin-wght-normal.woff2", import.meta.url)));
+});
+
+// ---------- the tank robot ----------
+/** Runs a tank's smash until its wall is at rest again (or for `limit` seconds). Returns what happened on the way. */
+function settle(smash, limit = 30) {
+  const events = [], until = smash.time + limit;
+  do {
+    smash.step();
+    events.push(...smash.drain());
+  } while (smash.phase === "fly" && smash.time < until);
+  return events;
+}
+/** One shell at the wall's face, at a part of its height. */
+function shellAt(smash, at = 0.5) {
+  const angle = gunAngle(smash.wallX + 0.05, smash.wall.height * at);
+  assert.equal(smash.fire(...muzzleAt(angle), angle), true, "it fires");
+  return settle(smash);
+}
+
+test("the tank robot: no toy for the sling, as heavy as a real tank, and never in the rankings", () => {
+  assert.deepEqual(CHOICES.map((t) => t.id), [...TOYS.map((t) => t.id), "tank"], "it is the last there is to choose");
+  assert.ok(!TOYS.some((t) => t.weapons || t.id === "tank"), "the toys for the sling are the six they were");
+  assert.equal(toyOf("tank"), TANK_ROBOT);
+  assert.ok(TANK_ROBOT.weapons && TANK_ROBOT.shell === SHELL && TANK_ROBOT.mass === 60000);
+  assert.equal(TANK.x, TANK_ROBOT.place.x, "the drawing and the engine have it in the same place");
+  assert.ok(close(TANK_ROBOT.place.long, 2 * TANK.scale, 1e-9), "its hull is two units of its drawing long");
+  // its picture is one of its model (scripts/smasher-tank.cjs), small enough for a phone, and as large as the page is told
+  const file = new URL(dir + TANK_ROBOT.image, import.meta.url), bytes = readFileSync(file);
+  assert.equal(TANK_ROBOT.image, "art/tank.webp");
+  assert.ok(bytes.length > 2000 && bytes.length < 90_000);
+  assert.equal(bytes.toString("latin1", 0, 4) + bytes.toString("latin1", 8, 12), "RIFFWEBP");
+  if (bytes.toString("latin1", 12, 16) === "VP8X") assert.deepEqual([1 + bytes.readUIntLE(24, 3), 1 + bytes.readUIntLE(27, 3)], TANK_ROBOT.pixels);
+  // in the engine: it stands, and neither a pull nor letting go does anything
+  const smash = new Smash({ toy: "tank", material: "wood", count: 150 });
+  assert.ok(smash.armed && smash.toyKind === SHELL && smash.toyOut, "what flies is its shell, and none is on its way");
+  smash.aim(1, 0.3);
+  assert.equal(smash.release(), false, "there is no sling to let go");
+  assert.equal(smash.phase, "aim");
+  for (let i = 0; i < 120; i++) smash.step();
+  assert.deepEqual([smash.result().smashed, smash.result().toy, smash.shots, smash.sung], [0, "tank", 0, 0], "and its wall stands");
+  smash.free();
+  // a toy for the sling has no weapons
+  const sling = new Smash({ toy: "dragon", material: "wood", count: 10 });
+  assert.equal(sling.fire(0, 1, 0), false);
+  assert.ok(!sling.armed);
+  sling.free();
+  // and whatever it does is not ranked
+  const record = makeRecord({ score: 5000, toy: "dragon", material: "wood", blocks: 150, smashed: 150, far: 30, speed: SOUND }, "Captain Crash", "a1");
+  assert.equal(validRecord(record), true);
+  assert.equal(validRecord({ ...record, toy: "tank" }), false);
+});
+
+test("the cannon: a real shell's weight and speed, a barrel that points where it is told, a charge that goes off in the wall", () => {
+  // what the maker of such a round says of it, and two kilograms of TNT
+  assert.deepEqual([SHELL.mass, SHELL.speed, SHELL.charge], [11.4, 1400, 2 * 4.184e6]);
+  assert.ok(close(SHELL.speed / SOUND, 4.08, 0.01), "four times as fast as sound");
+  assert.ok(close(SHOT.motion, 0.5 * 11.4 * 1400 ** 2, 1) && SHOT.charge === SHELL.charge && close(SHOT.all, SHOT.motion + SHOT.charge, 1));
+  assert.ok(SHOT.motion > SHOT.charge, "its speed brings more than its charge");
+  assert.ok(RELOAD > 0.5 && RELOAD < 3);
+  // the barrel: a straight line from where it turns, through the muzzle, to the place
+  for (const [x, y] of [[6, 0.4], [8, 2.2], [12, 6], [30, 1.14]]) {
+    const angle = gunAngle(x, y), [mx, my] = muzzleAt(angle), tx = TANK.x + TANK.scale * TANK.gun.x, ty = TANK.scale * TANK.gun.y;
+    assert.ok(close(Math.hypot(mx - tx, my - ty), TANK.scale * TANK.gun.long, 1e-9), "the muzzle is a barrel's length from there");
+    assert.ok(Math.abs((mx - tx) * (y - ty) - (my - ty) * (x - tx)) < 1e-9, `(${x}, ${y}) lies on the barrel's line`);
+  }
+  assert.equal(gunAngle(6, -50), TANK.gun.low, "it can be lowered only so far,");
+  assert.equal(gunAngle(TANK.x, 50), TANK.gun.high, "and raised only so far");
+  assert.ok(muzzleAt(0)[0] > TANK.x + TANK_ROBOT.place.long / 2, "the muzzle is ahead of the hull, which is in nobody's way");
+
+  const smash = new Smash({ toy: "tank", material: "wood", count: 150 });
+  for (let i = 0; i < 60; i++) smash.step();
+  const events = shellAt(smash);
+  const kinds = events.map((e) => e.type);
+  assert.deepEqual([kinds[0], kinds.at(-1)], ["throw", "rest"]);
+  assert.ok(kinds.indexOf("impact") > 0 && kinds.indexOf("burst") > kinds.indexOf("impact"), "it flies, it hits, and then it goes off");
+  assert.equal(kinds.filter((k) => k === "burst").length, 1);
+  const hit = events.find((e) => e.type === "impact"), burst = events.find((e) => e.type === "burst");
+  assert.ok(close(hit.speed, SHELL.speed, SHELL.speed * 0.02) && close(hit.energy, SHOT.motion, SHOT.motion * 0.04), "it arrives as fast as it left");
+  assert.ok(hit.time > 0.002 && hit.time < 0.02, "a few thousandths of a second after the shot");
+  assert.ok(close(hit.y, smash.wall.height * 0.5, 0.15), "where the barrel pointed");
+  assert.equal(burst.energy, SHELL.charge);
+  assert.ok(burst.x > smash.wallX - 0.6 && burst.x < smash.wallX + 0.6 && close(burst.y, hit.y, 0.3), `at the wall's face, where it hit: ${burst.x - smash.wallX} m from it`);
+  const first = smash.result();
+  assert.ok(first.smashed >= 140, `${first.smashed} of 150 blocks of wood are down after one shell`);
+  assert.deepEqual([first.toy, smash.shots, smash.phase, smash.toyOut], ["tank", 1, "aim", true], "and the tank can fire again");
+  assert.ok(close(first.energy, SHOT.all, 1) && first.speed === SHELL.speed);
+  // it fires one at a time
+  const angle = gunAngle(smash.wallX, 0.5);
+  assert.equal(smash.fire(...muzzleAt(angle), angle), true);
+  assert.equal(smash.fire(...muzzleAt(angle), angle), false, "not while the last one is on its way");
+  settle(smash);
+  assert.equal(smash.shots, 2);
+  smash.free();
+  // the same shot does the same again
+  const again = new Smash({ toy: "tank", material: "wood", count: 150 });
+  for (let i = 0; i < 60; i++) again.step();
+  shellAt(again);
+  assert.deepEqual([again.result().smashed, again.result().score, again.result().far], [first.smashed, first.score, first.far], "nothing is left to chance");
+  again.free();
+});
+
+test("the heavier the wall, the more shells it takes: gold stands where wood is gone", () => {
+  const down = ["wood", "concrete", "gold"].map((material) => {
+    const smash = new Smash({ toy: "tank", material, count: 300 });
+    for (let i = 0; i < 30; i++) smash.step();
+    const after = [];
+    for (let shot = 0; shot < 3; shot++) {
+      shellAt(smash, 0.4);
+      after.push(smash.result().smashed);
+    }
+    smash.free();
+    return after;
+  });
+  const [wood, concrete, gold] = down;
+  assert.ok(wood[0] > concrete[0] && concrete[0] > gold[0], `after one shell: ${wood[0]}, ${concrete[0]} and ${gold[0]} of 300`);
+  assert.ok(wood[0] >= 280, "wood is as good as gone");
+  assert.ok(gold[0] < 150 && Math.max(...gold) > gold[0] + 50, `gold takes more than one: ${gold}`);
+  assert.deepEqual([wood[1], wood[2]], [wood[0], wood[0]], "where nothing stands, a shell flies through and changes nothing");
+});
+
+test("a blast pushes as the light-speed sling's fireball does: one rule for both", () => {
+  for (const energy of [SHELL.charge, 1e3, 1e9, 1e15])
+    for (const r of [0.1, 1, 7, 60]) assert.ok(close(blastPush(energy, r) / pushOf(energy, r), 1, 1e-12), `${energy} J at ${r} m`);
+  assert.ok(blastPush(SHELL.charge, 1) > blastPush(SHELL.charge, 2) && blastPush(2 * SHELL.charge, 1) > blastPush(SHELL.charge, 1), "nearer is harder, and so is more");
+  // right at the shell a block of wood is thrown faster than anyone runs, and a block of gold only nudged
+  const speedOf = (material, r) => (blastPush(SHELL.charge, r) * BLOCK * BLOCK) / materialOf(material).mass;
+  assert.ok(speedOf("wood", 0.3) > 12 && speedOf("gold", 0.3) < 0.5, `${speedOf("wood", 0.3)} and ${speedOf("gold", 0.3)} m/s`);
+});
+
+test("the sound lasers: every material rings at a pitch of its own, and the stiffer and lighter it is, the higher", () => {
+  assert.deepEqual(Object.keys(STIFFNESS), MATERIALS.map((m) => m.id), "a stiffness for every material");
+  const of = (id) => materialOf(id);
+  // sound in a bar: the root of stiffness over density
+  assert.ok(close(soundIn(of("steel")), Math.sqrt(200e9 / 7850), 1e-6) && close(soundIn(of("steel")), 5048, 1), "steel: about 5 km a second, as the books have it");
+  assert.ok(close(soundIn(of("gold")), 2023, 1) && close(soundIn(of("concrete")), 3536, 1));
+  for (const m of MATERIALS) assert.ok(close(ringOf(m), soundIn(m) / (2 * BLOCK), 1e-9), "a block rings at the note whose half wave is as long as it is");
+  const high = [...MATERIALS].sort((a, b) => ringOf(b) - ringOf(a)).map((m) => m.id);
+  assert.deepEqual(high, ["steel", "wood", "concrete", "gold", "styrofoam"]);
+  for (const m of MATERIALS) {
+    const heard = ringOf(m) / 2 ** SASER.octaves;
+    assert.ok(heard > 60 && heard < 1000, `${m.id} is heard at ${Math.round(heard)} Hz: a note, on any loudspeaker`);
+    // the notes of a wall: the block's own at half the wall's height, an octave either way from the floor to the top
+    assert.ok(close(noteOf(m, 1.5, 3), heard, 1e-9));
+    assert.ok(close(noteOf(m, 0, 3), heard / 2, 1e-9) && close(noteOf(m, 3, 3), heard * 2, 1e-9));
+    let last = 0;
+    for (let y = 0; y <= 3.001; y += 0.1) {
+      const note = noteOf(m, y, 3), steps = 12 * Math.log2(note / heard), degree = ((Math.round(steps) % 12) + 12) % 12;
+      assert.ok(close(steps, Math.round(steps), 1e-9) && [0, 2, 4, 7, 9].includes(degree), "every note is one of the five that go with each other");
+      assert.ok(note >= last, "and the higher the block, the higher the note");
+      last = note;
+    }
+  }
+  // the heavier, the longer a beam needs; two beams need half as long
+  const takes = MATERIALS.map((m) => takesFor(m));
+  for (let i = 1; i < takes.length; i++) assert.ok(takes[i] > takes[i - 1]);
+  assert.ok(close(takesFor(of("wood")), SASER.takes, 1e-12) && close(takesFor(of("gold")) / takesFor(of("wood")), (19300 / 480) ** 0.25, 1e-9) && takesFor(of("gold")) < 3 * takesFor(of("wood")));
+});
+
+test("a beam takes the first block in its way apart, then the next, and what stood on them falls", () => {
+  const smash = new Smash({ toy: "tank", material: "wood", count: 150 });
+  for (let i = 0; i < 60; i++) smash.step();
+  const { wallX, wall } = smash, row = 5.5 * BLOCK; // the middle of the sixth course
+  // which block is first: the nearest on the line, wherever the line comes from
+  const level = firstBlock(smash, 0, row, 1, 0);
+  assert.ok(level.block >= 0 && close(smash.place[level.block * 3 + 1], row, 1e-6), "a block of that course");
+  assert.ok(close(level.far, smash.place[level.block * 3] - BLOCK / 2 - SASER.wide / 2, 1e-6), "met at its near face");
+  for (let i = 0; i < smash.count; i++) if (close(smash.place[i * 3 + 1], row, 1e-6)) assert.ok(smash.place[i * 3] >= smash.place[level.block * 3] - 1e-6, "none of its course is nearer");
+  assert.deepEqual(firstBlock(smash, 0, row, -1, 0), { block: -1, far: SASER.reach }, "nothing lies the other way");
+  assert.equal(firstBlock(smash, 0, wall.height + 2, 1, 0).block, -1, "nor over the wall");
+  const down = firstBlock(smash, 0, 2, Math.SQRT1_2, -Math.SQRT1_2, 50);
+  assert.ok(down.block === -1 && close(down.far, 2 * Math.SQRT2, 1e-9), "a beam into the floor ends there");
+  const [sx, sy] = SHOULDER, aim = Math.atan2(row - sy, wallX + 0.05 - sx), slant = firstBlock(smash, sx, sy, Math.cos(aim), Math.sin(aim));
+  assert.ok(slant.block >= 0 && Math.abs(smash.place[slant.block * 3 + 1] - row) <= BLOCK + 1e-6, "from the robot's shoulder, pointing at that course, it meets the wall's face there");
+
+  // the two beams on one line: a block is gone after half the time one beam needs, and then the next is worked on
+  const dose = new Float32Array(smash.count), each = takesFor(smash.material) / 2;
+  let done = cut(smash, dose, 0, row, 1, 0, each * 0.6);
+  assert.deepEqual([done.gone.length, done.at], [0, level.block], "not yet");
+  assert.ok(close(dose[level.block], 0.6, 1e-6) && smash.sung === 0);
+  done = cut(smash, dose, 0, row, 1, 0, each * 0.6);
+  assert.deepEqual(done.gone.map((g) => g.block), [level.block], "now");
+  assert.ok(close(done.gone[0].y, row, 1e-6) && smash.out[level.block] === 1 && smash.sung === 1);
+  assert.ok(done.at >= 0 && done.at !== level.block && close(dose[done.at], 0.2, 1e-5), "what was left of the time went into the one behind it");
+  assert.ok(done.far > level.far + BLOCK * 0.9, "and the beam is that much longer");
+  assert.equal(smash.vanish(level.block), false, "a block is taken apart once");
+  assert.equal(smash.vanish(-1), false);
+  // a long look cuts through the whole course, no more than forty blocks at a time
+  let cutThrough = 1;
+  for (let i = 0; i < 200 && done.at >= 0; i++) {
+    done = cut(smash, dose, 0, row, 1, 0, 1 / 60);
+    assert.ok(done.gone.length <= 40);
+    cutThrough += done.gone.length;
+    smash.step();
+  }
+  assert.equal(done.at, -1, "the beam is through");
+  assert.equal(smash.sung, cutThrough);
+  assert.ok(smash.sung >= wall.width / BLOCK - 1, `${smash.sung} blocks became sound: at least the course it began with`);
+  // what stood over the cut comes down, by the engine's own rules, and is counted as any block that is knocked down
+  settle(smash, 20);
+  const result = smash.result();
+  assert.ok(result.smashed > 20, `${result.smashed} blocks have fallen into the gap`);
+  assert.ok(result.smashed + smash.sung <= smash.count, "a block is either sound or somewhere");
+  assert.equal(smash.phase, "aim", "and then the wall is at rest again");
+  for (let i = 0; i < smash.count; i++) if (smash.out[i]) assert.ok(!Number.isFinite(dose[i]) || dose[i] === 0, "what is gone takes no more");
+  smash.free();
+});
+
+test("the tank's sounds: every cue can be given, in any order, and no more than a dozen notes ring at once", async () => {
+  const { TankSound } = await import(dir + "tanksound.js?v=1");
+  // the stand-in for the browser's sound that the light-speed sounds are tried with
+  const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
+  let started = 0, stopped = 0;
+  const node = () => new Proxy({ connect: (to) => to, disconnect() {}, start: () => void started++, stop: () => void stopped++ }, { get: (own, key) => (key in own ? own[key] : (own[key] = param())) });
+  const ctx = new Proxy({ currentTime: 0, sampleRate: 8000, createBuffer: (channels, n) => ({ getChannelData: () => new Float32Array(n) }) }, { get: (own, key) => (key in own ? own[key] : String(key).startsWith("create") ? node : undefined) });
+  const sound = new TankSound(ctx, node(), {});
+  sound.real = false; // nothing to tidy up later: there is no later here
+  sound.roll(0);
+  sound.beam(0);
+  assert.deepEqual(sound.said, [], "a tank that stands and lasers that are off make no sound");
+  for (let i = 0; i < 30; i++) {
+    ctx.currentTime += 1 / 60;
+    sound.roll(1 - i / 30);
+  }
+  sound.roll(0);
+  sound.turn(true, 1.8);
+  ctx.currentTime += 2;
+  for (let i = 0; i < 20; i++) {
+    ctx.currentTime += 1 / 60;
+    sound.beam(1, i % 2);
+  }
+  // blocks go faster than notes can ring
+  let rang = 0;
+  for (let i = 0; i < 40; i++) rang += sound.note(noteOf(materialOf("steel"), i * 0.1, 4), "steel", i / 40 - 0.5) ? 1 : 0;
+  assert.equal(rang, 12, "a dozen at once, and the rest go unheard");
+  ctx.currentTime += 3;
+  for (const m of MATERIALS) assert.equal(sound.note(noteOf(m, 1, 3), m.id), true, `${m.id} has a voice`);
+  sound.beam(0);
+  sound.turn(false, 1.8);
+  ctx.currentTime += 2;
+  sound.fire();
+  sound.whizz(0.2, 0.03);
+  sound.burst(1);
+  assert.deepEqual(sound.said.map(([cue]) => cue), ["roll", "turn up", "beam", "beam off", "turn down", "fire", "whizz", "burst"]);
+  for (const [, at] of sound.said) assert.ok(Number.isFinite(at));
+  assert.ok(started > 150, `${started} tones and noises were started`);
+  const before = stopped;
+  sound.stop();
+  assert.ok(stopped > before, "and all of it can be stopped");
+  assert.equal(sound.said.at(-1)[0], "stop");
+  sound.stop();
+  assert.equal(sound.said.filter(([cue]) => cue === "stop").length, 1, "what is silent is not stopped again");
+});
+
+test("the tank in the page: two weapons where the sling has its switch, a result of its own, and nothing of it ranked", () => {
+  const read = (f) => readFileSync(new URL(dir + f, import.meta.url), "utf8");
+  const html = read("game.html"), js = read("game.js"), css = read("game.css");
+  assert.match(html, /id="weapons" role="group">\s*<button class="chip switch" id="btn-cannon" type="button" aria-pressed="true" hidden data-t="cannon">Cannon<\/button>\s*<button class="chip switch" id="btn-lasers" type="button" aria-pressed="false" hidden data-t="lasers">Lasers<\/button>/);
+  assert.match(js, /\$\("btn-light"\)\.hidden = next === "tank";\s+\$\("btn-cannon"\)\.hidden = \$\("btn-lasers"\)\.hidden = next !== "tank";/, "one or the other, never both");
+  assert.match(js, /if \(smash\.armed\) \{\s+tankSound\?\.roll\(0\);\s+startTank\(\);\s+\} else startAim\(\);/, "a tank's wall is not aimed at with the sling");
+  assert.match(js, /if \(e\.type !== "pointercancel" && !tank\.goal\) fireCannon\(\);/, "the cannon fires as the finger lets go");
+  assert.match(js, /const firing = robot && \(tank\.hold\.on \|\| tank\.key\);/, "the lasers are on for as long as the finger is down, or the key");
+  assert.match(js, /function finishTank\(\) \{[^}]*tank: \{ shots: tank\.shots, seconds: tank\.seconds, sung: smash\.sung \}/s);
+  assert.ok(!/finishTank\(\) \{(?:(?!\n\}\n).)*rankings\.finish/s.test(js), "a round with the tank is never sent to the rankings");
+  assert.match(js, /if \(result\.tank\) return showTankResult\(\);/);
+  assert.match(js, /function stopLight\(keep = false\) \{[^}]*stopTank\(\);/s, "whatever ends a show ends the tank's too");
+  assert.match(js, /store\.set\(farKey\(\), next\)/, "the tank's distance to its wall is kept apart from the sling's");
+  assert.match(css, /\.game\[data-state="tank"\]\[data-weapon="lasers"\] \.cross \{\s+display: none;/, "the cross is the cannon's");
+  assert.match(css, /\.game\.night \.switch\[aria-pressed="true"\]:hover \{\s+background: var\(--ink\);/, "the pressed weapon can be read in the dark");
+  // seven things to choose from fit the row on the narrowest phone: their widths are worked out from seven and six gaps
+  assert.equal([...css.matchAll(/width: min\(\(100% - 48px\) \/ 7, \d+px\);/g)].length, 3);
+  assert.ok(!/width: min\(1[45](\.5)?%, \d+px\)/.test(css));
 });
