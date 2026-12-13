@@ -1248,7 +1248,10 @@ test("the tank in the page: two weapons where the sling has its switch, a result
   assert.match(html, /id="weapons" role="group">\s*<button class="chip switch" id="btn-cannon" type="button" aria-pressed="true" hidden data-t="cannon">Cannon<\/button>\s*<button class="chip switch" id="btn-lasers" type="button" aria-pressed="false" hidden data-t="lasers">Lasers<\/button>/);
   assert.match(js, /\$\("btn-light"\)\.hidden = next === "tank";\s+\$\("btn-cannon"\)\.hidden = \$\("btn-lasers"\)\.hidden = next !== "tank";/, "one or the other, never both");
   assert.match(js, /if \(smash\.armed\) \{\s+tankSound\?\.roll\(0\);\s+startTank\(\);\s+\} else startAim\(\);/, "a tank's wall is not aimed at with the sling");
-  assert.match(js, /if \(e\.type !== "pointercancel" && !tank\.goal\) fireCannon\(\);/, "the cannon fires as the finger lets go");
+  assert.match(js, /if \(e\.type !== "pointercancel" && !tank\.goal\) askToFire\(\);/, "the cannon fires as the finger lets go");
+  assert.match(js, /if \(state === "tank" && !tank\.goal && tank\.form === 0 && !fireCannon\(\)\) tank\.queued = true;/, "a shot asked for while it is being loaded is not lost");
+  assert.match(js, /if \(tank\.queued && \(tank\.goal \|\| fireCannon\(\)\)\) tank\.queued = false;/, "it is fired as soon as the cannon can");
+  assert.ok(!/tankLoad/.test(js), "the hint does not change while the cannon is loaded: a line that comes and goes would move the picture");
   assert.match(js, /const firing = robot && \(tank\.hold\.on \|\| tank\.key\);/, "the lasers are on for as long as the finger is down, or the key");
   assert.match(js, /function finishTank\(\) \{[^}]*tank: \{ shots: tank\.shots, seconds: tank\.seconds, sung: smash\.sung \}/s);
   assert.ok(!/finishTank\(\) \{(?:(?!\n\}\n).)*rankings\.finish/s.test(js), "a round with the tank is never sent to the rankings");

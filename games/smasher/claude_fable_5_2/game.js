@@ -121,7 +121,6 @@ const TEXT = {
     lasers: "Lasers",
     weaponsLabel: "The tank robot's weapons",
     tankCannon: coarse ? "Touch where the shell should hit, and let go. Tap the tank and it becomes a robot." : "Press where the shell should hit, and let go. Or the Up and Down keys, and Space.",
-    tankLoad: "Loading the next shell…",
     tankLaser: coarse ? "Hold a finger on the wall: the two beams cut where it is, and the blocks turn into sound." : "Hold the mouse on the wall: the two beams cut where it is, and the blocks turn into sound. Or hold Space, with the Up and Down keys.",
     tankFew: "What glows is still standing: aim there.",
     tankUp: "It folds up into a robot…",
@@ -243,7 +242,6 @@ const TEXT = {
     lasers: "Laser",
     weaponsLabel: "Die Waffen des Panzer-Roboters",
     tankCannon: coarse ? "Tipp dorthin, wo das Geschoss treffen soll, und lass los. Tipp auf den Panzer, und er wird zum Roboter." : "Drück dorthin, wo das Geschoss treffen soll, und lass los. Oder die Pfeiltasten hoch und runter, dann die Leertaste.",
-    tankLoad: "Das nächste Geschoss wird geladen…",
     tankLaser: coarse ? "Halt einen Finger auf die Mauer: Dort schneiden die zwei Strahlen, und die Klötze werden zu Schall." : "Halt die Maus auf die Mauer: Dort schneiden die zwei Strahlen, und die Klötze werden zu Schall. Oder halt die Leertaste, mit den Pfeiltasten hoch und runter.",
     tankFew: "Was leuchtet, steht noch: Ziel dorthin.",
     tankUp: "Er klappt sich zum Roboter auf…",
@@ -1626,6 +1624,7 @@ const tank = {
   over: 0, // for how long nothing has stood
   lit: false, // the lasers' light is on what they cut
   word: 0, // how long the word over the last blow has stood
+  queued: false, // a shot was asked for while the cannon could not fire: it does as soon as it can
 };
 let tankSound = null; // what it sounds like (tanksound.js): made when the first sound is called for
 const rattle = () => (sound.ready ? (tankSound ??= new TankSound(sound.ctx, sound.fx, sound.noiseBuffer)) : null);
@@ -1659,9 +1658,9 @@ function tankLamps(pose) {
 }
 /** Are only a few blocks left standing, after something was done to the wall? (A twelfth of it, or a dozen.) */
 const fewStand = () => tank.downs > 0 && tank.shown > 0 && tank.shown <= Math.max(12, smash.count / 12);
-const tankHint = () => (tank.form !== tank.goal ? t(tank.goal ? "tankUp" : "tankDown") : fewStand() ? t("tankFew") : tank.goal ? t("tankLaser") : tank.loaded > 0.3 ? t("tankLoad") : t("tankCannon"));
+const tankHint = () => (tank.form !== tank.goal ? t(tank.goal ? "tankUp" : "tankDown") : fewStand() ? t("tankFew") : tank.goal ? t("tankLaser") : t("tankCannon"));
 function startTank() {
-  Object.assign(tank, { form: 0, goal: 0, gun: 0, recoil: 0, rock: 0, loaded: 0.4, drive: 0, key: false, beam: 0, ends: null, at: -1, warm: false, shots: 0, seconds: 0, shown: -1, over: 0, dose: new Float32Array(smash.count), glow: new Float32Array(smash.count), glowing: false, down: new Uint8Array(smash.count), downs: 0 });
+  Object.assign(tank, { form: 0, goal: 0, gun: 0, recoil: 0, rock: 0, loaded: 0.4, drive: 0, key: false, queued: false, beam: 0, ends: null, at: -1, warm: false, shots: 0, seconds: 0, shown: -1, over: 0, dose: new Float32Array(smash.count), glow: new Float32Array(smash.count), glowing: false, down: new Uint8Array(smash.count), downs: 0 });
   setState("tank");
   tank.hold.on = false;
   tempo = 1;
@@ -1687,7 +1686,7 @@ function showWeapon() {
 function setWeapon(robot) {
   if (state !== "tank" || !!tank.goal === robot) return;
   tank.goal = robot ? 1 : 0;
-  tank.key = tank.hold.on = false;
+  tank.key = tank.hold.on = tank.queued = false;
   rattle()?.turn(robot, TANK.turn);
   sfx.tap();
   showWeapon();
@@ -1729,8 +1728,11 @@ function fireCannon() {
   stage.burst(x, y, 0.9, 1);
   if (!reduced) stage.spray(x, y, 16, { speed: 14, toward: angle, spread: 0.5, colour: [1, 0.72, 0.3], size: dotSize(), span: 0.3, pull: 4 });
   stage.jolt(9 / stage.scale);
-  $("hint").textContent = tankHint();
   return true;
+}
+/** A shot is asked for. If the cannon is still being loaded, or its last shell is still on its way, it fires as soon as it can: no tap is lost. */
+function askToFire() {
+  if (state === "tank" && !tank.goal && tank.form === 0 && !fireCannon()) tank.queued = true;
 }
 /** Is this place of the page on the tank itself? A touch there folds it up or down. */
 function onTank(e) {
@@ -1762,7 +1764,7 @@ function tankMove(e) {
 function tankUp(e) {
   if (!tank.hold.on || e.pointerId !== tank.hold.id) return;
   tank.hold.on = false;
-  if (e.type !== "pointercancel" && !tank.goal) fireCannon(); // the cannon fires as the finger lets go; the lasers only stop
+  if (e.type !== "pointercancel" && !tank.goal) askToFire(); // the cannon fires as the finger lets go; the lasers only stop
 }
 function tickTank(dt) {
   const material = smash.material.id;
@@ -1784,8 +1786,8 @@ function tickTank(dt) {
   if (tank.loaded > 0 && (tank.loaded -= dt) <= 0) {
     tank.loaded = 0;
     sfx.tap();
-    $("hint").textContent = tankHint();
   }
+  if (tank.queued && (tank.goal || fireCannon())) tank.queued = false;
   // ---- the lasers: on while the robot is touched (or Space is held), and they cut where they point
   const firing = robot && (tank.hold.on || tank.key);
   if (tank.key && !tank.hold.on) tank.target = [smash.wallX + 0.05, sightY()];
@@ -1933,7 +1935,7 @@ function tickTank(dt) {
 /** Whatever the tank shows and sounds is put away: its beams, its shell, the dark. */
 function stopTank() {
   tankSound?.stop();
-  tank.hold.on = tank.key = false;
+  tank.hold.on = tank.key = tank.queued = false;
   tank.beam = 0;
   tank.at = -1;
   if (!stage?.tank) return;
@@ -2276,7 +2278,7 @@ function wire() {
         e.preventDefault();
         wake();
         if (tank.form >= 1) tank.key = true;
-        else if (!e.repeat) fireCannon();
+        else if (!e.repeat) askToFire();
       }
       return;
     }
