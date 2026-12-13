@@ -46,7 +46,7 @@
 //   stage at once; the rest get their push and are the engine's.
 //
 // No DOM and no drawing: the tests run the same shots in Node.
-import { AIR, BLOCK, BOND, FASTEST, SLING, STAGE, SOUND, clampAngle, faceOf, materialOf, roofOf, toyOf, wallOf, wallStart } from "./sim.js?v=5";
+import { AIR, BLOCK, BOND, FASTEST, SLING, STAGE, SOUND, clampAngle, faceOf, materialOf, roofOf, toyOf, wallOf, wallStart } from "./sim.js?v=6";
 
 /** The speed of light, m/s. */
 export const C = 299792458;

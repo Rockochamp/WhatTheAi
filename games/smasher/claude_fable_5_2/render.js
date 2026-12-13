@@ -17,7 +17,9 @@
 // Drawn with three.js (lib/three.bundle.js). Nothing here decides anything:
 // the rules and the physics are in sim.js, and this file shows what they say.
 import * as THREE from "./lib/three.bundle.js?v=1";
-import { BLOCK, SLING, TOYS, MATERIALS } from "./sim.js?v=5";
+import { BLOCK, SLING, MATERIALS, toyOf } from "./sim.js?v=6";
+import { TANK } from "./tank.js?v=1";
+import { TankModel } from "./tankmodel.js?v=1";
 
 /** The pen. */
 export const INK = "#2440b3";
@@ -468,6 +470,7 @@ export class Stage {
     this.pouch.castShadow = true;
     group.add(this.pouch);
     this.scene.add(group);
+    this.slingGroup = group;
     this.slingAt = { x: SLING.x, y: SLING.y, angle: 0 };
     this.swing = null; // after a throw the pouch swings out and back
     this.strung = 1; // how thick the bands are: the sling is strung to suit the toy that lies in it
@@ -530,7 +533,15 @@ export class Stage {
 
   /** Shows this toy: loads its picture and its relief the first time, and builds the solid figure from them. */
   async showToy(id) {
-    const kind = TOYS.find((t) => t.id === id) ?? TOYS[0];
+    const kind = toyOf(id);
+    if (kind.weapons) {
+      // the tank robot is no photo on a relief, and it is not in the sling: it stands in its place
+      if (this.toy) this.scene.remove(this.toy);
+      this.toy = null;
+      this.toyKind = kind;
+      this.showTank(true);
+      return;
+    }
     let figure = this.figures.get(kind.id);
     if (!figure) {
       const [picture, relief] = await Promise.all([this.loader.loadAsync(kind.image), this.loader.loadAsync(kind.relief)]);
@@ -541,6 +552,7 @@ export class Stage {
       this.figures.set(kind.id, figure);
     }
     if (this.wanted && this.wanted !== kind.id) return; // another toy was asked for while this one loaded
+    this.showTank(false);
     if (this.toy) this.scene.remove(this.toy);
     figure.visible = this.toy?.visible ?? true;
     this.toy = figure;
@@ -948,6 +960,329 @@ export class Stage {
       set.points.geometry.setDrawRange(0, n);
       position.needsUpdate = colour.needsUpdate = look.needsUpdate = true;
     }
+  }
+
+  /* ------------------------------------------------------- the tank robot */
+
+  /**
+   * The tank robot takes the sling's place, or gives it back. It is built the first time it is asked for,
+   * with what its weapons show: the shell and the flash of its cannon, the two beams of its sound lasers,
+   * and what a block turns into when a beam has taken it apart.
+   */
+  showTank(on) {
+    if (on && !this.tank) this.#arm();
+    this.armed = on;
+    this.slingGroup.visible = !on;
+    if (!this.tank) return;
+    this.tank.group.visible = on;
+    if (!on) {
+      this.glint.intensity = this.glint.userData.power = 0;
+      this.shell.visible = this.flash.visible = false;
+      for (const beam of this.beams) beam.visible = false;
+      this.chimes.live.length = 0;
+    }
+  }
+  #arm() {
+    const scene = this.scene;
+    this.tank = new TankModel(THREE);
+    this.tank.group.position.set(TANK.x, 0, 0);
+    scene.add(this.tank.group);
+    this.tankRolls = 0;
+
+    // The shell: a dark dart, and behind it the red of its tracer.
+    const shell = (this.shell = new THREE.Group());
+    const dart = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.06, 0.5, 12).rotateZ(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2b2d33, roughness: 0.4, metalness: 0.6 }));
+    dart.castShadow = true;
+    const streak = document.createElement("canvas");
+    streak.width = 128;
+    streak.height = 16;
+    const ink = streak.getContext("2d"), fade = ink.createLinearGradient(0, 0, 128, 0);
+    fade.addColorStop(0, "rgba(255,60,30,0)");
+    fade.addColorStop(0.75, "rgba(255,90,40,0.75)");
+    fade.addColorStop(1, "rgba(255,230,180,1)");
+    ink.fillStyle = fade;
+    ink.fillRect(0, 4, 128, 8);
+    const tail = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.1).translate(-0.5, 0, 0), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(streak), transparent: true, depthWrite: false, toneMapped: false }));
+    tail.renderOrder = 4;
+    shell.add(dart, tail);
+    shell.visible = false;
+    shell.userData.tail = tail;
+    scene.add(shell);
+
+    // The flash at the muzzle, and the one where the shell goes off: a star of fire, for a few pictures.
+    const star = document.createElement("canvas");
+    star.width = star.height = 128;
+    const pen = star.getContext("2d"), rnd = dice(57);
+    const glow = pen.createRadialGradient(64, 64, 0, 64, 64, 64);
+    glow.addColorStop(0, "rgba(255,255,235,1)");
+    glow.addColorStop(0.22, "rgba(255,226,120,0.95)");
+    glow.addColorStop(0.55, "rgba(255,140,40,0.55)");
+    glow.addColorStop(1, "rgba(255,90,20,0)");
+    pen.fillStyle = glow;
+    pen.beginPath();
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2, r = i % 2 ? 26 + rnd() * 16 : 44 + rnd() * 20;
+      pen.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
+    }
+    pen.fill();
+    this.flash = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(star), transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
+    this.flash.visible = false;
+    this.flash.renderOrder = 7;
+    this.flashAge = 1;
+    scene.add(this.flash);
+
+    // The two beams: light that carries sound. Each is a band from a hand to where it cuts. Its bright middle
+    // swings from side to side as a wave that runs towards the cut, the other beam's the other way, so that the
+    // two are plaited where they meet; round the middle is its colour, and round that a haze that lies still.
+    this.beams = [new THREE.Color(0.2, 0.5, 1), new THREE.Color(1, 0.2, 0.78)].map((colour, which) => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3).setUsage(THREE.DynamicDrawUsage));
+      geometry.setAttribute("aAt", new THREE.BufferAttribute(new Float32Array(8), 2).setUsage(THREE.DynamicDrawUsage)); // metres along it, and -1 to 1 across
+      geometry.setIndex([0, 1, 2, 2, 1, 3]);
+      const beam = new THREE.Mesh(
+        geometry,
+        new THREE.ShaderMaterial({
+          uniforms: { uTime: { value: 0 }, uColour: { value: colour }, uBright: { value: 1 }, uSide: { value: which ? -1 : 1 }, uWave: { value: 1 } },
+          vertexShader: `attribute vec2 aAt; varying vec2 vAt; void main() { vAt = aAt; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `uniform float uTime; uniform vec3 uColour; uniform float uBright; uniform float uSide; uniform float uWave; varying vec2 vAt;
+            void main() {
+              float run = vAt.x * uWave - uTime * 24.0;
+              float swing = uSide * (0.3 * sin(run) + 0.1 * sin(run * 2.63 + 1.3)) * smoothstep(0.0, 0.6, vAt.x); // (it leaves the hand straight)
+              float across = vAt.y - swing;
+              float core = exp(-across * across * 70.0);
+              float sheath = exp(-across * across * 9.0) * (0.8 + 0.2 * sin(run * 2.0));
+              float haze = exp(-vAt.y * vAt.y * 3.2) * 0.3;
+              float edge = 1.0 - smoothstep(0.78, 1.0, abs(vAt.y));
+              float a = (core * 1.4 + sheath * 0.85 + haze) * uBright * edge;
+              gl_FragColor = vec4(mix(uColour, vec3(1.0), core * 0.9), a);
+              #include <colorspace_fragment>
+            }`,
+          transparent: true,
+          depthWrite: false,
+          depthTest: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+        }),
+      );
+      beam.visible = false;
+      beam.frustumCulled = false;
+      beam.renderOrder = 8;
+      scene.add(beam);
+      return beam;
+    });
+
+    // What flashes and what cuts lights the things round it: one lamp, put where that is. It is in the hall from now on,
+    // dark or not, so that nothing has to be made anew the moment it first shines.
+    this.glint = new THREE.PointLight(0xffffff, 0, 16, 1.7);
+    this.glint.userData = { power: 0, fades: 0 };
+    scene.add(this.glint);
+
+    // What a block becomes when a beam has taken it apart: grains that scatter in waves, a ring of sound that widens,
+    // and a note or two that rise. All of them are points, drawn as a square, a circle, or a note from a small picture.
+    const MOST = 900, notes = document.createElement("canvas");
+    notes.width = 128;
+    notes.height = 64;
+    const quill = notes.getContext("2d");
+    quill.fillStyle = quill.strokeStyle = "#fff";
+    quill.lineWidth = 5;
+    const head = (x, y) => {
+      quill.beginPath();
+      quill.ellipse(x, y, 9, 6.5, -0.45, 0, Math.PI * 2);
+      quill.fill();
+    };
+    // a single note with its flag, and two that share a beam
+    head(26, 48);
+    quill.beginPath();
+    quill.moveTo(33, 46);
+    quill.lineTo(33, 12);
+    quill.quadraticCurveTo(48, 18, 46, 34);
+    quill.stroke();
+    head(82, 50);
+    head(112, 44);
+    quill.beginPath();
+    quill.moveTo(89, 48);
+    quill.lineTo(89, 16);
+    quill.lineTo(119, 10);
+    quill.lineTo(119, 42);
+    quill.stroke();
+    quill.lineWidth = 8;
+    quill.beginPath();
+    quill.moveTo(89, 18);
+    quill.lineTo(119, 12);
+    quill.stroke();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(MOST * 3), 3));
+    geometry.setAttribute("aColor", new THREE.BufferAttribute(new Float32Array(MOST * 3), 3));
+    geometry.setAttribute("aLook", new THREE.BufferAttribute(new Float32Array(MOST * 3), 3)); // size in metres, opacity, and what it is: 0 a grain, 1 a ring, 2 and 3 notes
+    const points = new THREE.Points(
+      geometry,
+      new THREE.ShaderMaterial({
+        uniforms: { uPixels: { value: 1 }, uNotes: { value: new THREE.CanvasTexture(notes) } },
+        vertexShader: `attribute vec3 aColor; attribute vec3 aLook; uniform float uPixels; varying vec3 vColor; varying vec2 vLook;
+          void main() { vec4 eye = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * eye; gl_PointSize = aLook.x * uPixels / -eye.z; vColor = aColor; vLook = aLook.yz; }`,
+        fragmentShader: `uniform sampler2D uNotes; varying vec3 vColor; varying vec2 vLook;
+          void main() {
+            vec2 at = gl_PointCoord - 0.5;
+            float a;
+            if (vLook.y < 0.5) a = 1.0 - smoothstep(0.28, 0.5, max(abs(at.x), abs(at.y)));
+            else if (vLook.y < 1.5) a = 1.0 - smoothstep(0.015, 0.06, abs(length(at) - 0.43));
+            else a = texture2D(uNotes, vec2((gl_PointCoord.x + vLook.y - 2.0) * 0.5, 1.0 - gl_PointCoord.y)).a;
+            a *= vLook.x;
+            if (a < 0.004) discard;
+            gl_FragColor = vec4(vColor, a);
+            #include <colorspace_fragment>
+          }`,
+        transparent: true,
+        depthWrite: false,
+        depthTest: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    points.frustumCulled = false;
+    points.renderOrder = 9;
+    scene.add(points);
+    this.chimes = { points, live: [], most: MOST };
+  }
+  /** How the tank robot stands and what it shows: see TankModel.pose. `drive` is how far it still has to roll to its place, in metres, and `rolls` how fast its tracks run. */
+  poseTank(pose, drive = 0, rolls = 0) {
+    if (!this.tank) return;
+    this.tank.group.position.x = TANK.x - drive;
+    this.tankRolls = rolls;
+    this.tank.pose({ ...pose, lit: { ...pose.lit, dark: this.dark ?? 0 } });
+  }
+  /** Where its muzzle is and where its two hands are, in metres: [x, y, z] each. */
+  get tankPoints() {
+    return { muzzle: this.tank.muzzle(), hands: this.tank.hands() };
+  }
+  /** The shell in flight: where it is and which way it points; or none. `tail` is how long the red of its tracer trails, in metres. */
+  showShell(x, y, angle, tail = 1.5) {
+    const shell = this.shell;
+    if (!shell) return;
+    shell.visible = x !== null;
+    if (!shell.visible) return;
+    shell.position.set(x, y, 0);
+    shell.rotation.z = angle;
+    shell.scale.setScalar(Math.max(1, 4.5 / this.view.s / 0.12)); // never thinner than a few pixels
+    shell.userData.tail.scale.x = Math.max(0.01, tail / shell.scale.x);
+  }
+  /** A flash of fire at (x, y): `size` metres across. The cannon's, and the shell's when it goes off. */
+  flashAt(x, y, size) {
+    if (!this.flash) return;
+    this.flash.position.set(x, y, 0.3);
+    this.flash.rotation.z = Math.random() * Math.PI;
+    this.flash.userData.size = size;
+    this.flashAge = 0;
+  }
+  /**
+   * The two beams. Each of `beams` is { from: [x, y, z], to: [x, y, z], bright } or null for one that is off;
+   * `wide` is how wide they are, in metres.
+   */
+  showBeams(beams, wide = 0.7) {
+    if (!this.beams) return;
+    this.beams.forEach((mesh, which) => {
+      const beam = beams?.[which];
+      mesh.visible = !!beam && beam.bright > 0.01;
+      if (!mesh.visible) return;
+      const [ax, ay, az] = beam.from, [bx, by, bz] = beam.to, dx = bx - ax, dy = by - ay, long = Math.hypot(dx, dy) || 1e-6;
+      const half = Math.max(wide / 2, 7 / this.view.s), nx = (-dy / long) * half, ny = (dx / long) * half;
+      const p = mesh.geometry.attributes.position, at = mesh.geometry.attributes.aAt;
+      p.setXYZ(0, ax + nx, ay + ny, az);
+      p.setXYZ(1, ax - nx, ay - ny, az);
+      p.setXYZ(2, bx + nx, by + ny, bz);
+      p.setXYZ(3, bx - nx, by - ny, bz);
+      at.setXY(0, 0, 1);
+      at.setXY(1, 0, -1);
+      at.setXY(2, long, 1);
+      at.setXY(3, long, -1);
+      p.needsUpdate = at.needsUpdate = true;
+      mesh.material.uniforms.uBright.value = beam.bright;
+      mesh.material.uniforms.uWave.value = 2.6 / half; // a wave is some beam's widths long, however wide the beam is drawn
+      mesh.material.uniforms.uTime.value = this.clock;
+    });
+  }
+  /** The colour of the dust of what the wall is made of, as [r, g, b]. */
+  get dustColour() {
+    return (this.look_ ?? LOOKS.wood).dust;
+  }
+  /** How much of what blocks turned into is still in the air: how many grains, rings and notes. */
+  get singing() {
+    return this.chimes?.live.length ?? 0;
+  }
+  /** Takes all of that out of the air at once. */
+  hush() {
+    if (this.chimes) this.chimes.live.length = 0;
+  }
+  /**
+   * Light on what is round (x, y): `colour` as [r, g, b], `power` how strong. With `fades` it dies away by itself at
+   * that rate a second (a flash); without, it is as it was last set (the lasers set it with every picture).
+   */
+  lightAt(x, y, colour, power, fades = 0) {
+    const lamp = this.glint;
+    if (!lamp) return;
+    lamp.position.set(x, y, 1.1);
+    lamp.color.setRGB(colour[0], colour[1], colour[2]);
+    lamp.userData.power = power;
+    lamp.userData.fades = fades;
+    lamp.intensity = power;
+  }
+  /**
+   * A block has become sound at (x, y). `colour` is the beam's that did it, `stuff` the block's own, as [r, g, b];
+   * `much` (0 to 1) is how much of it is shown: where blocks go by the dozen, each gets less.
+   */
+  sing(x, y, colour, stuff, much = 1) {
+    const set = this.chimes;
+    if (!set) return;
+    const rnd = Math.random, room = set.most - set.live.length, dot = Math.max(0.06, 4.6 / this.view.s);
+    const grains = Math.min(room, Math.round(3 + 11 * much));
+    for (let i = 0; i < grains; i++) {
+      const way = rnd() * Math.PI * 2, speed = 0.8 + 3.2 * rnd(), mixed = rnd() < 0.5;
+      set.live.push({
+        kind: 0, x: x + (rnd() - 0.5) * BLOCK, y: y + (rnd() - 0.5) * BLOCK, z: (rnd() - 0.5) * BLOCK,
+        vx: Math.cos(way) * speed, vy: Math.sin(way) * speed + 0.6, size: dot * (0.7 + 0.9 * rnd()), grow: -dot * 0.4, life: 0, span: 0.6 + 0.8 * rnd(), alpha: 1,
+        colour: mixed ? stuff : colour, wave: 9 + 9 * rnd(), swing: 0.35 + 0.5 * rnd(), phase: rnd() * 6.3, pull: -0.3, drag: 1.6,
+      });
+    }
+    if (room > grains + 2 && rnd() < 0.25 + 0.75 * much) set.live.push({ kind: 1, x, y, z: 0.12, vx: 0, vy: 0, size: BLOCK * 1.1, grow: 4.2 + 2.6 * rnd(), life: 0, span: 0.45 + 0.22 * rnd(), alpha: 1, colour, wave: 0, swing: 0, phase: 0, pull: 0, drag: 0 });
+    if (room > grains + 3 && rnd() < 0.12 + 0.5 * much)
+      set.live.push({
+        kind: rnd() < 0.5 ? 2 : 3, x, y, z: 0.16, vx: (rnd() - 0.5) * 0.8, vy: 0.9 + 0.9 * rnd(), size: Math.max(0.24, 21 / this.view.s) * (0.8 + 0.5 * rnd()), grow: 0.05, life: 0, span: 1.2 + 0.9 * rnd(), alpha: 1,
+        colour: [0.6 + 0.4 * colour[0], 0.6 + 0.4 * colour[1], 0.6 + 0.4 * colour[2]], wave: 3 + 2 * rnd(), swing: 0.25, phase: rnd() * 6.3, pull: -0.25, drag: 0.5,
+      });
+  }
+  #drawTank(dt) {
+    this.tank.update(dt * this.tempo, this.tankRolls);
+    const lamp = this.glint;
+    if (lamp.userData.fades) lamp.intensity = lamp.userData.power *= Math.exp(-lamp.userData.fades * dt);
+    // the flash is over in a tenth of a second
+    this.flashAge += dt;
+    const age = this.flashAge / 0.11;
+    this.flash.visible = age < 1;
+    if (age < 1) {
+      this.flash.scale.setScalar(this.flash.userData.size * (0.55 + 0.75 * age));
+      this.flash.material.opacity = 1 - age * age;
+    }
+    // the grains swing from side to side as they go: they are sound on its way
+    const set = this.chimes, step = dt * Math.max(this.tempo, 0.35);
+    const position = set.points.geometry.attributes.position, colour = set.points.geometry.attributes.aColor, look = set.points.geometry.attributes.aLook;
+    let n = 0;
+    for (const p of set.live) {
+      p.life += step;
+      if (p.life >= p.span) continue;
+      const slow = Math.exp(-p.drag * step);
+      p.vx *= slow;
+      p.vy = p.vy * slow - p.pull * step;
+      p.x += p.vx * step;
+      p.y += p.vy * step;
+      const speed = Math.hypot(p.vx, p.vy) || 1, swing = p.swing * Math.sin(p.phase + p.life * p.wave) * BLOCK;
+      const age = p.life / p.span;
+      position.setXYZ(n, p.x + (-p.vy / speed) * swing, Math.max(0.02, p.y + (p.vx / speed) * swing), p.z);
+      colour.setXYZ(n, p.colour[0], p.colour[1], p.colour[2]);
+      look.setXYZ(n, Math.max(0.005, p.size + p.grow * p.life), p.alpha * (1 - age) ** (p.kind === 1 ? 1.2 : 1.5) * Math.min(1, p.life * 25), p.kind);
+      set.live[n++] = p;
+    }
+    set.live.length = n;
+    set.points.geometry.setDrawRange(0, n);
+    position.needsUpdate = colour.needsUpdate = look.needsUpdate = true;
   }
 
   /* ------------------------------------------- what glows in a light-speed shot */
@@ -1367,7 +1702,9 @@ export class Stage {
     shade.near = 5;
     shade.far = 140;
     shade.updateProjectionMatrix();
-    for (const set of [this.puffs, this.sparks]) set.points.material.uniforms.uPixels.value = (this.height * this.renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    const pixels = (this.height * this.renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    for (const set of [this.puffs, this.sparks]) set.points.material.uniforms.uPixels.value = pixels;
+    if (this.chimes) this.chimes.points.material.uniforms.uPixels.value = pixels;
   }
 
   /** The point of the blocks' plane under a place on the page (from clientX, clientY). */
@@ -1393,6 +1730,7 @@ export class Stage {
     this.#aim(dt, pace);
     this.#drawSling(dt * this.tempo);
     this.#drawDust(dt * this.tempo);
+    if (this.armed) this.#drawTank(dt);
     this.renderer.render(this.scene, this.camera);
   }
 }

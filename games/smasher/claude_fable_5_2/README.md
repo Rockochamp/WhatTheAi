@@ -48,6 +48,10 @@ The four boxes of the plan's flow are the game.
    50 metres. The switch next to them strings the sling for light speed: see
    "The light-speed sling".
 
+The seventh thing in the row of toys is not thrown at all: a tank that folds
+up into a robot, with a cannon and two lasers of sound. See "The tank
+robot".
+
 While the sling is pulled, a meter says how hard the blow will be: the
 energy of the toy's motion, half its weight times the square of its speed.
 It runs from a hundred joules to forty thousand million, every step to the
@@ -286,6 +290,148 @@ and moves none; at 1 % of light speed it turns the block it hits to plasma
 and knocks most of the others away; at 99 % nothing is left of that wall,
 whatever it is made of.
 
+## The tank robot
+
+One of the family's toys is a tank that folds up into a robot. In the game
+it is the one thing that is not thrown: choose it and it stands where the
+sling stood, and drives up while the wall is built. It has two weapons, and
+it may use them as often as it likes. The round is over when no block is
+where it stood, and it is not ranked: there is no one throw to compare.
+
+It is drawn after the toy and is no photo but a model, built in the page
+itself from simple solids (`tankmodel.js`, some 9,500 triangles): a green
+hull with tan patches, black tracks with seven white-ringed wheels a side, a
+wedge of a turret with a window, a cannon with a red tip that glows, a strip
+of blue light under the nose. Its hull is 4 m long, a little over half of a
+real battle tank's (7.7 m for a Leopard 2), and it weighs what a real one
+weighs: 60 tonnes (a Leopard 2 weighs 55 to 62, by version). In the engine
+its hull is a box that nothing shifts, so what comes back at it bounces
+off. It stands 5 m from its wall unless it is moved (the same two buttons,
+5 to 50 m), and keeps that distance apart from the sling's.
+
+A tap on the tank, or one of the two buttons beside the count (`Cannon`,
+`Lasers`), folds it up or down, in a little under two seconds: the upper
+shell swings up about its rear end and stands, what was its underside is a
+chest, the front halves of the tracks come free as arms, a head slides out
+of the nose, and the lower hull with the rear wheels stays on the floor as
+feet. For the robot the hall goes dark, as it does for a light-speed shot:
+its weapons are light.
+
+### The cannon
+
+Touch where the shell should hit, move if need be (a cross follows, on the
+wall's face), and let go: it fires. On a keyboard the Up and Down keys move
+the cross and Space fires. The barrel can be raised by 72° and lowered by
+10°, about as far as a real one's, so the cross stops where the
+cannon can no longer point. The next shell is loaded in a little over a
+second.
+
+The shell has a real one's figures. One of the rounds a 120 mm tank gun
+fires at walls (the M830A1, by its maker's data sheet) weighs 11.4 kg and
+leaves the muzzle at 1,400 m/s, four times as fast as sound. That is 11.2 MJ
+of motion. It carries an explosive charge, taken here as two kilograms of
+TNT, 8.4 MJ: a round figure of the right size, not one from a data sheet.
+Together 19.5 MJ, "gigantic" on the meter: a goods train at 23 km/h.
+
+In the engine the shell is a body like any toy, a dart half a metre long,
+and what it knocks over it knocks over by the engine's rules. Six ten-
+thousandths of a second after it first touches anything, its charge goes
+off: by then its nose is a hand's breadth into a wall of wood, and a wall of
+gold has stopped it, so it bursts at the wall's face, as such a round does.
+The blast pushes every block away from it by the rule the light-speed
+sling's fireball follows (`blastPush` in `sim.js`, held to `pushOf` in
+`light.js` by a test): C·√(ρ·E/r) for every square metre, with C = ¼, and
+less beyond ∛(E/p). A block of wood beside the shell leaves at 15 m/s, a
+block of gold at 40 cm a second.
+
+So what a shell does depends on what the wall weighs. Of 300 blocks, one
+shell at the middle of the wall leaves 12 of wood standing, 45 of concrete,
+125 of steel and 246 of gold, and a second one brings gold down to 107. The
+last blocks standing are hard to tell from what lies about them, so once
+only a twelfth of the wall is left (or a dozen blocks), those glow. The
+engine's clock
+runs as finely as the shell needs for the whole round (eight times slower
+than the world's, as for any throw at 1,400 m/s), so a shot can follow a
+shot while the last one's blocks are still in the air.
+
+A shell is in a wall 5 m off in three and a half thousandths of a second.
+It is shown
+at 45 m/s at most, the moment it hits at a tenth of that, and what it
+throws about as slowly as after a throw.
+
+### The sound lasers
+
+Hold a finger on the wall (or the mouse; or hold Space, with Up and Down)
+and the robot's two arms point there: a blue beam and a magenta one, each
+with a wave running along it, plaited where they meet. The first block in
+their way trembles, glows, and is no block any more but sound: grains that
+scatter in waves, a ring that widens, a note or two that rise. Then the
+beams go on to the block behind it. What stood on a block that is gone
+falls, by the engine's rules, and is knocked down as any block is.
+
+What is real about this:
+
+- **A laser of sound exists.** Physicists call it a saser, or a phonon
+  laser: sound amplified the way a laser amplifies light. The real ones are
+  smaller than a grain of sand and hum far above anything an ear can hear.
+- **Everything rings at a pitch of its own**, as a glass does when it is
+  tapped. For a block it is the note whose half wave is as long as the
+  block: the speed of sound in the stuff, over twice 20 cm. Sound runs fast
+  through what is stiff and light, by the root of stiffness over density:
+  5,048 m/s in steel, 4,564 in wood along the grain, 3,536 in concrete,
+  2,023 in gold, 490 in styrofoam (with 200, 10, 30 and 79 GPa and 6 MPa for
+  their stiffness, as tables have them). So a block of steel rings at
+  12,619 Hz, wood at 11,411, concrete at 8,839, gold at 5,058 and styrofoam
+  at 1,225. The meter becomes a scale of pitch and shows which.
+- **Sound at exactly that pitch makes a thing shake more with every wave**,
+  until it gives: resonance. A singer can break a glass that way.
+
+What is made up: that a beam could carry such sound through air and take a
+block apart in hundredths of a second. One beam needs 0.024 s for a block
+of wood and longer for what is heavier (by the fourth root of the density:
+gold takes two and a half times as long); two beams on one block need half
+the time. Both are always on the same block.
+
+Every block that goes gives its note, four octaves lower than it rings so
+that it is a note on any loudspeaker (wood at 713 Hz, steel at 789, concrete
+at 552, gold at 316, styrofoam at 77): the block's own at half the wall's
+height, lower ones lower and higher ones higher, an octave either way, along
+a scale of five notes none of which sounds wrong with another. That part is
+music, not physics. Each material has a voice: wood knocks like a bar of a
+xylophone, concrete clacks, steel and gold ring, styrofoam squeaks. No more
+than a dozen ring at once.
+
+### What is counted
+
+Under the picture stands how many blocks are still standing. A block is
+down once it has been knocked more than half a block from its place, or has
+become sound, and stays down wherever a later blast throws it. When none is
+left the result says how many shells it took and what each brought, how
+long the lasers were on and how many blocks became sound, and what pitch
+the wall rang at. There are no points.
+
+### What it sounds like
+
+`tanksound.js` makes it on the spot, as every sound of the game is made:
+the motor and the clatter of the tracks, motors that whine and a ratchet
+while it folds, parts that lock with a clank, the robot coming on with
+three notes, the cannon's crack and thump, the shell tearing past, its
+charge going off, the lasers' hum that wobbles as the waves on the beams do
+and bites while it cuts, and the blocks' notes.
+
+Whoever wrote this cannot hear, so `node scripts/smasher-tank-sounds.cjs`
+plays a round without a loudspeaker and measures it, through the chain the
+page plays into, and again through a filter that lets through what a
+phone's loudspeaker gives (250 Hz to 8 kHz). In that range the cannon's
+first three tenths of a second lie at -18 dB and the shell's burst at -19,
+the folding at -24, the lasers' hum at -29 and the lasers at work on wood
+at -22, five notes of any material between -26 and -29, and the highest
+sample of the whole round at about -2 dB: nothing is cut off. It fails if
+the cannon is not the loudest thing, if the lasers at work are no louder
+than the lasers idling, or if a material's notes are too faint for a phone.
+With a file name it writes the round as a sound file. Whether it sounds
+good is for ears to say.
+
 ## The points
 
 Every block that ends up more than half a block from where it stood scores
@@ -313,17 +459,21 @@ opens the page with that sling strung.
 | `sim.js` | The rules and the physics without drawing: materials, toys, the wall, the sling, the air, one smash from the pull to the last block at rest, and what it is worth. Runs in Node as it does on the page. |
 | `light.js` | The light-speed sling, without drawing: the speed and energy a pull gives, what the air and the wall take of it, which blocks turn to plasma, are blown away or pushed, and which moment of a shot its film shows when. |
 | `lightsound.js` | What a light-speed shot sounds like: the sling charging, the launch, what is heard under the slow flight, the silence before the toy arrives, the hit, and the ringing of ears. Made from tones and noise on the spot. |
-| `render.js` | The picture, with three.js: the paper and what the pen draws on it, the sling, the toys as reliefs of their photos, the blocks, dust and sparks, the camera; and the dark hall of a light-speed shot with what glows in it, its lightning, and the burn it leaves on the paper. |
-| `game.js` | The page: the plan, the wall going up, the two steps of a throw (the cross, then the pull), how fast time is shown, the film of a light-speed shot, the result, both languages, sounds, `?demo`. |
+| `tank.js` | The tank robot without drawing: where its cannon and its arms are, what a shot brings, the pitch each material rings at, which block a beam meets first and how long it needs for it. |
+| `tankmodel.js` | The tank robot as a thing to draw: its parts, its camouflage, its lamps, and how it folds from tank to robot. |
+| `tanksound.js` | What it sounds like: driving, folding, the cannon, the shell, the lasers, and the note of every block that becomes sound. |
+| `render.js` | The picture, with three.js: the paper and what the pen draws on it, the sling, the toys as reliefs of their photos, the blocks, dust and sparks, the camera; the dark hall of a light-speed shot with what glows in it, its lightning, and the burn it leaves on the paper; and the tank robot's shell, flash and beams, and what a block turns into. |
+| `game.js` | The page: the plan, the wall going up, the two steps of a throw (the cross, then the pull), how fast time is shown, the film of a light-speed shot, a round with the tank robot, the result, both languages, sounds, `?demo`. |
 | `records.js` | What a smash is and how two compare. The names it offers. The player's name, the records on this device, the shared board and the rankings panel are the site's own (`/js/rankings`). The board is `smasher/claude_fable_5_2` on the site's own service (`/api`), used only on whatthe.ai. |
 | `toys.data.js` | What was measured on the toys' pictures: sizes and outlines. Written by `scripts/smasher-toys.py`. |
-| `art/` | The toys (`<toy>.webp`, `<toy>-relief.png`) and the materials (`<material>.webp`, `-n.webp`, `-r.webp`: colour, fine relief, roughness). |
+| `art/` | The toys (`<toy>.webp`, `<toy>-relief.png`), the tank robot (`tank.webp`) and the materials (`<material>.webp`, `-n.webp`, `-r.webp`: colour, fine relief, roughness). |
 | `lib/` | The two libraries, built by `lib/build.mjs`, and their licences. |
 
 Tests: `node --test tests/smasher_claude.test.mjs`. They throw real toys at
 real walls, with the same engine and the same steps as the page. The sounds
 of a light-speed shot are measured by `node scripts/smasher-sounds.cjs`
-(see "The light-speed sling").
+(see "The light-speed sling"), the tank robot's by
+`node scripts/smasher-tank-sounds.cjs` (see "The tank robot").
 
 ## Where the pictures come from
 
@@ -342,6 +492,11 @@ of a light-speed shot are measured by `node scripts/smasher-sounds.cjs`
   near each part of it is. `python scripts/smasher-toys.py --only mosquito`
   makes it anew and leaves the photographed toys as they are. A photo of a
   real one can take its place the same way the other toys came in.
+- **The tank robot** is modelled after a toy of the family's, from photos
+  that are not in this repository, and built in the page itself
+  (`tankmodel.js`): nothing of the toy's own surface is used, and what its
+  maker printed on it is left out. Its picture in the row of toys is one of
+  that model, taken by `node scripts/smasher-tank.cjs`.
 - **The materials** are computed by `scripts/smasher-textures.py`: growth
   rings, fibres and a knot for the wood, clouds of cement, sand and air holes
   for the concrete, brushing, mill scale and scratches for the steel, the
@@ -396,5 +551,11 @@ few dozen numbers. Its fireballs are drawn over each other, and a phone has
 to fill each of them in, so of a row that has grown together only every so
 many are drawn: never more than a few over any one place, however large
 they get. What is left of the wall afterwards is a smash like any other.
+
+The tank robot is some sixty things to draw and one lamp more in the hall
+(for the flash of its cannon and the light of its beams). A beam looks
+through the blocks for the first in its way once for every block it takes
+apart, forty at most in a picture: a few hundred thousand comparisons for
+the largest wall, a millisecond or two.
 
 English and German, chosen from the browser and switchable.

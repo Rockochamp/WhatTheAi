@@ -199,7 +199,8 @@ button {
 .flow {
   transition: opacity 0.3s;
 }
-.game[data-state="throw"] .flow {
+.game[data-state="throw"] .flow,
+.game[data-state="tank"] .flow {
   opacity: 0;
 }
 .flow li.now {
@@ -676,7 +677,8 @@ legend,
   opacity: 0;
   transition: opacity 0.2s;
 }
-.game[data-state="throw"] .meter::before {
+.game[data-state="throw"] .meter::before,
+.game[data-state="tank"] .meter::before {
   opacity: 1;
 }
 .meter p {
@@ -1026,7 +1028,7 @@ legend,
   }
   .toys .row button {
     flex: 0 0 auto;
-    width: min(15%, 54px);
+    width: min((100% - 48px) / 7, 54px); /* seven toys and the six gaps between them */
   }
   #count {
     height: 30px;
@@ -1075,7 +1077,7 @@ legend,
   }
   .toys .row button {
     flex: 0 0 auto;
-    width: min(15%, 62px);
+    width: min((100% - 48px) / 7, 62px);
   }
   .facts {
     margin-top: 3px;
@@ -1137,7 +1139,7 @@ legend,
     font-size: 22px;
   }
   .toys .row button {
-    width: min(14.5%, 52px);
+    width: min((100% - 48px) / 7, 52px);
   }
   .stuff .row i {
     width: min(100%, 40px);
@@ -1408,6 +1410,30 @@ legend,
     font-size: 14px;
   }
 }
+/* ---------- the tank robot ---------- */
+/* Its two weapons stand where the sling has its switch for light speed: one of them is always pressed. */
+.hud .reach .weapons {
+  display: contents;
+}
+#btn-lasers[aria-pressed="true"] {
+  box-shadow: 0 0 0 3px rgba(255, 86, 200, 0.42);
+}
+.game[data-state="tank"] #stage {
+  cursor: crosshair;
+}
+/* For the lasers the bar is a scale of pitch, not of energy: four octaves from 1,000 Hz, with a stroke at each, and
+   filled as far as the note the wall's blocks ring at. */
+.meter.sound .scale {
+  --zones: linear-gradient(90deg, #2563eb 0%, #7c3aed 55%, #db2777 100%);
+}
+.meter.sound .scale::after,
+.game.night .meter.sound .scale::after {
+  background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1.5px), rgba(223, 231, 255, 0.6) calc(25% - 1.5px) 25%);
+}
+/* the cross is the cannon's: the lasers end where the finger is, and show that themselves */
+.game[data-state="tank"][data-weapon="lasers"] .cross {
+  display: none;
+}
 /* ---------- the light-speed sling ---------- */
 /* its switch stands with the sling's place: pressed, it is filled in, and glows a little */
 .hud .reach .switch {
@@ -1441,6 +1467,12 @@ legend,
 }
 .game.night .chip:hover {
   background: #1a2458;
+}
+/* (a pressed switch stays filled in under a finger that has not gone elsewhere) */
+.game.night .switch[aria-pressed="true"],
+.game.night .switch[aria-pressed="true"]:hover {
+  background: var(--ink);
+  color: var(--paper);
 }
 .game.night .meter::before,
 .game.night .tag {
