@@ -866,7 +866,7 @@ test("the light-speed sounds: the heart beats faster towards the wall, and every
   assert.deepEqual(beats(0.5), [], "a flight too short for a heartbeat has none");
   // A stand-in for the browser's sound: nodes that take any setting and can be connected to anything. What it
   // shows is that every cue runs to its end and that they are written down in the order they were given; what
-  // they sound like only ears can say (and what was measured of them is in the README).
+  // they sound like only ears can say (what can be measured of them, scripts/smasher-sounds.cjs measures).
   const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
   let started = 0, stopped = 0;
   const node = () => new Proxy({ connect: (to) => to, disconnect() {}, start: () => void started++, stop: () => void stopped++ }, { get: (own, key) => (key in own ? own[key] : (own[key] = param())) });

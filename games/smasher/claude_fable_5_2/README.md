@@ -259,9 +259,21 @@ what happens to the wall:
 In truth nothing could be heard in forty billionths of a second, and no
 microphone would be left to hear it. The sounds are in `lightsound.js`, all
 made on the spot; they are weighted towards what a phone's small loudspeaker
-can give, which is next to nothing below 200 Hz. Visitors who asked their
-device for less motion get the film without the shaking, the sparks and
-most of the lightning, and with fainter flashes.
+can give, which is next to nothing below 200 Hz. (The two short sounds a
+light-speed shot had before were almost wholly below that: its fireball lay
+45 dB below full scale in the range from 250 Hz to 8 kHz, and 25 dB below
+in all.)
+`node scripts/smasher-sounds.cjs` renders a shot at the full pull without a
+loudspeaker, through the chain the page plays into, and prints how loud each
+part is; with a file name it writes the shot as a sound file to listen to.
+As measured that way: in its first three tenths of a second the hit lies
+12 dB below full scale (RMS), and 15 dB below in a phone's range, which is
+eleven decibels over the last second of the flight; the moment before it is
+silent; and the highest sample is about 2 dB under full scale, so nothing
+is cut off. Whether they are good sounds, only ears can say.
+
+Visitors who asked their device for less motion get the film without the
+shaking, the sparks and most of the lightning, and with fainter flashes.
 
 All of this is rules of thumb: good for which of ten it is, not for the
 second digit. Nobody has thrown a gram at a wall at this speed. The result
@@ -309,7 +321,9 @@ opens the page with that sling strung.
 | `lib/` | The two libraries, built by `lib/build.mjs`, and their licences. |
 
 Tests: `node --test tests/smasher_claude.test.mjs`. They throw real toys at
-real walls, with the same engine and the same steps as the page.
+real walls, with the same engine and the same steps as the page. The sounds
+of a light-speed shot are measured by `node scripts/smasher-sounds.cjs`
+(see "The light-speed sling").
 
 ## Where the pictures come from
 

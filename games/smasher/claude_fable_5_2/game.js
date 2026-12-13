@@ -841,13 +841,10 @@ function keyPull(dPower) {
   const power = pulling.power < SLING.least ? (light.on ? lightPull(0.01) : pullFor(SOUND / 2)) : clamp(pulling.power + dPower, SLING.least, 1);
   setPull(power, angleFor(power));
 }
-/** And its aim: the cross goes up or down by half a block, and the sling is let off for it. */
+/** And its aim: the cross goes up or down by half a block. The sling stays as far back as the keys had pulled it. */
 function keySight(up) {
   if (state !== "aim") return;
-  if (sight.step !== 1) {
-    pulling.power = 0;
-    setStep(1);
-  }
+  setStep(1);
   setSight(sightY() + (up * BLOCK) / 2);
 }
 /** The wall, as large as it gets: with room before its face for the cross, and over its top for what the plan wrote there and for a cross that stands above it. */
