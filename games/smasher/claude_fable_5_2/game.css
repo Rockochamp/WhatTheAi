@@ -86,6 +86,9 @@ button {
   touch-action: none;
 }
 .game[data-state="aim"] #stage {
+  cursor: crosshair;
+}
+.game[data-state="aim"][data-aim="2"] #stage {
   cursor: grab;
 }
 .game[data-state="aim"].pulling #stage {
@@ -580,6 +583,22 @@ legend,
   font-weight: 650;
   min-height: 1.4em;
 }
+/* which of the two steps of a throw this is: a number in a blot of ink, before what it asks for */
+.hud .hint .nr {
+  display: inline-block;
+  width: 1.45em;
+  height: 1.45em;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 800;
+  line-height: 1.45em;
+  text-align: center;
+}
+.hud .hint .nr[hidden] {
+  display: none;
+}
 .hud .quit {
   pointer-events: auto;
   grid-row: 2;
@@ -803,6 +822,53 @@ legend,
 }
 
 /* what the pen writes beside the toy: how fast it would leave */
+/* The cross that says where the toy is to hit: drawn in ink over a rim of paper, so that it shows on any block. While it
+   is being placed it beckons; once it stands, and the sling is pulled, it is smaller and still. */
+.cross {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  pointer-events: none;
+  z-index: 3;
+  will-change: transform;
+}
+.cross[hidden] {
+  display: none;
+}
+.cross svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  transition: scale 0.25s ease-out;
+}
+.cross .halo {
+  stroke: var(--paper);
+  stroke-width: 6.4;
+  opacity: 0.85;
+}
+.cross .dot {
+  fill: var(--band);
+  stroke: none;
+}
+.game[data-aim="1"] .cross svg {
+  animation: beckon 1.05s ease-in-out infinite;
+}
+.game[data-aim="2"] .cross svg {
+  scale: 0.72;
+}
+@keyframes beckon {
+  50% {
+    scale: 1.2;
+  }
+}
 .tag {
   position: absolute;
   left: 0;
@@ -1450,8 +1516,20 @@ legend,
   pointer-events: none;
   z-index: 2;
 }
+/* While a toy flies at light speed the picture's edges are dark, and close in with every beat of the heart. */
+.vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 46%, rgba(3, 5, 20, 0) 34%, rgba(3, 5, 20, 0.62) 78%, rgba(3, 5, 20, 0.92) 100%);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+}
 
 @media (prefers-reduced-motion: reduce) {
+  .game[data-aim="1"] .cross svg {
+    animation: none;
+  }
   .meter.top .read b,
   .pow {
     animation: none;

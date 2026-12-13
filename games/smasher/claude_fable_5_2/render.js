@@ -485,6 +485,16 @@ export class Stage {
   chargeSling(on) {
     this.rubber.color.set(on ? 0x3f7bff : 0xc23a2c);
     this.rubber.emissive.set(on ? 0x2452e6 : 0x000000);
+    this.rubber.emissiveIntensity = 1;
+  }
+  /** How much the bands of light shine: 0 as they were strung, 1 pulled all the way. */
+  glowSling(level) {
+    this.rubber.emissiveIntensity = 1 + 6 * clamp(level, 0, 1);
+  }
+  /** Where the fork's two tips are, and where the pouch is: for whoever draws lightning between them. */
+  get slingPoints() {
+    const at = this.pouch.position;
+    return { tips: this.bands.map((band) => [band.userData.from.x, band.userData.from.y]), pouch: [at.x, at.y] };
   }
   /** The toy has left: the pouch snaps past the fork and swings out. */
   snapSling(angle) {
@@ -893,6 +903,22 @@ export class Stage {
     }
   }
 
+  /**
+   * Sparks of light from (x, y): `count` of them, sent off at up to `speed` metres a second within `spread` radians
+   * of the direction `toward`. They are as large as `size` metres, last about `span` seconds, and fall as `pull` has it.
+   */
+  spray(x, y, count, { speed = 6, toward = 0, spread = Math.PI, colour = [0.62, 0.8, 1], size = 0.04, span = 0.6, pull = 2.5, drag = 1.2, within = 0.05, floor = false } = {}) {
+    const rnd = Math.random, live = this.sparks.live;
+    for (let i = 0; i < count && live.length < this.sparks.most; i++) {
+      const angle = toward + (rnd() - 0.5) * 2 * spread, v = speed * (0.25 + 0.75 * rnd());
+      live.push({
+        x: x + (rnd() - 0.5) * within, y: y + (rnd() - 0.5) * within, z: (rnd() - 0.5) * 0.3,
+        vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, vz: (rnd() - 0.5) * v * 0.3,
+        size: size * (0.6 + 0.8 * rnd()), grow: -size * 0.3, life: 0, span: span * (0.5 + rnd()), alpha: 1, colour, pull, drag, floor,
+      });
+    }
+  }
+
   #drawDust(dt) {
     for (const set of [this.puffs, this.sparks]) {
       const position = set.points.geometry.attributes.position, colour = set.points.geometry.attributes.aColor, look = set.points.geometry.attributes.aLook;
@@ -975,6 +1001,11 @@ export class Stage {
     ));
     ring.visible = false;
     ring.renderOrder = 6;
+    // A second one, for the light of the moment the toy arrived.
+    const ring2 = new THREE.Mesh(ring.geometry, ring.material.clone());
+    ring2.visible = false;
+    ring2.renderOrder = 6;
+    this.rings = [ring, ring2];
     // What a fast toy leaves in the air behind it: a streak from the sling to where it is, brightest at its head.
     const streak = new THREE.PlaneGeometry(1, 1);
     streak.translate(0.5, 0, 0);
@@ -1017,7 +1048,144 @@ export class Stage {
     ));
     halo.visible = false;
     halo.renderOrder = 8;
-    scene.add(fire, ring, trail, halo);
+    // Lightning: kinked lines of light, each a strip of a few straight pieces. They are drawn anew every few pictures,
+    // each time with other kinks, and that is what makes them flicker.
+    const BOLTS = (this.boltMost = 40), LINKS = (this.boltLinks = 8), pieces = BOLTS * LINKS;
+    const kinked = new THREE.BufferGeometry();
+    kinked.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pieces * 12), 3).setUsage(THREE.DynamicDrawUsage));
+    kinked.setAttribute("aLine", new THREE.BufferAttribute(new Float32Array(pieces * 8), 2).setUsage(THREE.DynamicDrawUsage)); // across it (-1 to 1), and how bright
+    const corners = new Uint16Array(pieces * 6);
+    for (let q = 0; q < pieces; q++) corners.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4 + 2, q * 4 + 1, q * 4 + 3], q * 6);
+    kinked.setIndex(new THREE.BufferAttribute(corners, 1));
+    const bolts = (this.bolts = new THREE.Mesh(
+      kinked,
+      new THREE.ShaderMaterial(
+        lit({
+          side: THREE.DoubleSide,
+          vertexShader: `attribute vec2 aLine; varying vec2 vLine; void main() { vLine = aLine; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `varying vec2 vLine;
+            void main() {
+              float a = 1.0 - abs(vLine.x);
+              gl_FragColor = vec4(mix(vec3(0.3, 0.52, 1.0), vec3(1.0), a * a), a * vLine.y);
+              #include <colorspace_fragment>
+            }`,
+        }),
+      ),
+    ));
+    bolts.visible = false;
+    bolts.frustumCulled = false;
+    bolts.renderOrder = 9;
+    scene.add(fire, ring, ring2, trail, halo, bolts);
+    this.#burn();
+  }
+
+  /**
+   * What a light-speed shot leaves on the paper: a burn on the sheet behind, round where it arrived, and one on the
+   * floor under it. Both are the same blot, drawn once: black in the middle, brown and ragged towards its edge.
+   */
+  #burn() {
+    const size = 384, half = size / 2, canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d"), random = dice(41);
+    const blot = (x, y, r, dark, stops) => {
+      const fill = ctx.createRadialGradient(x, y, 0, x, y, r);
+      for (const [at, colour, part] of stops) fill.addColorStop(at, `rgba(${colour}, ${dark * part})`);
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    const soot = [[0, "86, 54, 28", 1], [0.6, "96, 62, 32", 0.6], [1, "120, 84, 44", 0]], char = [[0, "8, 6, 6", 1], [0.55, "20, 13, 10", 0.9], [1, "52, 32, 18", 0]];
+    // what the heat browned, ragged at its edge: many small blots round a large one
+    blot(half, half, size * 0.4, 0.5, soot);
+    for (let i = 0; i < 90; i++) {
+      const angle = random() * Math.PI * 2, far = size * (0.2 + 0.2 * random());
+      blot(half + Math.cos(angle) * far, half + Math.sin(angle) * far, size * (0.03 + 0.07 * random()), 0.34, soot);
+    }
+    // rays of soot, thrown outwards
+    ctx.lineCap = "round";
+    for (let i = 0; i < 44; i++) {
+      const angle = random() * Math.PI * 2, from = size * (0.1 + 0.1 * random()), to = size * (0.3 + 0.18 * random());
+      ctx.strokeStyle = `rgba(30, 19, 12, ${0.1 + 0.16 * random()})`;
+      ctx.lineWidth = 1.5 + 5 * random();
+      ctx.beginPath();
+      ctx.moveTo(half + Math.cos(angle) * from, half + Math.sin(angle) * from);
+      ctx.lineTo(half + Math.cos(angle) * to, half + Math.sin(angle) * to);
+      ctx.stroke();
+    }
+    // and what it charred, in the middle
+    blot(half, half, size * 0.27, 0.96, char);
+    for (let i = 0; i < 26; i++) {
+      const angle = random() * Math.PI * 2, far = size * (0.1 + 0.12 * random());
+      blot(half + Math.cos(angle) * far, half + Math.sin(angle) * far, size * (0.04 + 0.06 * random()), 0.7, char);
+    }
+    const map = sheetOf(canvas);
+    const make = (geometry, picture) => {
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: picture, transparent: true, depthWrite: false, opacity: 0, toneMapped: false }));
+      mesh.visible = false;
+      mesh.renderOrder = 1;
+      this.scene.add(mesh);
+      return mesh;
+    };
+    // On the floor it is the lower half of the blot, lying from the sheet's foot towards whoever looks.
+    const lying = new THREE.PlaneGeometry(2, 1), lower = map.clone();
+    lying.translate(0, -0.5, 0);
+    lower.repeat.set(1, 0.5);
+    lower.needsUpdate = true;
+    this.burnt = { sheet: make(new THREE.PlaneGeometry(2, 2), map), floor: make(lying, lower) };
+    this.burnt.floor.rotation.x = -Math.PI / 2;
+  }
+  /** Burns the paper round (x, y): `reach` metres to every side, and as dark as `amount` (0 to 1, 0 takes the burn away). */
+  scorch(x, y, reach, amount) {
+    const { sheet, floor } = this.burnt;
+    sheet.visible = floor.visible = amount > 0.004;
+    if (!sheet.visible) return;
+    // on the sheet behind it stands round where the fire was; on the floor it lies under that, a little less far than it is wide
+    sheet.position.set(x, y, BACK + 0.003);
+    sheet.scale.set(reach, reach, 1);
+    floor.position.set(x, 0.004, BACK + 0.01);
+    floor.scale.set(reach, Math.max(0.3, Math.min(reach - Math.min(y, reach), 5)), 1);
+    sheet.material.opacity = amount;
+    floor.material.opacity = amount;
+  }
+
+  /**
+   * Lightning. Each of `lines` is [x0, y0, x1, y1, how wide in metres, how bright, how far it strays (as a part of its
+   * length)]. A line may fork: a shorter, fainter one leaves it on the way. Every call draws all of them anew.
+   */
+  showBolts(lines) {
+    const mesh = this.bolts, most = this.boltMost, L = this.boltLinks;
+    mesh.visible = lines.length > 0;
+    if (!mesh.visible) return;
+    const position = mesh.geometry.attributes.position, line = mesh.geometry.attributes.aLine, p = position.array, a = line.array;
+    const least = 1.7 / this.view.s, rnd = Math.random; // no thinner than a pixel and a half
+    const todo = lines.slice(0, most);
+    let v = 0;
+    for (let b = 0; b < todo.length; b++) {
+      const [x0, y0, x1, y1, width, bright, stray = 0.16] = todo[b];
+      const dx = x1 - x0, dy = y1 - y0, length = Math.hypot(dx, dy) || 1e-6, nx = -dy / length, ny = dx / length;
+      const half = Math.max(width, least) / 2, fork = todo.length < most && length > 0.3 && rnd() < 0.45 ? 2 + Math.floor(rnd() * (L - 3)) : 0;
+      let ax = x0, ay = y0;
+      for (let k = 1; k <= L; k++) {
+        const u = k / L, aside = k === L ? 0 : (rnd() - 0.5) * 2 * stray * length * (0.35 + 0.65 * Math.sin(Math.PI * u));
+        const bx = x0 + dx * u + nx * aside, by = y0 + dy * u + ny * aside;
+        const ga = bright * (1 - 0.4 * (u - 1 / L)), gb = bright * (1 - 0.4 * u), i = v * 3, j = v * 2;
+        p[i] = ax + nx * half; p[i + 1] = ay + ny * half; p[i + 2] = 0.34;
+        p[i + 3] = ax - nx * half; p[i + 4] = ay - ny * half; p[i + 5] = 0.34;
+        p[i + 6] = bx + nx * half; p[i + 7] = by + ny * half; p[i + 8] = 0.34;
+        p[i + 9] = bx - nx * half; p[i + 10] = by - ny * half; p[i + 11] = 0.34;
+        a[j] = 1; a[j + 1] = ga; a[j + 2] = -1; a[j + 3] = ga; a[j + 4] = 1; a[j + 5] = gb; a[j + 6] = -1; a[j + 7] = gb;
+        v += 4;
+        if (k === fork) {
+          const turn = Math.atan2(dy, dx) + (rnd() < 0.5 ? -1 : 1) * (0.35 + 0.5 * rnd()), far = length * (1 - u) * (0.4 + 0.4 * rnd());
+          todo.push([bx, by, bx + Math.cos(turn) * far, by + Math.sin(turn) * far, width * 0.7, bright * 0.6, stray]);
+        }
+        ax = bx;
+        ay = by;
+      }
+    }
+    mesh.geometry.setDrawRange(0, (v / 4) * 6);
+    position.needsUpdate = line.needsUpdate = true;
   }
 
   /**
@@ -1055,9 +1223,9 @@ export class Stage {
     fire.count = n;
     fire.instanceMatrix.needsUpdate = glow.needsUpdate = true;
   }
-  /** The ring of light round (x, y): its radius in metres, and how bright (0 hides it). */
-  showRing(x, y, radius, bright) {
-    const ring = this.ring;
+  /** A ring of light round (x, y): its radius in metres, and how bright (0 hides it). There are two: `which` is 0 or 1. */
+  showRing(x, y, radius, bright, which = 0) {
+    const ring = this.rings[which];
     ring.visible = bright > 0.004 && radius > 0;
     if (!ring.visible) return;
     ring.position.set(x, y, 0.3);
@@ -1089,7 +1257,7 @@ export class Stage {
   /** Nothing glows any more. */
   clearGlow() {
     this.fire.count = 0;
-    this.ring.visible = this.trail.visible = this.halo.visible = false;
+    this.rings[0].visible = this.rings[1].visible = this.trail.visible = this.halo.visible = this.bolts.visible = false;
     this.glowToy(0);
     this.heatBlocks(null);
   }
