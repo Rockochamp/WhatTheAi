@@ -1185,6 +1185,14 @@ legend,
   .chip.icon {
     width: 34px;
   }
+  /* the meter's longest word and its largest number share a line here too ("VULKANISCH", "4.2 Billiarden J") */
+  .meter .read {
+    gap: 6px;
+    font-size: 15px;
+  }
+  .meter .read b {
+    font-size: 20px;
+  }
 }
 @media (max-height: 520px) {
   .sheet h1 {
@@ -1421,14 +1429,14 @@ legend,
 .game[data-state="tank"] #stage {
   cursor: crosshair;
 }
-/* For the lasers the bar is a scale of pitch, not of energy: four octaves from 1,000 Hz, with a stroke at each, and
-   filled as far as the note the wall's blocks ring at. */
+/* For the lasers the bar is a scale of loudness, not of energy: from 120 decibels to the 220 of the beams, with a stroke
+   at every 20, and filled as far as the wall's blocks can take before they tear. */
 .meter.sound .scale {
   --zones: linear-gradient(90deg, #2563eb 0%, #7c3aed 55%, #db2777 100%);
 }
 .meter.sound .scale::after,
 .game.night .meter.sound .scale::after {
-  background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1.5px), rgba(223, 231, 255, 0.6) calc(25% - 1.5px) 25%);
+  background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1.5px), rgba(223, 231, 255, 0.6) calc(20% - 1.5px) 20%);
 }
 /* the cross is the cannon's: the lasers end where the finger is, and show that themselves */
 .game[data-state="tank"][data-weapon="lasers"] .cross {
@@ -1513,6 +1521,11 @@ legend,
 /* What a light-speed shot is measured in stands under its number: it is long, in German above all. */
 #result.light .score span {
   display: block;
+}
+/* A megaton's result is not a number but two words: a size smaller, so that they stand on one line. */
+#result.mega .score strong {
+  font-size: clamp(34px, 10.4vw, 56px);
+  white-space: nowrap;
 }
 /* On a phone held sideways the result has no room for its sentences under the numbers. Those of a light-speed shot are
    what there is to learn from it, and the stage beside it is mostly empty by then: so they stand beside the numbers. */

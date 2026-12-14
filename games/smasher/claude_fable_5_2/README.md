@@ -294,9 +294,10 @@ whatever it is made of.
 
 One of the family's toys is a tank that folds up into a robot. In the game
 it is the one thing that is not thrown: choose it and it stands where the
-sling stood, and drives up while the wall is built. It has two weapons, and
-it may use them as often as it likes. The round is over when no block is
-where it stood, and it is not ranked: there is no one throw to compare.
+sling stood, and drives up while the wall is built. It has two weapons. The
+lasers it may use as often as it likes; the cannon fires once, and after
+that there is no wall. The round is over when no block is where it stood,
+and it is not ranked: there is no one throw to compare.
 
 It is drawn after the toy and is no photo but a model, built in the page
 itself from simple solids (`tankmodel.js`, some 9,500 triangles): a green
@@ -319,78 +320,139 @@ its weapons are light.
 
 ### The cannon
 
-Touch where the shell should hit, move if need be (a cross follows, on the
+Touch where the rod should go in, move if need be (a cross follows, on the
 wall's face), and let go: it fires. On a keyboard the Up and Down keys move
 the cross and Space fires. The barrel can be raised by 72° and lowered by
-10°, about as far as a real one's, so the cross stops where the
-cannon can no longer point. The next shell is loaded in a little over a
-second.
+10°, about as far as a real one's, so the cross stops where the cannon can
+no longer point.
 
-The shell has a real one's figures. One of the rounds a 120 mm tank gun
-fires at walls (the M830A1, by its maker's data sheet) weighs 11.4 kg and
-leaves the muzzle at 1,400 m/s, four times as fast as sound. That is 11.2 MJ
-of motion. It carries an explosive charge, taken here as two kilograms of
-TNT, 8.4 MJ: a round figure of the right size, not one from a data sheet.
-Together 19.5 MJ, "gigantic" on the meter: a goods train at 23 km/h.
+What it fires is a penetrator: a long rod that does not burst at the wall's
+face but bores into it. Its figures are a real one's. The rod a 120 mm tank
+gun fires at armour (the M829A3, by its maker's data sheet) weighs 10.0 kg,
+is 924 mm long and leaves the muzzle at 1,552.5 m/s: 5,589 km/h, four and a
+half times as fast as sound, 12 MJ of motion. The real one is of depleted
+uranium and sheds a sleeve at the muzzle that is part of those 10 kg; the
+game's is all rod, and of tungsten, as heavy as gold (19,250 kg/m³), which
+makes it 2.7 cm thick.
 
-In the engine the shell is a body like any toy, a dart half a metre long,
-and what it knocks over it knocks over by the engine's rules. Six ten-
-thousandths of a second after it first touches anything, its charge goes
-off: by then its nose is a hand's breadth into a wall of wood, and a wall of
-gold has stopped it, so it bursts at the wall's face, as such a round does.
-The blast pushes every block away from it by the rule the light-speed
-sling's fireball follows (`blastPush` in `sim.js`, held to `pushOf` in
-`light.js` by a test): C·√(ρ·E/r) for every square metre, with C = ¼, and
-less beyond ∛(E/p). A block of wood beside the shell leaves at 15 m/s, a
-block of gold at 40 cm a second.
+**How deep it goes** is the oldest rule there is for it, Newton's: a rod
+gets as deep as it is long, times how many times denser it is than what it
+meets (`depthIn` in `sim.js`). By then it has pushed its own weight of the
+wall out of its way. For this rod that is 711 m of styrofoam, 37.1 m of
+wood, 7.41 m of concrete, 2.27 m of steel and 0.92 m of gold. The game lets
+it lose its energy evenly along that way, so it is slower the deeper it is
+and stands still at the end. The rule is a rule of thumb, and a generous
+one: it knows nothing of how strong the wall is or of the rod wearing away.
+For rods this fast, engineers reckon with the square root of that ratio,
+which would be 1.45 m of steel.
 
-So what a shell does depends on what the wall weighs. Of 300 blocks, one
-shell at the middle of the wall leaves 12 of wood standing, 45 of concrete,
-125 of steel and 246 of gold, and a second one brings gold down to 107. The
-last blocks standing are hard to tell from what lies about them, so once
-only a twelfth of the wall is left (or a dozen blocks), those glow. The
-engine's clock
-runs as finely as the shell needs for the whole round (eight times slower
-than the world's, as for any throw at 1,400 m/s), so a shot can follow a
-shot while the last one's blocks are still in the air.
+In the engine the rod is no body like a toy but a point on a straight line,
+moved a sixteenth of a block at a time: every block its nose gets into is
+bored through and gone, and what stood on it is let loose. **Its fuse is set
+to the middle of its way through the wall** as the wall was built: for a
+level shot the middle of the wall's width, for a steep one that would leave
+by the top, half of what it has of the wall. Where the wall stops it first
+(gold after 92 cm; steel in a wall more than 4.5 m wide) it goes off where
+it stopped, and a rod that meets no block at all, because the lasers took
+them, goes off over the middle of the wall.
 
-A shell is in a wall 5 m off in three and a half thousandths of a second.
-It is shown
-at 45 m/s at most, the moment it hits at a tenth of that, and what it
-throws about as slowly as after a throw.
+**What goes off is a megaton**: 4.184 × 10¹⁵ J, what a million tonnes of TNT
+set free, as much electricity as all of Switzerland uses in a week. No
+explosive brings that in a rod of 10 kg: a megaton of TNT is a million
+tonnes of it. Antimatter could. Where it meets matter, both are gone and all
+their mass is energy, E = mc²: 23.3 g of antimatter and as much of the rod
+(`SHOT.antimatter` in `tank.js`). That is the one thing made up about the
+cannon, and it is made up thoroughly: by CERN's own account, all the
+antimatter made there in its history comes to less than ten billionths of a
+gram. And of a real annihilation a good part leaves as neutrinos, which go
+through everything and do nothing; the game counts all of it.
+
+What a megaton does to a wall is what the light-speed sling's fireball does
+(`fireOn` in `light.js`, one rule for both, held together by a test): every
+block takes its share of the heat by how near it is, and one that takes
+more than turns it into plasma is plasma. With a megaton that is every block
+of every wall. Of the largest there is, 10,000 blocks and 23 m wide, with
+the charge in its furthest corner, the last block of concrete still takes
+eight times what it needs, and the fire is there after 68 millionths of a
+second. So one shot ends the round, and the result does not count blocks
+but says what it took: 1 megaton, 23.3 g of antimatter, how deep the rod
+went and how deep Newton lets it go in that wall, how many blocks it bored
+through, how many turned to plasma, and how many the lasers had turned into
+sound before. The tank robot stands 5 m from it and would be plasma too. It
+is a toy: nothing ever happens to it.
+
+**How it is shown.** The rod is in a wall 5 m off in three and a half
+thousandths of a second. It is shown at 45 m/s on its way there. In the
+wall the picture goes close and the rod is shown at 1.7 m/s, some 900 times
+slower than it is (or as much faster as gets it to its fuse in 2.3 s): its
+nose glows, the way it has come glows behind it, and every block bursts as
+it gives way. Where it stops, everything stands still for most of a second,
+the lamps go out, and one point of light beats. Then the film of the
+fireball, as a light-speed shot's is shown: 3.9 seconds for the first
+ten-thousandth of a second or less, each second of film many times as much
+time as the one before, with a stopwatch that begins at billionths of a
+second. The light is a ring that is gone at once; the fire is a white ball
+that has grown 30 cm every way after a billionth of a second, 5 m after a
+millionth, and is past the edge of any picture after a ten-thousandth; every
+block flashes white as the fire reaches it, and is not there. When the ball fills
+the picture, all is white, and behind the white the lamps come on again
+over an empty stage with a burn in the paper. A tap hurries any of it along
+fourfold. For whoever asked their device for less motion the white is not
+full white, and nothing flickers.
 
 ### The sound lasers
 
 Hold a finger on the wall (or the mouse; or hold Space, with Up and Down)
 and the robot's two arms point there: a blue beam and a magenta one, each
-with a wave running along it, plaited where they meet. The first block in
-their way trembles, glows, and is no block any more but sound: grains that
-scatter in waves, a ring that widens, a note or two that rise. Then the
-beams go on to the block behind it. What stood on a block that is gone
-falls, by the engine's rules, and is knocked down as any block is.
+with a wave running along it, plaited where they meet. They go straight
+through the wall and out at its back, and whatever they touch is no block
+any more but sound, at once: grains that scatter in waves, rings that
+widen, notes that rise. Together they are half a metre wide, so a level cut
+takes three courses, and a sweep from the top of a wall to its foot leaves
+nothing. What stood on a block that is gone falls, by the engine's rules,
+and is knocked down as any block is. (No more than 160 blocks go in one
+picture; the rest in the next.)
 
 What is real about this:
 
 - **A laser of sound exists.** Physicists call it a saser, or a phonon
   laser: sound amplified the way a laser amplifies light. The real ones are
   smaller than a grain of sand and hum far above anything an ear can hear.
+- **Sound can tear a solid thing apart.** Sound in a solid is the solid
+  being squeezed and pulled, wave after wave, and the louder the sound, the
+  harder the pull. Everything holds together only so well (its tensile
+  strength, σ). A wave that pulls that hard carries σ²/(2·ρ·c) watts through
+  every square metre, with ρ the density and c the speed of sound in the
+  stuff, and a sound that loud tears it on the first wave (`tearsAt` in
+  `tank.js`). With 0.2 MPa for styrofoam, 40 for wood along the grain, 3 for
+  concrete, 400 for steel and 120 for gold, as tables have them, that is
+  182 decibels for styrofoam, 206 for wood, 177 for concrete, 213 for steel
+  and 203 for gold. Concrete, strong when it is squeezed and weak when it is
+  pulled, gives first. Doctors break kidney stones this way, from outside
+  the body.
+- **Decibels.** Zero is the faintest sound an ear hears, a millionth of a
+  millionth of a watt through a square metre, and every 10 dB more is ten
+  times the power. In air, 194 dB is the end: there the troughs of the wave
+  are empty space, and anything louder is no sound but a shock. In a solid
+  there is no such limit before the stuff itself gives.
 - **Everything rings at a pitch of its own**, as a glass does when it is
   tapped. For a block it is the note whose half wave is as long as the
   block: the speed of sound in the stuff, over twice 20 cm. Sound runs fast
   through what is stiff and light, by the root of stiffness over density:
   5,048 m/s in steel, 4,564 in wood along the grain, 3,536 in concrete,
   2,023 in gold, 490 in styrofoam (with 200, 10, 30 and 79 GPa and 6 MPa for
-  their stiffness, as tables have them). So a block of steel rings at
-  12,619 Hz, wood at 11,411, concrete at 8,839, gold at 5,058 and styrofoam
-  at 1,225. The meter becomes a scale of pitch and shows which.
-- **Sound at exactly that pitch makes a thing shake more with every wave**,
-  until it gives: resonance. A singer can break a glass that way.
+  their stiffness). So a block of steel rings at 12,619 Hz, wood at 11,411,
+  concrete at 8,839, gold at 5,058 and styrofoam at 1,225.
 
-What is made up: that a beam could carry such sound through air and take a
-block apart in hundredths of a second. One beam needs 0.024 s for a block
-of wood and longer for what is heavier (by the fourth root of the density:
-gold takes two and a half times as long); two beams on one block need half
-the time. Both are always on the same block.
+The beams carry 220 dB: ten thousand million watts through a square metre,
+five times what tears steel and nineteen thousand times what tears
+concrete. Through the two beams together, half a metre high and a block
+deep, that is a thousand million watts: what a large power station gives. The meter becomes a scale of loudness,
+from 120 dB to 220, filled as far as the wall's blocks can take, and says
+how many times more the beams bring.
+
+What is made up: that anything could make sound of that power, keep it in a
+beam and send it through air, where no sound can be that loud.
 
 Every block that goes gives its note, four octaves lower than it rings so
 that it is a note on any loudspeaker (wood at 713 Hz, steel at 789, concrete
@@ -399,38 +461,55 @@ height, lower ones lower and higher ones higher, an octave either way, along
 a scale of five notes none of which sounds wrong with another. That part is
 music, not physics. Each material has a voice: wood knocks like a bar of a
 xylophone, concrete clacks, steel and gold ring, styrofoam squeaks. No more
-than a dozen ring at once.
+than a dozen ring at once, and where blocks go faster than notes can be
+told apart, one in a few is heard.
 
 ### What is counted
 
 Under the picture stands how many blocks are still standing. A block is
 down once it has been knocked more than half a block from its place, or has
-become sound, and stays down wherever a later blast throws it. When none is
-left the result says how many shells it took and what each brought, how
-long the lasers were on and how many blocks became sound, and what pitch
-the wall rang at. There are no points.
+become sound, and stays down wherever it is thrown after. The last blocks
+standing are hard to tell from what lies about them, so once only a twelfth
+of the wall is left (or a dozen blocks), those glow. When none is left
+after the lasers, the result says how long they were on, how many blocks
+became sound, how loud the beams are, and how loud the wall's blocks tear
+and at what pitch they ring. After the cannon it says what is listed above.
+There are no points.
 
 ### What it sounds like
 
 `tanksound.js` makes it on the spot, as every sound of the game is made:
 the motor and the clatter of the tracks, motors that whine and a ratchet
 while it folds, parts that lock with a clank, the robot coming on with
-three notes, the cannon's crack and thump, the shell tearing past, its
-charge going off, the lasers' hum that wobbles as the waves on the beams do
-and bites while it cuts, and the blocks' notes.
+three notes; the cannon's crack and roar, the rod tearing past, a grind
+that climbs for as long as it bores, with a crack for every block; then
+everything cut off, and one faint, very high note in the silence; a crack
+as the charge goes off, and a roar that swells and climbs, shaken faster and
+faster, while the fireball grows. As the picture turns white the roar
+breaks off for a twentieth of a second, and then the blow: the light-speed
+sling's arrival at its largest (`lightsound.js`), with ears that ring, and
+under it the tank's own thunder, which rolls on for seven seconds under the
+result. And the lasers: a crack and a sweep as they come on, a growl that
+wobbles as the waves on the beams do, a scream over it, a roar while they
+take the wall apart, and the blocks' notes.
 
 Whoever wrote this cannot hear, so `node scripts/smasher-tank-sounds.cjs`
 plays a round without a loudspeaker and measures it, through the chain the
 page plays into, and again through a filter that lets through what a
 phone's loudspeaker gives (250 Hz to 8 kHz). In that range the cannon's
-first three tenths of a second lie at -18 dB and the shell's burst at -19,
-the folding at -24, the lasers' hum at -29 and the lasers at work on wood
-at -22, five notes of any material between -26 and -29, and the highest
-sample of the whole round at about -2 dB: nothing is cut off. It fails if
-the cannon is not the loudest thing, if the lasers at work are no louder
-than the lasers idling, or if a material's notes are too faint for a phone.
-With a file name it writes the round as a sound file. Whether it sounds
-good is for ears to say.
+first 0.15 s lie at -15.5 dB; the boring climbs from -24 to -21; the
+silence is at -47; the fireball's roar swells from -31 to -17; the megaton's
+first half second is at -14.5 (-11.5 over all pitches), its next second and
+a half at -19, and its thunder at -24 two to four seconds on; the lasers
+come on at -21, idle at -24 and are at -19 while they cut, with five notes
+of any material between -26 and -29. The highest sample of the whole round
+is the megaton's, between -1.5 and -0.4 dB from one run to the next (it is
+made of noise): nothing is cut off. The script fails if the megaton is not
+the loudest thing, if the silence before it is no silence, if the boring or
+the swelling does not grow, if the lasers at work are no louder than the
+lasers idling, or if a material's notes are too faint for a phone. With a
+file name it writes the round as a sound file. Whether it sounds good is
+for ears to say.
 
 ## The points
 
@@ -457,13 +536,13 @@ opens the page with that sling strung.
 | File | What it does |
 | --- | --- |
 | `sim.js` | The rules and the physics without drawing: materials, toys, the wall, the sling, the air, one smash from the pull to the last block at rest, and what it is worth. Runs in Node as it does on the page. |
-| `light.js` | The light-speed sling, without drawing: the speed and energy a pull gives, what the air and the wall take of it, which blocks turn to plasma, are blown away or pushed, and which moment of a shot its film shows when. |
+| `light.js` | The light-speed sling, without drawing: the speed and energy a pull gives, what the air and the wall take of it, which blocks turn to plasma, are blown away or pushed (the rule the tank's megaton follows too), and which moment of a shot its film shows when. |
 | `lightsound.js` | What a light-speed shot sounds like: the sling charging, the launch, what is heard under the slow flight, the silence before the toy arrives, the hit, and the ringing of ears. Made from tones and noise on the spot. |
-| `tank.js` | The tank robot without drawing: where its cannon and its arms are, what a shot brings, the pitch each material rings at, which block a beam meets first and how long it needs for it. |
+| `tank.js` | The tank robot without drawing: where its cannon and its arms are, what its rod and its charge bring, what a megaton leaves of a wall, how loud a sound tears each material and at what pitch each rings, and which blocks the beams go through. |
 | `tankmodel.js` | The tank robot as a thing to draw: its parts, its camouflage, its lamps, and how it folds from tank to robot. |
-| `tanksound.js` | What it sounds like: driving, folding, the cannon, the shell, the lasers, and the note of every block that becomes sound. |
-| `render.js` | The picture, with three.js: the paper and what the pen draws on it, the sling, the toys as reliefs of their photos, the blocks, dust and sparks, the camera; the dark hall of a light-speed shot with what glows in it, its lightning, and the burn it leaves on the paper; and the tank robot's shell, flash and beams, and what a block turns into. |
-| `game.js` | The page: the plan, the wall going up, the two steps of a throw (the cross, then the pull), how fast time is shown, the film of a light-speed shot, a round with the tank robot, the result, both languages, sounds, `?demo`. |
+| `tanksound.js` | What it sounds like: driving, folding, the cannon, the rod boring, the silence, the fireball's roar and the megaton's thunder, the lasers, and the note of every block that becomes sound. |
+| `render.js` | The picture, with three.js: the paper and what the pen draws on it, the sling, the toys as reliefs of their photos, the blocks, dust and sparks, the camera; the dark hall of a light-speed shot with what glows in it, its lightning, and the burn it leaves on the paper; and the tank robot's rod, flash and beams, and what a block turns into. |
+| `game.js` | The page: the plan, the wall going up, the two steps of a throw (the cross, then the pull), how fast time is shown, the film of a light-speed shot, a round with the tank robot and the film of its megaton, the result, both languages, sounds, `?demo`. |
 | `records.js` | What a smash is and how two compare. The names it offers. The player's name, the records on this device, the shared board and the rankings panel are the site's own (`/js/rankings`). The board is `smasher/claude_fable_5_2` on the site's own service (`/api`), used only on whatthe.ai. |
 | `toys.data.js` | What was measured on the toys' pictures: sizes and outlines. Written by `scripts/smasher-toys.py`. |
 | `art/` | The toys (`<toy>.webp`, `<toy>-relief.png`), the tank robot (`tank.webp`) and the materials (`<material>.webp`, `-n.webp`, `-r.webp`: colour, fine relief, roughness). |
@@ -553,9 +632,11 @@ many are drawn: never more than a few over any one place, however large
 they get. What is left of the wall afterwards is a smash like any other.
 
 The tank robot is some sixty things to draw and one lamp more in the hall
-(for the flash of its cannon and the light of its beams). A beam looks
-through the blocks for the first in its way once for every block it takes
-apart, forty at most in a picture: a few hundred thousand comparisons for
-the largest wall, a millisecond or two.
+(for the flash of its cannon and the light of its beams). The beams look
+through all the blocks once a picture: for the largest wall that is ten
+thousand comparisons, a fraction of a millisecond. The rod looks through
+them four times a step while it bores, and a megaton is worked out once, in
+about two milliseconds; its film, like a light-speed shot's, costs no
+physics at all.
 
 English and German, chosen from the browser and switchable.

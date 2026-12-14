@@ -17,9 +17,9 @@
 // Drawn with three.js (lib/three.bundle.js). Nothing here decides anything:
 // the rules and the physics are in sim.js, and this file shows what they say.
 import * as THREE from "./lib/three.bundle.js?v=1";
-import { BLOCK, SLING, MATERIALS, toyOf } from "./sim.js?v=6";
-import { TANK } from "./tank.js?v=1";
-import { TankModel } from "./tankmodel.js?v=1";
+import { BLOCK, SLING, MATERIALS, toyOf } from "./sim.js?v=7";
+import { TANK } from "./tank.js?v=2";
+import { TankModel } from "./tankmodel.js?v=2";
 
 /** The pen. */
 export const INK = "#2440b3";
@@ -966,7 +966,7 @@ export class Stage {
 
   /**
    * The tank robot takes the sling's place, or gives it back. It is built the first time it is asked for,
-   * with what its weapons show: the shell and the flash of its cannon, the two beams of its sound lasers,
+   * with what its weapons show: the rod and the flash of its cannon, the two beams of its sound lasers,
    * and what a block turns into when a beam has taken it apart.
    */
   showTank(on) {
@@ -989,10 +989,15 @@ export class Stage {
     scene.add(this.tank.group);
     this.tankRolls = 0;
 
-    // The shell: a dark dart, and behind it the red of its tracer.
+    // The rod its cannon fires: dark, thin and long, with its nose where it is said to be, and behind it the red of its
+    // tracer. In the wall its nose glows.
     const shell = (this.shell = new THREE.Group());
-    const dart = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.06, 0.5, 12).rotateZ(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2b2d33, roughness: 0.4, metalness: 0.6 }));
+    const dart = new THREE.Mesh(new THREE.CylinderGeometry(0.0135, 0.0135, 0.924, 10).rotateZ(-Math.PI / 2).translate(-0.462, 0, 0), new THREE.MeshStandardMaterial({ color: 0x2b2d33, roughness: 0.4, metalness: 0.6, emissive: 0xff5a1e, emissiveIntensity: 0 }));
     dart.castShadow = true;
+    const tip = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tank.glowMap, color: 0xffb060, transparent: true, opacity: 0, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    tip.renderOrder = 6;
+    shell.userData.dart = dart;
+    shell.userData.tip = tip;
     const streak = document.createElement("canvas");
     streak.width = 128;
     streak.height = 16;
@@ -1004,12 +1009,12 @@ export class Stage {
     ink.fillRect(0, 4, 128, 8);
     const tail = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.1).translate(-0.5, 0, 0), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(streak), transparent: true, depthWrite: false, toneMapped: false }));
     tail.renderOrder = 4;
-    shell.add(dart, tail);
+    shell.add(dart, tail, tip);
     shell.visible = false;
     shell.userData.tail = tail;
     scene.add(shell);
 
-    // The flash at the muzzle, and the one where the shell goes off: a star of fire, for a few pictures.
+    // The flash at the muzzle, and the one where the rod meets the wall: a star of fire, for a few pictures.
     const star = document.createElement("canvas");
     star.width = star.height = 128;
     const pen = star.getContext("2d"), rnd = dice(57);
@@ -1154,18 +1159,26 @@ export class Stage {
   get tankPoints() {
     return { muzzle: this.tank.muzzle(), hands: this.tank.hands() };
   }
-  /** The shell in flight: where it is and which way it points; or none. `tail` is how long the red of its tracer trails, in metres. */
-  showShell(x, y, angle, tail = 1.5) {
+  /**
+   * The rod on its way: where its nose is and which way it points; or none (x null). `tail` is how long the red of its
+   * tracer trails, in metres, and `hot` (0 to 1) how much its nose glows.
+   */
+  showShell(x, y, angle, tail = 1.5, hot = 0) {
     const shell = this.shell;
     if (!shell) return;
     shell.visible = x !== null;
     if (!shell.visible) return;
     shell.position.set(x, y, 0);
     shell.rotation.z = angle;
-    shell.scale.setScalar(Math.max(1, 4.5 / this.view.s / 0.12)); // never thinner than a few pixels
-    shell.userData.tail.scale.x = Math.max(0.01, tail / shell.scale.x);
+    // never shorter than a finger is wide on the page, nor thinner than a few pixels
+    const long = Math.max(1, 16 / this.view.s / 0.924), thick = Math.max(1, 3.4 / this.view.s / 0.027);
+    shell.userData.dart.scale.set(long, thick, thick);
+    shell.userData.dart.material.emissiveIntensity = 2.2 * hot;
+    shell.userData.tail.scale.set(Math.max(0.01, tail), thick * 0.5, 1);
+    shell.userData.tip.material.opacity = hot;
+    shell.userData.tip.scale.setScalar(Math.max(0.5, 26 / this.view.s) * (0.6 + 0.6 * hot));
   }
-  /** A flash of fire at (x, y): `size` metres across. The cannon's, and the shell's when it goes off. */
+  /** A flash of fire at (x, y): `size` metres across. The cannon's, and the rod's when it meets the wall. */
   flashAt(x, y, size) {
     if (!this.flash) return;
     this.flash.position.set(x, y, 0.3);
@@ -1224,6 +1237,12 @@ export class Stage {
     lamp.userData.power = power;
     lamp.userData.fades = fades;
     lamp.intensity = power;
+  }
+  /** A wave of sound that all can see: a ring round (x, y) that begins `size` metres across and widens fast. `colour` as [r, g, b]. */
+  boom(x, y, colour, size = 1) {
+    const set = this.chimes;
+    if (!set || set.live.length >= set.most) return;
+    set.live.push({ kind: 1, x, y, z: 0.14, vx: 0, vy: 0, size, grow: 13 + 5 * Math.random(), life: 0, span: 0.55, alpha: 1, colour, wave: 0, swing: 0, phase: 0, pull: 0, drag: 0 });
   }
   /**
    * A block has become sound at (x, y). `colour` is the beam's that did it, `stuff` the block's own, as [r, g, b];
