@@ -46,7 +46,7 @@
 //   stage at once; the rest get their push and are the engine's.
 //
 // No DOM and no drawing: the tests run the same shots in Node.
-import { AIR, BLOCK, BOND, FASTEST, SLING, STAGE, SOUND, clampAngle, faceOf, materialOf, roofOf, toyOf, wallOf, wallStart } from "./sim.js?v=6";
+import { AIR, BLOCK, BOND, FASTEST, SLING, STAGE, SOUND, clampAngle, faceOf, materialOf, roofOf, toyOf, wallOf, wallStart } from "./sim.js?v=7";
 
 /** The speed of light, m/s. */
 export const C = 299792458;
@@ -130,6 +130,67 @@ export const pushOf = (energy, r) => (BLAST.push * Math.sqrt((AIR * energy) / r)
 
 /** What became of a block: nothing yet (it stands, or was pushed), plasma, or blown off the stage. */
 export const FATE = Object.freeze({ stands: 0, plasma: 1, blown: 2 });
+
+/**
+ * What heat that is set free in an instant does to blocks: the rule of the fireball, for whoever has one (a
+ * shot with the light-speed sling, and the charge in the tank robot's rod).
+ *
+ *   sources   where the heat is: { x, y, t, energy, block } each (the block it is in, or -1: in the air)
+ *   count     how many blocks there are, and placeOf(i) → [x, y] where each is; skip(i) → true for one that is not there
+ *   stuff     what they are made of
+ *   way       [dx, dy]: a block that holds a source is pushed this way, the others away from the source
+ *   more(i)   a velocity [vx, vy] that block i has besides, or null
+ *
+ * Returns, per block: `fate` (FATE), `when` the fire reaches it (seconds, counted as the sources' t is),
+ * `heat` (what it takes up, as a part of what it takes to atomise it) and `kick` (the velocity the blast gives
+ * it: vx, vy, m/s); and `counts`: how many are plasma, blown off the stage, pushed, and left alone; and the
+ * speed of the `fastest` of those that are pushed.
+ */
+export function fireOn({ sources, count, placeOf, stuff, way = [1, 0], skip = null, more = null }) {
+  const n = count, [dx, dy] = way;
+  const fate = new Uint8Array(n), when = new Float32Array(n).fill(Infinity), heat = new Float32Array(n), kick = new Float32Array(n * 2);
+  const needs = stuff.mass * ATOMISE[stuff.id], perKilo = BLAST.face / stuff.mass;
+  const counts = { plasma: 0, blown: 0, pushed: 0, alone: 0 };
+  let fastest = 0;
+  for (let i = 0; i < n; i++) {
+    if (skip?.(i)) continue;
+    const [bx, by] = placeOf(i);
+    let taken = 0, vx = 0, vy = 0, first = Infinity;
+    for (const source of sources) {
+      const ox = bx - source.x, oy = by - source.y;
+      const r = Math.max(Math.hypot(ox, oy), BLOCK / 2);
+      taken += source.block === i ? BLAST.inside * source.energy : Math.min(0.5, BLAST.face / (4 * Math.PI * r * r)) * BLAST.takes * source.energy;
+      const push = pushOf(source.energy, r) * perKilo;
+      // a block is pushed away from where the heat is; one that holds it, the way the toy was going
+      vx += push * (source.block === i ? dx : ox / r);
+      vy += push * (source.block === i ? dy : oy / r);
+      first = Math.min(first, source.t + reachTime(source.block === i ? 0 : r, source.energy));
+    }
+    heat[i] = taken / needs;
+    when[i] = first;
+    if (taken >= needs) {
+      fate[i] = FATE.plasma;
+      counts.plasma++;
+      continue;
+    }
+    const extra = more?.(i);
+    if (extra) {
+      vx += extra[0];
+      vy += extra[1];
+    }
+    const speed = Math.hypot(vx, vy);
+    kick[i * 2] = vx;
+    kick[i * 2 + 1] = vy;
+    if (speed >= FASTEST) {
+      fate[i] = FATE.blown;
+      counts.blown++;
+    } else if (speed > 0.02) {
+      counts.pushed++;
+      fastest = Math.max(fastest, speed);
+    } else counts.alone++;
+  }
+  return { fate, when, heat, kick, counts, fastest };
+}
 
 /**
  * One shot with the light-speed sling, worked out from the pull to what is left for the engine.
@@ -241,48 +302,10 @@ export function lightShot({ toy = "mosquito", material = "wood", count = 150, di
   const end = { s, t, x: SLING.x + dx * s, y: SLING.y + dy * s, why, beta: stopped ? 0 : betaOf(g), energy: stopped ? 0 : g * mass * C * C + ahead };
   out ??= hit ? { s, t } : null;
 
-  // ---- what the blocks get of it
-  const fate = new Uint8Array(n), when = new Float32Array(n).fill(Infinity), heat = new Float32Array(n), kick = new Float32Array(n * 2);
-  const needs = stuff.mass * ATOMISE[stuff.id], perKilo = BLAST.face / stuff.mass;
-  const counts = { plasma: 0, blown: 0, pushed: 0, alone: 0 };
-  let fastest = 0;
-  for (let i = 0; i < n; i++) {
-    const [bx, by] = home(i);
-    let taken = 0, vx = 0, vy = 0, first = Infinity;
-    for (const source of sources) {
-      const ox = bx - source.x, oy = by - source.y;
-      const r = Math.max(Math.hypot(ox, oy), BLOCK / 2);
-      taken += source.block === i ? BLAST.inside * source.energy : Math.min(0.5, BLAST.face / (4 * Math.PI * r * r)) * BLAST.takes * source.energy;
-      const push = pushOf(source.energy, r) * perKilo;
-      // a block is pushed away from where the heat is; one that holds it, the way the toy was going
-      vx += push * (source.block === i ? dx : ox / r);
-      vy += push * (source.block === i ? dy : oy / r);
-      first = Math.min(first, source.t + reachTime(source.block === i ? 0 : r, source.energy));
-    }
-    heat[i] = taken / needs;
-    when[i] = first;
-    if (taken >= needs) {
-      fate[i] = FATE.plasma;
-      counts.plasma++;
-      continue;
-    }
-    // What stopped in a block that is still a block gave it its momentum, too: all it left the sling with, for the air it caught on the way has that as well.
-    if (stopped && i === last) {
-      const p = betaOf(excess) * (1 + excess) * kind.mass * C;
-      vx += (p * dx) / stuff.mass;
-      vy += (p * dy) / stuff.mass;
-    }
-    const speed = Math.hypot(vx, vy);
-    kick[i * 2] = vx;
-    kick[i * 2 + 1] = vy;
-    if (speed >= FASTEST) {
-      fate[i] = FATE.blown;
-      counts.blown++;
-    } else if (speed > 0.02) {
-      counts.pushed++;
-      fastest = Math.max(fastest, speed);
-    } else counts.alone++;
-  }
+  // ---- what the blocks get of it. What stopped in a block that is still a block gave it its momentum, too: all it left the
+  // sling with, for the air it caught on the way has that as well.
+  const p = betaOf(excess) * (1 + excess) * kind.mass * C;
+  const { fate, when, heat, kick, counts, fastest } = fireOn({ sources, count: n, placeOf: home, stuff, way: [dx, dy], more: (i) => (stopped && i === last ? [(p * dx) / stuff.mass, (p * dy) / stuff.mass] : null) });
 
   // ---- the fireball as one thing, for the picture: all the heat; its middle where the heat in the wall (or on the floor) is, or else
   // where all of it is; and it begins when the toy first meets something, or else when it leaves the sling

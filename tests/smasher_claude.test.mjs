@@ -9,11 +9,11 @@ import { SITE_BLOCKLIST } from "./helpers/blocklist.mjs";
 
 globalThis.offensiveWords = SITE_BLOCKLIST; // names are checked against the site's real list
 const dir = "../games/smasher/claude_fable_5_2/";
-const { Smash, loadPhysics, TOYS, TANK_ROBOT, CHOICES, SHELL, blastPush, MATERIALS, COUNT, SLING, FLOOR, BLOCK, BOND, STEP, TRAVEL, SHORTEST, PASSES, STIFF, ENGINE, LOOSE, STAGE, DISTANCE, SOUND, HYPERSONIC, SLOWEST, FASTEST, FURTHEST, GRAVITY, MOVED, REST, RULESET, MAX_SCORE, materialOf, toyOf, wallOf, wallStart, roofOf, launchSpeed, pullFor, energyOf, strokeTime, strokeLeft, stepFor, passesFor, clockFor, reachOf, dragOf, pullOf, poseOf, clampAngle, flightPath, comesDown, aimAt, tally, mostPoints, faceOf } = await import(dir + "sim.js?v=6");
-const { C, LIGHT, ATOMISE, BLAST, FATE, excessOf, betaOf, lightSpeed, lightPull, lightEnergy, sweep, caught, reachTime, reachOf: fireReach, spentAt, pushOf, lightShot, whereAt, filmOf } = await import(dir + "light.js?v=2");
-const { validRecord, makeRecord, compareRecords, NAMES, BOARD, WORDS, TOP_KMH, rules } = await import(dir + "records.js?v=6");
+const { Smash, loadPhysics, TOYS, TANK_ROBOT, CHOICES, SHELL, depthIn, MATERIALS, COUNT, SLING, FLOOR, BLOCK, BOND, STEP, TRAVEL, SHORTEST, PASSES, STIFF, ENGINE, LOOSE, STAGE, DISTANCE, SOUND, HYPERSONIC, SLOWEST, FASTEST, FURTHEST, GRAVITY, MOVED, REST, RULESET, MAX_SCORE, materialOf, toyOf, wallOf, wallStart, roofOf, launchSpeed, pullFor, energyOf, strokeTime, strokeLeft, stepFor, passesFor, clockFor, reachOf, dragOf, pullOf, poseOf, clampAngle, flightPath, comesDown, aimAt, tally, mostPoints, faceOf } = await import(dir + "sim.js?v=7");
+const { C, LIGHT, ATOMISE, BLAST, FATE, excessOf, betaOf, lightSpeed, lightPull, lightEnergy, sweep, caught, reachTime, reachOf: fireReach, spentAt, pushOf, fireOn, lightShot, whereAt, filmOf } = await import(dir + "light.js?v=3");
+const { validRecord, makeRecord, compareRecords, NAMES, BOARD, WORDS, TOP_KMH, rules } = await import(dir + "records.js?v=7");
 const { MEASURED } = await import(dir + "toys.data.js?v=2");
-const { TANK, SHOULDER, SHOT, RELOAD, muzzleAt, gunAngle, STIFFNESS, soundIn, ringOf, SASER, takesFor, noteOf, firstBlock, cut } = await import(dir + "tank.js?v=1");
+const { TANK, SHOULDER, SHOT, RELOAD, muzzleAt, gunAngle, boreOf, megaton, STIFFNESS, soundIn, ringOf, TENSILE, powerOf, tearsAt, SASER, noteOf, firstBlock, cut } = await import(dir + "tank.js?v=2");
 const { createRankings, nameAllowed } = await import("../js/rankings/rankings.js");
 await loadPhysics();
 
@@ -1001,11 +1001,16 @@ function settle(smash, limit = 30) {
   } while (smash.phase === "fly" && smash.time < until);
   return events;
 }
-/** One shell at the wall's face, at a part of its height. */
-function shellAt(smash, at = 0.5) {
-  const angle = gunAngle(smash.wallX + 0.05, smash.wall.height * at);
+/** The cannon fires at a part of the wall's height, and its rod is followed until its charge goes off (or it is gone). Returns what happened on the way. */
+function rodAt(smash, at = 0.5) {
+  const angle = gunAngle(smash.wallX + 0.05, smash.wall.height * at), events = [];
   assert.equal(smash.fire(...muzzleAt(angle), angle), true, "it fires");
-  return settle(smash);
+  for (let i = 0; i < 5000 && smash.rod; i++) {
+    smash.step();
+    events.push(...smash.drain());
+  }
+  assert.equal(smash.rod, null, "the rod's way is short");
+  return events;
 }
 
 test("the tank robot: no toy for the sling, as heavy as a real tank, and never in the rankings", () => {
@@ -1041,12 +1046,16 @@ test("the tank robot: no toy for the sling, as heavy as a real tank, and never i
   assert.equal(validRecord({ ...record, toy: "tank" }), false);
 });
 
-test("the cannon: a real shell's weight and speed, a barrel that points where it is told, a charge that goes off in the wall", () => {
-  // what the maker of such a round says of it, and two kilograms of TNT
-  assert.deepEqual([SHELL.mass, SHELL.speed, SHELL.charge], [11.4, 1400, 2 * 4.184e6]);
-  assert.ok(close(SHELL.speed / SOUND, 4.08, 0.01), "four times as fast as sound");
-  assert.ok(close(SHOT.motion, 0.5 * 11.4 * 1400 ** 2, 1) && SHOT.charge === SHELL.charge && close(SHOT.all, SHOT.motion + SHOT.charge, 1));
-  assert.ok(SHOT.motion > SHOT.charge, "its speed brings more than its charge");
+test("the cannon: a real long rod's weight, length and speed, a barrel that points where it is told, and a megaton in the middle of the wall", () => {
+  // what the maker of such a round says of its rod; tungsten; and a megaton of TNT
+  assert.deepEqual([SHELL.mass, SHELL.long, SHELL.speed, SHELL.density, SHELL.charge], [10, 0.924, 1552.5, 19250, 4.184e15]);
+  assert.ok(close(SHELL.speed * 3.6, 5589, 0.01) && close(SHELL.speed / SOUND, 4.53, 0.01), "5,589 km/h: four and a half times as fast as sound");
+  const thick = Math.sqrt(SHELL.mass / SHELL.density / ((Math.PI / 4) * SHELL.long));
+  assert.ok(close(thick, SHELL.size[1], 0.002) && SHELL.size[0] === SHELL.long, `10 kg of tungsten as long as that are ${thick} m thick: as it is drawn`);
+  assert.ok(close(SHOT.motion, 0.5 * 10 * 1552.5 ** 2, 1e-6) && SHOT.charge === SHELL.charge && SHOT.megatons === 1 && close(SHOT.all, SHOT.motion + SHOT.charge, 1));
+  assert.ok(SHOT.charge > 3e8 * SHOT.motion, "next to its charge, its speed brings nothing");
+  // E = mc²: so much antimatter, and as much of the rod, are gone
+  assert.ok(close((2 * SHOT.antimatter * C * C) / SHOT.charge, 1, 1e-12) && close(SHOT.antimatter * 1000, 23.28, 0.01), `${SHOT.antimatter * 1000} g of antimatter`);
   assert.ok(RELOAD > 0.5 && RELOAD < 3);
   // the barrel: a straight line from where it turns, through the muzzle, to the place
   for (const [x, y] of [[6, 0.4], [8, 2.2], [12, 6], [30, 1.14]]) {
@@ -1058,68 +1067,138 @@ test("the cannon: a real shell's weight and speed, a barrel that points where it
   assert.equal(gunAngle(TANK.x, 50), TANK.gun.high, "and raised only so far");
   assert.ok(muzzleAt(0)[0] > TANK.x + TANK_ROBOT.place.long / 2, "the muzzle is ahead of the hull, which is in nobody's way");
 
-  const smash = new Smash({ toy: "tank", material: "wood", count: 150 });
-  for (let i = 0; i < 60; i++) smash.step();
-  const events = shellAt(smash);
-  const kinds = events.map((e) => e.type);
-  assert.deepEqual([kinds[0], kinds.at(-1)], ["throw", "rest"]);
-  assert.ok(kinds.indexOf("impact") > 0 && kinds.indexOf("burst") > kinds.indexOf("impact"), "it flies, it hits, and then it goes off");
-  assert.equal(kinds.filter((k) => k === "burst").length, 1);
-  const hit = events.find((e) => e.type === "impact"), burst = events.find((e) => e.type === "burst");
-  assert.ok(close(hit.speed, SHELL.speed, SHELL.speed * 0.02) && close(hit.energy, SHOT.motion, SHOT.motion * 0.04), "it arrives as fast as it left");
+  const shoot = () => {
+    const smash = new Smash({ toy: "tank", material: "wood", count: 150 });
+    for (let i = 0; i < 60; i++) smash.step();
+    return { smash, events: rodAt(smash) };
+  };
+  const { smash, events } = shoot();
+  const kinds = events.map((e) => e.type), hit = events.find((e) => e.type === "impact"), burst = events.find((e) => e.type === "burst"), bores = events.filter((e) => e.type === "bore");
+  assert.deepEqual([kinds[0], kinds.at(-1), kinds.filter((k) => k === "impact").length, kinds.filter((k) => k === "burst").length], ["throw", "burst", 1, 1], "it flies, it hits, it bores, and its charge goes off: once");
+  assert.ok(kinds.indexOf("impact") < kinds.indexOf("bore") && kinds.lastIndexOf("bore") < kinds.indexOf("burst"));
+  assert.ok(hit.speed === SHELL.speed && close(hit.energy, SHOT.motion, 1e-6), "nothing slows it on its way to the wall");
   assert.ok(hit.time > 0.002 && hit.time < 0.02, "a few thousandths of a second after the shot");
   assert.ok(close(hit.y, smash.wall.height * 0.5, 0.15), "where the barrel pointed");
-  assert.equal(burst.energy, SHELL.charge);
-  assert.ok(burst.x > smash.wallX - 0.6 && burst.x < smash.wallX + 0.6 && close(burst.y, hit.y, 0.3), `at the wall's face, where it hit: ${burst.x - smash.wallX} m from it`);
-  const first = smash.result();
-  assert.ok(first.smashed >= 140, `${first.smashed} of 150 blocks of wood are down after one shell`);
-  assert.deepEqual([first.toy, smash.shots, smash.phase, smash.toyOut], ["tank", 1, "aim", true], "and the tank can fire again");
-  assert.ok(close(first.energy, SHOT.all, 1) && first.speed === SHELL.speed);
-  // it fires one at a time
+  assert.ok(hit.x >= smash.wallX - 1e-9 && hit.x < smash.wallX + BOND * BLOCK + BLOCK / 16 + 1e-9, `it is noticed within a sixteenth of a block of the wall's face: ${hit.x - smash.wallX} m in`);
+  // it bores to the middle of the wall: every block on its line is gone, and none beside it
+  assert.ok(close(burst.x, smash.wallX + smash.wall.width / 2, 1e-6) && close(burst.y, hit.y, 0.2), `the middle of the wall: ${burst.x - smash.wallX} of ${smash.wall.width} m`);
+  assert.deepEqual([burst.energy, burst.stopped, burst.bored, smash.bored], [SHELL.charge, false, bores.length, bores.length]);
+  assert.ok(bores.length >= 6 && bores.length <= 9, `${bores.length} blocks of 20 cm on the way to the middle`);
+  const slope = Math.tan(smash.burst ? Math.atan2(burst.y - hit.y, burst.x - hit.x) : 0);
+  for (const bore of bores) {
+    assert.equal(smash.out[bore.block], 1);
+    assert.ok(bore.x > hit.x - BLOCK && bore.x < burst.x + BLOCK && Math.abs(bore.y - (hit.y + slope * (bore.x - hit.x))) <= BLOCK * 0.75, "a block on its line");
+  }
+  assert.equal(new Set(bores.map((b) => b.block)).size, bores.length, "each once");
+  assert.equal(smash.left, bores.length, "and nothing else is gone yet");
+  assert.ok(close(burst.deep, Math.hypot(burst.x - hit.x, burst.y - hit.y), 1e-9) && close(burst.depth, depthIn(materialOf("wood")), 1e-12));
+  // one megaton to a wall: there is no second shot
   const angle = gunAngle(smash.wallX, 0.5);
-  assert.equal(smash.fire(...muzzleAt(angle), angle), true);
-  assert.equal(smash.fire(...muzzleAt(angle), angle), false, "not while the last one is on its way");
-  settle(smash);
-  assert.equal(smash.shots, 2);
+  assert.equal(smash.fire(...muzzleAt(angle), angle), false);
+  assert.deepEqual([smash.shots, smash.toyOut], [1, true]);
+  // the megaton: nothing that is still there is left
+  const fire = megaton(smash, burst.x, burst.y);
+  assert.deepEqual([fire.x, fire.y, fire.energy], [burst.x, burst.y, SHELL.charge]);
+  assert.deepEqual(fire.counts, { plasma: 150 - bores.length, blown: 0, pushed: 0, alone: 0 });
+  for (let i = 0; i < smash.count; i++) assert.equal(fire.fate[i], smash.out[i] ? 0 : FATE.plasma, "what the rod took before is not counted twice");
+  assert.equal(smash.blast({ fate: fire.fate, kick: fire.kick, speed: SHELL.speed, energy: SHOT.all, x: fire.x, y: fire.y }), true);
+  assert.equal(smash.blast({ fate: fire.fate, kick: fire.kick, speed: SHELL.speed, energy: SHOT.all, x: fire.x, y: fire.y }), false, "once");
+  assert.equal(smash.left, 150, "every block is gone");
+  const blown = smash.time;
+  settle(smash, 20);
+  const result = smash.result();
+  assert.ok(smash.phase === "aim" && smash.time - blown <= REST.quiet + 2 * REST.every + STEP + 1e-9, `where nothing is left there is nothing to wait for: ${smash.time - blown} s`);
+  assert.deepEqual([result.toy, result.smashed, result.energy, result.speed], ["tank", 0, SHOT.all, SHELL.speed]);
   smash.free();
   // the same shot does the same again
-  const again = new Smash({ toy: "tank", material: "wood", count: 150 });
-  for (let i = 0; i < 60; i++) again.step();
-  shellAt(again);
-  assert.deepEqual([again.result().smashed, again.result().score, again.result().far], [first.smashed, first.score, first.far], "nothing is left to chance");
-  again.free();
+  const again = shoot(), second = again.events.find((e) => e.type === "burst");
+  assert.deepEqual([second.x, second.y, second.bored, second.time], [burst.x, burst.y, burst.bored, burst.time], "nothing is left to chance");
+  again.smash.free();
 });
 
-test("the heavier the wall, the more shells it takes: gold stands where wood is gone", () => {
-  const down = ["wood", "concrete", "gold"].map((material) => {
-    const smash = new Smash({ toy: "tank", material, count: 300 });
+test("how deep the rod goes is Newton's rule: its own length, times how many times denser it is. Gold stops it", () => {
+  const of = (id) => materialOf(id);
+  for (const m of MATERIALS) {
+    assert.ok(close(depthIn(m), (SHELL.long * SHELL.density) / m.density, 1e-12));
+    assert.deepEqual(boreOf(m), { depth: depthIn(m), denser: SHELL.density / m.density });
+  }
+  assert.deepEqual(MATERIALS.map((m) => Math.round(depthIn(m) * 100) / 100), [711.48, 37.06, 7.41, 2.27, 0.92], "from styrofoam to gold, in metres");
+  assert.ok(close(boreOf(of("gold")).denser, 1, 0.01), "tungsten is as dense as gold: there it gets its own length in");
+  const shot = (material, count, at = 0.5) => {
+    const smash = new Smash({ toy: "tank", material, count });
     for (let i = 0; i < 30; i++) smash.step();
-    const after = [];
-    for (let shot = 0; shot < 3; shot++) {
-      shellAt(smash, 0.4);
-      after.push(smash.result().smashed);
-    }
+    const events = rodAt(smash, at), burst = events.find((e) => e.type === "burst"), bores = events.filter((e) => e.type === "bore");
+    const fire = megaton(smash, burst.x, burst.y), seen = { burst, bores, fire, wallX: smash.wallX, wall: smash.wall, hit: events.find((e) => e.type === "impact") };
     smash.free();
-    return after;
-  });
-  const [wood, concrete, gold] = down;
-  assert.ok(wood[0] > concrete[0] && concrete[0] > gold[0], `after one shell: ${wood[0]}, ${concrete[0]} and ${gold[0]} of 300`);
-  assert.ok(wood[0] >= 280, "wood is as good as gone");
-  assert.ok(gold[0] < 150 && Math.max(...gold) > gold[0] + 50, `gold takes more than one: ${gold}`);
-  assert.deepEqual([wood[1], wood[2]], [wood[0], wood[0]], "where nothing stands, a shell flies through and changes nothing");
+    return seen;
+  };
+  // gold: after 92 cm it has stopped, well before the middle, and there its charge goes off
+  const gold = shot("gold", 300);
+  assert.ok(gold.burst.stopped && close(gold.burst.deep, depthIn(of("gold")), 1e-6), `${gold.burst.deep} m into gold`);
+  assert.ok(gold.burst.x < gold.wallX + gold.wall.width / 2 - 0.8 && gold.bores.length === 5, `${gold.bores.length} blocks`);
+  // the deeper it is, the slower: by Newton's rule it has lost all its speed where it stops
+  for (let i = 1; i < gold.bores.length; i++) assert.ok(gold.bores[i].speed < gold.bores[i - 1].speed);
+  assert.ok(gold.bores[0].speed <= SHELL.speed && gold.bores.at(-1).speed < 0.5 * SHELL.speed && gold.bores.at(-1).speed > 0);
+  // steel: 2.27 m. A wall of 300 is 4 m wide, and it gets to the middle; in one of 1,000 it sticks
+  const steel = shot("steel", 300), thick = shot("steel", 1000);
+  assert.ok(!steel.burst.stopped && close(steel.burst.x, steel.wallX + steel.wall.width / 2, 1e-6));
+  assert.ok(thick.burst.stopped && close(thick.burst.deep, depthIn(of("steel")), 1e-6) && thick.burst.x < thick.wallX + thick.wall.width / 2 - 1);
+  // concrete does not stop it, and wood hardly slows it
+  const concrete = shot("concrete", 300), wood = shot("wood", 300);
+  assert.ok(!concrete.burst.stopped && !wood.burst.stopped);
+  assert.ok(wood.bores.at(-1).speed > 0.96 * SHELL.speed && concrete.bores.at(-1).speed < 0.9 * SHELL.speed && concrete.bores.at(-1).speed > 0.8 * SHELL.speed);
+  // a megaton does not care what the wall is made of, or where in it the rod got to
+  for (const seen of [gold, steel, thick, concrete, wood]) {
+    assert.equal(seen.fire.counts.plasma, seen.wall.count - seen.bores.length, "all plasma");
+    assert.deepEqual([seen.fire.counts.blown, seen.fire.counts.pushed, seen.fire.counts.alone], [0, 0, 0]);
+  }
+  // a steep shot at a high wall leaves it by the top: its fuse is set to the middle of what it has of the wall
+  const steep = shot("steel", 1000, 0.92);
+  assert.ok(!steep.burst.stopped && steep.burst.y < steep.wall.height && steep.burst.y > steep.hit.y + 0.1 && steep.burst.x < steep.wallX + steep.wall.width / 2 - 1, `it goes off at ${steep.burst.y} m, in a wall ${steep.wall.height} m high`);
+  // a rod that meets no block goes off over the middle of the wall all the same
+  const smash = new Smash({ toy: "tank", material: "wood", count: 150 });
+  const over = Math.atan2(smash.wall.height + 0.4 - muzzleAt(0)[1], smash.wallX - muzzleAt(0)[0]), events = [];
+  assert.equal(smash.fire(...muzzleAt(over), over), true);
+  for (let i = 0; i < 5000 && smash.rod; i++) {
+    smash.step();
+    events.push(...smash.drain());
+  }
+  const missed = events.find((e) => e.type === "burst");
+  assert.ok(missed && !events.some((e) => e.type === "impact" || e.type === "bore") && missed.bored === 0 && missed.deep === 0);
+  assert.ok(close(missed.x, smash.wallX + smash.wall.width / 2, 1e-6) && missed.y > smash.wall.height);
+  assert.equal(megaton(smash, missed.x, missed.y).counts.plasma, 150);
+  smash.free();
 });
 
-test("a blast pushes as the light-speed sling's fireball does: one rule for both", () => {
-  for (const energy of [SHELL.charge, 1e3, 1e9, 1e15])
-    for (const r of [0.1, 1, 7, 60]) assert.ok(close(blastPush(energy, r) / pushOf(energy, r), 1, 1e-12), `${energy} J at ${r} m`);
-  assert.ok(blastPush(SHELL.charge, 1) > blastPush(SHELL.charge, 2) && blastPush(2 * SHELL.charge, 1) > blastPush(SHELL.charge, 1), "nearer is harder, and so is more");
-  // right at the shell a block of wood is thrown faster than anyone runs, and a block of gold only nudged
-  const speedOf = (material, r) => (blastPush(SHELL.charge, r) * BLOCK * BLOCK) / materialOf(material).mass;
-  assert.ok(speedOf("wood", 0.3) > 12 && speedOf("gold", 0.3) < 0.5, `${speedOf("wood", 0.3)} and ${speedOf("gold", 0.3)} m/s`);
+test("a megaton is the light-speed sling's fireball, by the same rule: of the largest wall of the heaviest blocks, nothing is left", () => {
+  // the largest wall there is, of gold, and the charge at its very corner: the furthest block is 28 m away
+  const wall = wallOf(COUNT.max), gold = materialOf("gold"), placeOf = (i) => [wall.spots[i * 2], wall.spots[i * 2 + 1]];
+  const fire = fireOn({ sources: [{ x: 0, y: 0, t: 0, energy: SHELL.charge, block: -1 }], count: wall.count, placeOf, stuff: gold });
+  assert.equal(fire.counts.plasma, wall.count, `${wall.count} blocks of gold, ${wall.width} m wide`);
+  let last = -1, least = Infinity;
+  for (let i = 0; i < wall.count; i++) {
+    const [x, y] = placeOf(i), r = Math.max(Math.hypot(x, y), BLOCK / 2);
+    assert.ok(close(fire.when[i] / reachTime(r, SHELL.charge), 1, 1e-5), "the fire reaches each as it reaches anything that far off");
+    least = Math.min(least, fire.heat[i]);
+    if (y === placeOf(0)[1]) {
+      assert.ok(fire.when[i] > last, "the nearer, the sooner");
+      last = fire.when[i];
+    }
+  }
+  assert.ok(least > 1 && least < 1e4, `the furthest block takes ${least} times what turns it to plasma`);
+  assert.ok(last < 1e-3, "and all of it is over in less than a thousandth of a second");
+  // a thousandth of that charge would not do it: the megaton is no bigger than the largest wall asks for
+  const less = fireOn({ sources: [{ x: 0, y: 0, t: 0, energy: SHELL.charge / 1e4, block: -1 }], count: wall.count, placeOf, stuff: gold });
+  assert.ok(less.counts.plasma < wall.count);
+  // what the lasers or the rod took before is passed over
+  const some = fireOn({ sources: [{ x: 0, y: 0, t: 0, energy: SHELL.charge, block: -1 }], count: 100, placeOf, stuff: gold, skip: (i) => i % 2 === 1 });
+  assert.equal(some.counts.plasma, 50);
+  for (let i = 0; i < 100; i++) assert.deepEqual([some.fate[i], Number.isFinite(some.when[i])], i % 2 ? [0, false] : [FATE.plasma, true]);
 });
 
-test("the sound lasers: every material rings at a pitch of its own, and the stiffer and lighter it is, the higher", () => {
+test("the sound lasers: every material rings at a pitch of its own, and tears at a loudness of its own. The beams bring more", () => {
   assert.deepEqual(Object.keys(STIFFNESS), MATERIALS.map((m) => m.id), "a stiffness for every material");
+  assert.deepEqual(Object.keys(TENSILE), MATERIALS.map((m) => m.id), "and how hard each can be pulled");
   const of = (id) => materialOf(id);
   // sound in a bar: the root of stiffness over density
   assert.ok(close(soundIn(of("steel")), Math.sqrt(200e9 / 7850), 1e-6) && close(soundIn(of("steel")), 5048, 1), "steel: about 5 km a second, as the books have it");
@@ -1141,63 +1220,83 @@ test("the sound lasers: every material rings at a pitch of its own, and the stif
       last = note;
     }
   }
-  // the heavier, the longer a beam needs; two beams need half as long
-  const takes = MATERIALS.map((m) => takesFor(m));
-  for (let i = 1; i < takes.length; i++) assert.ok(takes[i] > takes[i - 1]);
-  assert.ok(close(takesFor(of("wood")), SASER.takes, 1e-12) && close(takesFor(of("gold")) / takesFor(of("wood")), (19300 / 480) ** 0.25, 1e-9) && takesFor(of("gold")) < 3 * takesFor(of("wood")));
+  // decibels: 0 dB is a millionth of a millionth of a watt through a square metre, and every 10 dB more is ten times as much
+  assert.ok(close(powerOf(0), 1e-12, 1e-24) && close(powerOf(120), 1, 1e-9) && close(powerOf(137) / powerOf(127), 10, 1e-9));
+  // a sound tears what it runs through when its wave pulls as hard as the stuff holds: σ² / (2·ρ·c) watts through a square metre
+  for (const m of MATERIALS) assert.ok(close(powerOf(tearsAt(m)) / (TENSILE[m.id] ** 2 / (2 * m.density * soundIn(m))), 1, 1e-9));
+  assert.deepEqual(MATERIALS.map((m) => Math.round(tearsAt(m) * 10) / 10), [182.1, 205.6, 177.2, 213.1, 202.7], "from styrofoam to gold, in decibels");
+  assert.deepEqual([...MATERIALS].sort((a, b) => tearsAt(a) - tearsAt(b)).map((m) => m.id), ["concrete", "styrofoam", "gold", "wood", "steel"], "concrete, weak when it is pulled, gives first; steel last");
+  // the beams bring 220 dB: ten thousand million watts through a square metre, more than any of them takes
+  assert.equal(SASER.level, 220);
+  assert.ok(close(powerOf(SASER.level), 1e10, 1));
+  for (const m of MATERIALS) assert.ok(SASER.level - tearsAt(m) > 6, `${m.id} tears ${SASER.level - tearsAt(m)} dB below the beams`);
+  assert.ok(SASER.level > 194, "louder than any sound can be in air");
 });
 
-test("a beam takes the first block in its way apart, then the next, and what stood on them falls", () => {
+test("the beams go straight through: whatever they touch is sound at once, to the far side of the wall, and what stood on it falls", () => {
   const smash = new Smash({ toy: "tank", material: "wood", count: 150 });
   for (let i = 0; i < 60; i++) smash.step();
   const { wallX, wall } = smash, row = 5.5 * BLOCK; // the middle of the sixth course
-  // which block is first: the nearest on the line, wherever the line comes from
+  // what the beams' middle line meets first: the nearest block on it, wherever the line comes from
   const level = firstBlock(smash, 0, row, 1, 0);
   assert.ok(level.block >= 0 && close(smash.place[level.block * 3 + 1], row, 1e-6), "a block of that course");
-  assert.ok(close(level.far, smash.place[level.block * 3] - BLOCK / 2 - SASER.wide / 2, 1e-6), "met at its near face");
+  assert.ok(close(level.far, smash.place[level.block * 3] - BLOCK / 2, 1e-6), "met at its near face");
   for (let i = 0; i < smash.count; i++) if (close(smash.place[i * 3 + 1], row, 1e-6)) assert.ok(smash.place[i * 3] >= smash.place[level.block * 3] - 1e-6, "none of its course is nearer");
   assert.deepEqual(firstBlock(smash, 0, row, -1, 0), { block: -1, far: SASER.reach }, "nothing lies the other way");
   assert.equal(firstBlock(smash, 0, wall.height + 2, 1, 0).block, -1, "nor over the wall");
   const down = firstBlock(smash, 0, 2, Math.SQRT1_2, -Math.SQRT1_2, 50);
-  assert.ok(down.block === -1 && close(down.far, 2 * Math.SQRT2, 1e-9), "a beam into the floor ends there");
+  assert.ok(down.block === -1 && close(down.far, 2 * Math.SQRT2, 1e-9), "a line into the floor ends there");
   const [sx, sy] = SHOULDER, aim = Math.atan2(row - sy, wallX + 0.05 - sx), slant = firstBlock(smash, sx, sy, Math.cos(aim), Math.sin(aim));
   assert.ok(slant.block >= 0 && Math.abs(smash.place[slant.block * 3 + 1] - row) <= BLOCK + 1e-6, "from the robot's shoulder, pointing at that course, it meets the wall's face there");
 
-  // the two beams on one line: a block is gone after half the time one beam needs, and then the next is worked on
-  const dose = new Float32Array(smash.count), each = takesFor(smash.material) / 2;
-  let done = cut(smash, dose, 0, row, 1, 0, each * 0.6);
-  assert.deepEqual([done.gone.length, done.at], [0, level.block], "not yet");
-  assert.ok(close(dose[level.block], 0.6, 1e-6) && smash.sung === 0);
-  done = cut(smash, dose, 0, row, 1, 0, each * 0.6);
-  assert.deepEqual(done.gone.map((g) => g.block), [level.block], "now");
-  assert.ok(close(done.gone[0].y, row, 1e-6) && smash.out[level.block] === 1 && smash.sung === 1);
-  assert.ok(done.at >= 0 && done.at !== level.block && close(dose[done.at], 0.2, 1e-5), "what was left of the time went into the one behind it");
-  assert.ok(done.far > level.far + BLOCK * 0.9, "and the beam is that much longer");
-  assert.equal(smash.vanish(level.block), false, "a block is taken apart once");
-  assert.equal(smash.vanish(-1), false);
-  // a long look cuts through the whole course, no more than forty blocks at a time
-  let cutThrough = 1;
-  for (let i = 0; i < 200 && done.at >= 0; i++) {
-    done = cut(smash, dose, 0, row, 1, 0, 1 / 60);
-    assert.ok(done.gone.length <= 40);
-    cutThrough += done.gone.length;
-    smash.step();
+  // the beams, level along that course: it and the one over it and the one under it are gone, from the near face to the far one, at once
+  assert.ok(SASER.wide === 0.5 && SASER.most >= 3 * wall.cols);
+  const done = cut(smash, 0, row, 1, 0);
+  assert.equal(done.gone.length, 3 * wall.cols, `three courses of ${wall.cols}`);
+  assert.deepEqual([done.far, done.more], [SASER.reach, false], "and the beams go on behind the wall, as far as they reach");
+  assert.equal(smash.sung, done.gone.length);
+  for (const [k, g] of done.gone.entries()) {
+    assert.ok(Math.abs(g.y - row) <= BLOCK + 1e-6 && smash.out[g.block] === 1, "a block of those three courses, and it is no more");
+    if (k) assert.ok(g.x >= done.gone[k - 1].x - 1e-6, "the nearest went first");
   }
-  assert.equal(done.at, -1, "the beam is through");
-  assert.equal(smash.sung, cutThrough);
-  assert.ok(smash.sung >= wall.width / BLOCK - 1, `${smash.sung} blocks became sound: at least the course it began with`);
+  for (let i = 0; i < smash.count; i++) assert.equal(smash.out[i], Math.abs(smash.home[i * 2 + 1] - row) <= BLOCK + 1e-6 ? 1 : 0, "and no other");
+  assert.equal(smash.vanish(done.gone[0].block), false, "a block is taken apart once");
+  assert.equal(smash.vanish(-1), false);
+  assert.deepEqual(cut(smash, 0, row, 1, 0).gone, [], "where nothing is left, nothing more goes");
+  assert.equal(firstBlock(smash, 0, row, 1, 0).block, -1, "the way is clear");
+  const floor = cut(smash, 0, 2, Math.SQRT1_2, -Math.SQRT1_2, 50);
+  assert.ok(close(floor.far, 2 * Math.SQRT2, 1e-9) && floor.gone.length === 0, "beams into the floor end there");
   // what stood over the cut comes down, by the engine's own rules, and is counted as any block that is knocked down
   settle(smash, 20);
   const result = smash.result();
   assert.ok(result.smashed > 20, `${result.smashed} blocks have fallen into the gap`);
   assert.ok(result.smashed + smash.sung <= smash.count, "a block is either sound or somewhere");
   assert.equal(smash.phase, "aim", "and then the wall is at rest again");
-  for (let i = 0; i < smash.count; i++) if (smash.out[i]) assert.ok(!Number.isFinite(dose[i]) || dose[i] === 0, "what is gone takes no more");
   smash.free();
+
+  // in a picture, no more than so many: of the largest wall, a level cut takes the nearest, and the rest in the pictures after
+  const big = new Smash({ toy: "tank", material: "styrofoam", count: 4000 });
+  let pictures = 0, sung = 0, more = true;
+  while (more && pictures < 20) {
+    const part = cut(big, 0, 2.1, 1, 0);
+    assert.ok(part.gone.length <= SASER.most);
+    sung += part.gone.length;
+    more = part.more;
+    pictures++;
+  }
+  assert.ok(sung === 3 * big.wall.cols && pictures === Math.ceil(sung / SASER.most) && pictures > 1, `${sung} blocks in ${pictures} pictures`);
+  // a slanted cut from the robot's hand goes through the whole wall, too, and out at its top or its back
+  const hand = [SHOULDER[0] + TANK.arm.long * TANK.scale, SHOULDER[1]], turn = 0.2, slanted = [];
+  for (let i = 0; i < 20; i++) slanted.push(...cut(big, hand[0], hand[1], Math.cos(turn), Math.sin(turn)).gone);
+  assert.ok(slanted.length > 100, `${slanted.length} blocks`);
+  const ys = slanted.map((g) => g.y), xs = slanted.map((g) => g.x);
+  assert.ok(close(Math.max(...xs) - Math.min(...xs), big.wall.width, 2 * BLOCK) && Math.max(...ys) - Math.min(...ys) > 2, "from the near face up and through, and out at the back");
+  for (const g of slanted) assert.ok(Math.abs((g.x - hand[0]) * Math.sin(turn) - (g.y - hand[1]) * Math.cos(turn)) <= SASER.wide / 2 + 0.35 * BLOCK + 1e-6, "none further from the beams' middle than half their width and a little");
+  big.free();
 });
 
 test("the tank's sounds: every cue can be given, in any order, and no more than a dozen notes ring at once", async () => {
-  const { TankSound } = await import(dir + "tanksound.js?v=1");
+  const { TankSound } = await import(dir + "tanksound.js?v=2");
   // the stand-in for the browser's sound that the light-speed sounds are tried with
   const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
   let started = 0, stopped = 0;
@@ -1228,10 +1327,19 @@ test("the tank's sounds: every cue can be given, in any order, and no more than 
   sound.beam(0);
   sound.turn(false, 1.8);
   ctx.currentTime += 2;
+  // a shot, as the page gives it: the cannon, the rod on its way and in the wall, every block that gives way to it,
+  // the silence, the fireball that swells, and the thunder
   sound.fire();
   sound.whizz(0.2, 0.03);
-  sound.burst(1);
-  assert.deepEqual(sound.said.map(([cue]) => cue), ["roll", "turn up", "beam", "beam off", "turn down", "fire", "whizz", "burst"]);
+  sound.bore(1.2);
+  for (let i = 0; i < 400; i++) sound.crack(1, i / 400 - 0.5);
+  sound.hush();
+  ctx.currentTime += 0.85;
+  sound.swell(3.9);
+  ctx.currentTime += 3;
+  sound.rumble(7.5, 0.12);
+  assert.deepEqual(sound.said.map(([cue]) => cue), ["roll", "turn up", "beam", "beam off", "turn down", "fire", "whizz", "bore", "hush", "swell", "rumble"]);
+  assert.equal(typeof sound.burst, "undefined", "a shell that goes off at the wall's face is no more");
   for (const [, at] of sound.said) assert.ok(Number.isFinite(at));
   assert.ok(started > 150, `${started} tones and noises were started`);
   const before = stopped;
@@ -1249,17 +1357,32 @@ test("the tank in the page: two weapons where the sling has its switch, a result
   assert.match(js, /\$\("btn-light"\)\.hidden = next === "tank";\s+\$\("btn-cannon"\)\.hidden = \$\("btn-lasers"\)\.hidden = next !== "tank";/, "one or the other, never both");
   assert.match(js, /if \(smash\.armed\) \{\s+tankSound\?\.roll\(0\);\s+startTank\(\);\s+\} else startAim\(\);/, "a tank's wall is not aimed at with the sling");
   assert.match(js, /if \(e\.type !== "pointercancel" && !tank\.goal\) askToFire\(\);/, "the cannon fires as the finger lets go");
-  assert.match(js, /if \(state === "tank" && !tank\.goal && tank\.form === 0 && !fireCannon\(\)\) tank\.queued = true;/, "a shot asked for while it is being loaded is not lost");
+  assert.match(js, /if \(state === "tank" && !tank\.goal && tank\.form === 0 && !tank\.shot && !fireCannon\(\)\) tank\.queued = true;/, "a shot asked for while it is being loaded is not lost");
   assert.match(js, /if \(tank\.queued && \(tank\.goal \|\| fireCannon\(\)\)\) tank\.queued = false;/, "it is fired as soon as the cannon can");
   assert.ok(!/tankLoad/.test(js), "the hint does not change while the cannon is loaded: a line that comes and goes would move the picture");
   assert.match(js, /const firing = robot && \(tank\.hold\.on \|\| tank\.key\);/, "the lasers are on for as long as the finger is down, or the key");
-  assert.match(js, /function finishTank\(\) \{[^}]*tank: \{ shots: tank\.shots, seconds: tank\.seconds, sung: smash\.sung \}/s);
-  assert.ok(!/finishTank\(\) \{(?:(?!\n\}\n).)*rankings\.finish/s.test(js), "a round with the tank is never sent to the rankings");
+  assert.match(js, /function finishTank\(\) \{[^}]*tank: \{ shots: tank\.shots, seconds: tank\.seconds, sung: smash\.sung, megaton: null \}/s);
+  for (const end of ["finishTank", "finishMegaton", "endTank"]) assert.ok(new RegExp(`function ${end}\\(\\) \\{`).test(js) && !new RegExp(`function ${end}\\(\\) \\{(?:(?!\\n\\}\\n).)*rankings\\.finish`, "s").test(js), "a round with the tank is never sent to the rankings");
+  // the cannon's shot: one at a time, shown from the rod in the wall to the white, and a touch hurries it
+  assert.match(js, /function fireCannon\(\) \{\s+if \(state !== "tank" \|\| tank\.form > 0 \|\| tank\.goal \|\| tank\.loaded > 0 \|\| tank\.shot\) return false;/);
+  assert.match(js, /if \(tank\.shot\) return void \(tank\.shot\.hurry \|\|= tank\.shot\.stage !== "fly"\);/);
+  assert.match(js, /if \(e\.type === "impact"\) shotBores\(e\);/);
+  assert.match(js, /\} else if \(e\.type === "burst"\) return shotArms\(e\);/, "where the rod stops, everything stands still");
+  assert.match(js, /rattle\(\)\?\.rumble\(7\.5, 0\.12\);\s+loud\(\)\?\.hit\(1, 0\.05\);\s+thunder\?\.white\(2\.4, 0\.55\);/, "the blow comes as the picture turns white");
+  assert.match(js, /\$\("flash"\)\.style\.opacity = String\(reduced \? Math\.min\(Math\.max\(white, shot\.flare\), 0\.85\) : Math\.max\(white, shot\.flare\)\);/, "less of a flash for whoever asked for less");
+  assert.match(js, /smash\.blast\(\{ fate: fire\.fate, kick: fire\.kick, speed: SHELL\.speed, energy: SHOT\.all, x: fire\.x, y: fire\.y \}\);/, "what the megaton does is the engine's to know");
+  // the lasers go through the wall and on, to where the stage ends
+  assert.match(js, /const done = cut\(smash, ox, oy, dx, dy, \(smash\.wallX \+ smash\.wall\.width \+ STAGE\.beyond - ox\) \/ Math\.max\(dx, 0\.2\)\);/);
+  assert.ok(!/tank\.dose|takesFor|megaStopped|lessonShell/.test(js), "nothing is left of the weapons as they were");
   assert.match(js, /if \(result\.tank\) return showTankResult\(\);/);
   assert.match(js, /function stopLight\(keep = false\) \{[^}]*stopTank\(\);/s, "whatever ends a show ends the tank's too");
   assert.match(js, /store\.set\(farKey\(\), next\)/, "the tank's distance to its wall is kept apart from the sling's");
   assert.match(css, /\.game\[data-state="tank"\]\[data-weapon="lasers"\] \.cross \{\s+display: none;/, "the cross is the cannon's");
   assert.match(css, /\.game\.night \.switch\[aria-pressed="true"\]:hover \{\s+background: var\(--ink\);/, "the pressed weapon can be read in the dark");
+  // the lasers' meter is a scale of loudness, from 120 to 220 dB, with a stroke at every 20; and a megaton's two words stand on one line
+  assert.ok(/calc\(20% - 1\.5px\) 20%\)/.test(css) && !/calc\(25% - 1\.5px\)/.test(css));
+  assert.match(js, /clamp\(\(tears - 120\) \/ \(SASER\.level - 120\), 0\.03, 1\)/);
+  assert.match(css, /#result\.mega \.score strong \{\s+font-size: clamp\(34px, 10\.4vw, 56px\);\s+white-space: nowrap;/);
   // seven things to choose from fit the row on the narrowest phone: their widths are worked out from seven and six gaps
   assert.equal([...css.matchAll(/width: min\(\(100% - 48px\) \/ 7, \d+px\);/g)].length, 3);
   assert.ok(!/width: min\(1[45](\.5)?%, \d+px\)/.test(css));

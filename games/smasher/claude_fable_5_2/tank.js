@@ -5,7 +5,8 @@
 // This file says where its parts are and what its weapons do, without drawing and without the engine:
 // sim.js does the physics with these numbers, tankmodel.js draws the thing, tanksound.js is what it
 // sounds like.
-import { BLOCK, SHELL, TANK_ROBOT } from "./sim.js?v=6";
+import { BLOCK, SHELL, TANK_ROBOT, depthIn } from "./sim.js?v=7";
+import { C, fireOn } from "./light.js?v=3";
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -39,10 +40,32 @@ export const SHOULDER = Object.freeze([TANK.x + TANK.scale * TANK.arm.x, TANK.sc
 
 /* ------------------------------------------------------------------ the cannon */
 
-/** What a shot brings: the energy of the shell's motion and that of its charge, in joules (sim.js has the shell). */
-export const SHOT = Object.freeze({ motion: 0.5 * SHELL.mass * SHELL.speed ** 2, charge: SHELL.charge, all: 0.5 * SHELL.mass * SHELL.speed ** 2 + SHELL.charge });
-/** How long the cannon takes to be loaded again, in seconds. */
+// The cannon fires a rod with a megaton in it (sim.js has the rod, and how it bores into the wall: SHELL).
+//
+// A megaton is what a million tonnes of TNT set free: 4.184 × 10¹⁵ joules. No explosive gets that into a
+// thing two fingers thick. One thing could: antimatter. When antimatter meets as much ordinary matter, both
+// are gone and all their mass is energy, E = m·c²: 90 thousand million million joules for every kilogram.
+// So a megaton is 23.3 g of antimatter and 23.3 g of the rod itself. (In truth a part of that energy leaves
+// as particles that go through everything, so it would take more.) Nobody can make that: all the antimatter
+// ever made in laboratories is some billionths of a gram, and CERN reckons it could make a billionth of a
+// gram a year if it did nothing else. It is the one made-up thing about this shot; what such an energy does
+// when it is set free in the middle of a wall is the light-speed sling's fireball, by the same rules.
+
+/** What a shot brings, in joules: the energy of the rod's motion, and that of its charge. And the antimatter that charge takes, in kilograms (as much ordinary matter goes with it). */
+export const SHOT = Object.freeze({ motion: 0.5 * SHELL.mass * SHELL.speed ** 2, charge: SHELL.charge, all: 0.5 * SHELL.mass * SHELL.speed ** 2 + SHELL.charge, megatons: SHELL.charge / 4.184e15, antimatter: SHELL.charge / (2 * C * C) });
+/** How long the cannon takes to be loaded, in seconds. */
 export const RELOAD = 1.1;
+/** How deep the rod goes into a wall of this material by Newton's rule, in metres, and how many times denser than it the rod is. */
+export const boreOf = (material) => ({ depth: depthIn(material), denser: SHELL.density / material.density });
+/**
+ * The rod's charge has gone off at (x, y) in this smash: what becomes of every block that is still there,
+ * by the fireball's rule (fireOn in light.js): fate, when, heat and kick per block, and counts. The engine
+ * is told with smash.blast.
+ */
+export function megaton(smash, x, y) {
+  const { place, out } = smash;
+  return { x, y, energy: SHELL.charge, ...fireOn({ sources: [{ x, y, t: 0, energy: SHELL.charge, block: -1 }], count: smash.count, placeOf: (i) => [place[i * 3], place[i * 3 + 1]], skip: (i) => out[i] === 1, stuff: smash.material }) };
+}
 
 /* ------------------------------------------------------------- the sound lasers */
 
@@ -50,19 +73,27 @@ export const RELOAD = 1.1;
 // grain that hum far above anything an ear can hear. The robot's two are made up. What is true about
 // them is what they are made up from:
 //
-//   Everything rings at a pitch of its own, as a glass does when it is tapped. For a block it is the
-//   note whose half wave is as long as the block: the speed of sound in the stuff, over twice 20 cm.
-//   Sound runs fast in what is stiff and light and slowly in what is soft or heavy (the root of its
-//   stiffness over its density), so steel rings highest, then wood, concrete, gold, and styrofoam far
-//   below them all.
-//   Sound at exactly that pitch makes a thing shake more with every wave, until it gives: resonance.
-//   A singer can break a glass that way.
+//   Sound in a solid thing is that thing being squeezed and pulled, wave after wave, and the louder
+//   the sound, the harder the pull. Every material holds together only so well (its tensile strength).
+//   A sound that pulls harder than that tears it, on the first wave: no shaking it for a while first.
+//   How loud that is, is a matter of three numbers: the strength, the density, and how fast sound runs
+//   in the stuff (tearsAt). Concrete, strong when it is squeezed and weak when it is pulled, gives
+//   first, at 177 decibels; steel last, at 213. Doctors do it to kidney stones, from outside the body.
+//   In air no sound can be louder than 194 decibels: there the troughs of the wave are empty space.
+//   In a solid there is no such limit before the stuff itself gives.
 //
-// So each beam hums at the block's own pitch, the block shakes, and then it is no block any more but
-// what it rang with. What the game adds of its own: how long that takes (`takes`), and that the note
-// is played four octaves lower so that it can be heard, which keeps the notes of the five materials
-// as far apart as they really are. Which note of a scale a block gives by its place in the wall is
-// music and no physics.
+//   And everything rings at a pitch of its own, as a glass does when it is tapped. For a block it is
+//   the note whose half wave is as long as the block: the speed of sound in the stuff, over twice
+//   20 cm. Sound runs fast in what is stiff and light, so steel rings highest, then wood, concrete,
+//   gold, and styrofoam far below them all.
+//
+// So the beams carry sound of 220 decibels, more than anything here can hold: ten thousand million
+// watts through every square metre, a large power station's worth through a beam half a metre wide.
+// They go straight through the wall, and whatever they touch is no block any more but the note it
+// rang with. What the game adds of its own: that a beam of light could carry such sound at all, and
+// that the note is played four octaves lower so that it can be heard, which keeps the notes of the
+// five materials as far apart as they really are. Which note of a scale a block gives by its place in
+// the wall is music and no physics.
 
 /** How stiff each material is, in pascals (Young's modulus): wood along its grain, concrete and styrofoam as they commonly are. */
 export const STIFFNESS = Object.freeze({ styrofoam: 6e6, wood: 10e9, concrete: 30e9, steel: 200e9, gold: 79e9 });
@@ -70,16 +101,21 @@ export const STIFFNESS = Object.freeze({ styrofoam: 6e6, wood: 10e9, concrete: 3
 export const soundIn = (material) => Math.sqrt(STIFFNESS[material.id] / material.density);
 /** The pitch a block of it rings at, in hertz. */
 export const ringOf = (material) => soundIn(material) / (2 * BLOCK);
+/** How hard each material can be pulled before it tears, in pascals (its tensile strength): wood along its grain, the others as they commonly are. */
+export const TENSILE = Object.freeze({ styrofoam: 0.2e6, wood: 40e6, concrete: 3e6, steel: 400e6, gold: 120e6 });
+/** The power a sound of so many decibels carries through every square metre, in watts (0 dB is a millionth of a millionth of a watt, and every 10 dB more is ten times as much). */
+export const powerOf = (decibels) => 1e-12 * 10 ** (decibels / 10);
 /**
- * The lasers. `octaves` is how many octaves lower than it rings a block is heard; `reach` how far a
- * beam goes, in metres; `wide` how wide it is. `takes` is how long one beam needs for a block of
- * wood, in seconds: other blocks take longer the heavier they are (as the fourth root of how much
- * heavier: gold, forty times as heavy as wood, takes two and a half times as long), and two beams on
- * the same block need half the time.
+ * How loud a sound has to be in a material to tear it, in decibels: so loud that the wave pulls as hard
+ * as the stuff can be pulled. A wave whose pull is σ carries σ²/(2·ρ·c) watts through a square metre.
  */
-export const SASER = Object.freeze({ octaves: 4, reach: 90, wide: 0.06, takes: 0.024 });
-/** How long one beam needs to take a block of this material apart, in seconds. */
-export const takesFor = (material) => SASER.takes * (material.density / 480) ** 0.25;
+export const tearsAt = (material) => 10 * Math.log10(TENSILE[material.id] ** 2 / (2 * material.density * soundIn(material)) / 1e-12);
+/**
+ * The lasers. `level` is how loud the sound in a beam is, in decibels; `wide` how wide the two of them are
+ * together, in metres; `reach` how far they go. `octaves` is how many octaves lower than it rings a block
+ * is heard. And no more than `most` blocks are turned into sound in one picture: the rest in the next.
+ */
+export const SASER = Object.freeze({ octaves: 4, reach: 90, wide: 0.5, level: 220, most: 160 });
 /** The steps of the scale the wall is played in, in half tones: five to the octave, none of which sounds wrong with another. */
 const SCALE = [0, 2, 4, 7, 9];
 /**
@@ -94,19 +130,19 @@ export function noteOf(material, y, height) {
 }
 
 /**
- * What a beam meets first: from (ox, oy) along the direction (dx, dy) of length 1, no further than
- * `reach` metres. `smash` is the smash whose blocks are in its way: where each is and how it is
- * turned (place), and which are gone (out). Returns { block, far }: the block (or -1: none, the beam
- * ends at the floor or at its reach) and how far along the beam that is.
+ * What the beams' middle line meets first: from (ox, oy) along the direction (dx, dy) of length 1, no
+ * further than `reach` metres. `smash` is the smash whose blocks are in its way: where each is and how
+ * it is turned (place), and which are gone (out). Returns { block, far }: the block (or -1: none, the
+ * line ends at the floor or at its reach) and how far along the line that is.
  */
 export function firstBlock(smash, ox, oy, dx, dy, reach = SASER.reach) {
-  const { place, out, count } = smash, half = BLOCK / 2 + SASER.wide / 2, round = half * Math.SQRT2;
+  const { place, out, count } = smash, half = BLOCK / 2, round = half * Math.SQRT2;
   let far = dy < -1e-9 ? Math.min(reach, -oy / dy) : reach, block = -1;
   for (let i = 0; i < count; i++) {
     if (out[i]) continue;
     const rx = place[i * 3] - ox, ry = place[i * 3 + 1] - oy, along = rx * dx + ry * dy;
     if (along < -round || along - round > far || Math.abs(rx * dy - ry * dx) > round) continue;
-    // the beam as the block sees it: where it comes from and which way it goes, with the block lying square
+    // the line as the block sees it: where it comes from and which way it goes, with the block lying square
     const c = Math.cos(place[i * 3 + 2]), s = Math.sin(place[i * 3 + 2]);
     const lx = -(c * rx + s * ry), ly = s * rx - c * ry, vx = c * dx + s * dy, vy = c * dy - s * dx;
     let enter = -Infinity, leave = Infinity;
@@ -131,28 +167,27 @@ export function firstBlock(smash, ox, oy, dx, dy, reach = SASER.reach) {
   return { block, far };
 }
 /**
- * The beams cut for `seconds`. `dose` holds, for every block, how far it is on its way to being sound
- * (0 to 1): the block a beam meets first gets more of it, and one that has had it all is taken apart,
- * after which the beam goes on to the next. `beams` is how many are on the same line, one or two.
- * Returns the blocks that were taken apart, in the order they went, and where the beam ends now:
- * { gone: [{ block, x, y }], far, at } with `at` the block it is working on, or -1.
+ * The beams are on: from (ox, oy) along the direction (dx, dy) of length 1 they go straight through
+ * everything, to the floor or as far as `reach`, and every block they touch is turned into sound at once
+ * (smash.vanish). A block is touched when its middle is no further from the beams' middle line than half
+ * their width and a little of its own. The nearest go first, and no more than SASER.most in one call.
+ * Returns the blocks that went, in that order, with where each was, how far the beams go, and whether
+ * some they touch are left for the next call: { gone: [{ block, x, y }], far, more }.
  */
-export function cut(smash, dose, ox, oy, dx, dy, seconds, beams = 2, reach = SASER.reach) {
-  const each = takesFor(smash.material) / beams, gone = [];
-  let left = seconds, hit = firstBlock(smash, ox, oy, dx, dy, reach);
-  // no more than a few dozen in one picture, however long that picture took
-  for (let i = 0; i < 40 && hit.block >= 0 && left > 0; i++) {
-    const needs = (1 - dose[hit.block]) * each;
-    if (needs > left) {
-      dose[hit.block] += left / each;
-      break;
-    }
-    left -= needs;
-    const b = hit.block;
-    gone.push({ block: b, x: smash.place[b * 3], y: smash.place[b * 3 + 1] });
-    dose[b] = 0;
-    smash.vanish(b);
-    hit = firstBlock(smash, ox, oy, dx, dy, reach);
+export function cut(smash, ox, oy, dx, dy, reach = SASER.reach) {
+  const { place, out, count } = smash, within = SASER.wide / 2 + 0.35 * BLOCK;
+  const far = dy < -1e-9 ? Math.min(reach, -oy / dy) : reach, met = [];
+  for (let i = 0; i < count; i++) {
+    if (out[i]) continue;
+    const rx = place[i * 3] - ox, ry = place[i * 3 + 1] - oy, along = rx * dx + ry * dy;
+    if (along < -BLOCK / 2 || along > far + BLOCK / 2 || Math.abs(rx * dy - ry * dx) > within) continue;
+    met.push([along, i]);
   }
-  return { gone, far: hit.far, at: hit.block };
+  met.sort((a, b) => a[0] - b[0]);
+  const gone = [];
+  for (const [, i] of met.slice(0, SASER.most)) {
+    const x = place[i * 3], y = place[i * 3 + 1];
+    if (smash.vanish(i)) gone.push({ block: i, x, y });
+  }
+  return { gone, far, more: met.length > SASER.most };
 }

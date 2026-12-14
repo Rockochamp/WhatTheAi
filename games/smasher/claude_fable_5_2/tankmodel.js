@@ -16,7 +16,7 @@
 //
 // Lengths here are in units of half the hull: it is two units long, from x = -1 at its rear to x = 1
 // at its nose, y is up from the floor and z to its left. TANK.scale metres go to the unit.
-import { TANK } from "./tank.js?v=1";
+import { TANK } from "./tank.js?v=2";
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const ease = (t) => t * t * (3 - 2 * t);
@@ -164,6 +164,7 @@ export class TankModel {
       feet: lamp(0.2, 1, 0.35),
     };
     const glowMap = shine(T);
+    this.glowMap = glowMap; // (the stage draws the glow of the rod's nose with it)
     const glow = (colour, size) => {
       const sprite = new T.Sprite(new T.SpriteMaterial({ map: glowMap, color: colour, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0 }));
       sprite.scale.setScalar(size);
@@ -439,8 +440,8 @@ export class TankModel {
       if (aim && t >= 1) (arm.userData.last ??= new T.Quaternion()).copy(want);
     }
     // ---- its lamps
-    const { muzzle = 0.25, nose = 0.5, eyes = 0, hands = [0, 0], feet = 0.6, dark = 0 } = lit;
-    for (const material of this.body) material.emissiveIntensity = 0.55 * dark;
+    const { muzzle = 0.25, nose = 0.5, eyes = 0, hands = [0, 0], feet = 0.6, dark = 0, hot = 0 } = lit;
+    for (const material of this.body) material.emissiveIntensity = 0.55 * dark + 1.5 * hot; // (and in the light of a fireball it glows by itself)
     this.lamps.muzzle.emissiveIntensity = 0.2 + 2.6 * muzzle;
     this.muzzleGlow.material.opacity = clamp(muzzle * 0.9, 0, 1);
     this.muzzleGlow.scale.setScalar(this.muzzleGlow.userData.size * (0.6 + 0.8 * muzzle));

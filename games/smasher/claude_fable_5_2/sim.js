@@ -184,29 +184,40 @@ export const materialOf = (id) => MATERIALS.find((m) => m.id === id) ?? MATERIAL
  *   weapons, shell  the tank's alone: see below
  */
 /**
- * What the tank's cannon fires. A real battle tank's gun is a smooth tube 120 mm across, and one of the
- * rounds it fires at walls leaves it at 1,400 m/s, four times as fast as sound, and weighs 11.4 kg (its
- * maker's figures for the round called M830A1). It carries an explosive charge, taken here as two
- * kilograms of TNT at 4.184 MJ each: a round figure of the right size, not one from a data sheet. So a
- * shot brings two kinds of energy: that of its motion, 11.2 MJ, and that of its charge, 8.4 MJ.
- * `fuse` is how long after it first touches something the charge goes off, in seconds: by then its nose
- * is a hand's breadth into a wall of wood, and a wall of gold has stopped it. So it bursts at the wall's face.
- * The rest is what the engine needs of it as a body, as for a toy: a dart half a metre long.
+ * What the tank's cannon fires: a rod that bores into the wall, and in it a charge that no shell has.
+ *
+ * The rod is a real one's. What a battle tank fires at armour is no shell that bursts but a long, thin
+ * rod of very heavy metal, and nothing else: it goes through by its speed and its weight alone. One of
+ * them (its maker's figures for the round called M829A3) weighs 10 kg, is 924 mm long and leaves the
+ * muzzle at 1,552.5 m/s, four and a half times as fast as sound. That one is of uranium; others are of
+ * tungsten, as this one is: 19.25 g to the cubic centimetre, as heavy as gold. So it is 2.7 cm thick.
+ *
+ * How deep such a rod goes is the oldest rule of thumb there is for it, Newton's: until it has pushed
+ * as much stuff out of its way as it weighs itself. That is its own length, times how many times
+ * denser it is than what it goes into (depthIn): 37 m of wood, 7.4 m of concrete, 2.3 m of steel, and
+ * of gold, which is as dense as it is, just its own length. (A rule of thumb: a hard thing wears the rod
+ * away as well, and it gets less far.) It is not the engine's body: nothing the engine could do with a
+ * thing that goes through others. Its nose goes along a straight line (in the few hundredths of a second
+ * it is on its way it falls less than a finger is wide), every block the nose gets into is no block any
+ * more, and the more of the wall it has behind it the slower it is, as a thing is that brakes evenly to a
+ * stop at that depth.
+ *
+ * Its charge, `charge`, is a megaton: what a million tonnes of TNT set free, 4.184 × 10¹⁵ joules. No
+ * explosive does that in a thing of this size; the one thing that could is antimatter (tank.js says how
+ * much). It goes off in the middle of the rod's way through the wall, where its fuse is set to, or where
+ * the rod has stopped before it got there, or on the floor. What that does to the blocks is what the light-speed
+ * sling's fireball does (light.js), and is worked out by its rules: the engine is told (blast).
+ *
+ * The rest is what a toy has, so that the engine can be built round it as round a toy: it is never used.
  */
 export const SHELL = Object.freeze({
-  id: "shell", mass: 11.4, speed: 1400, charge: 2 * 4.184e6, fuse: 0.0006,
-  bounce: 0.05, friction: 0.5, lead: 0, deep: 0.12,
-  size: [0.56, 0.12], hull: [[-0.28, -0.05], [0.14, -0.06], [0.28, 0], [0.14, 0.06], [-0.28, 0.05]], middle: [0, 0],
-  hullArea: 0.058, air: Math.PI * 0.06 ** 2, volume: 0.0035,
+  id: "shell", mass: 10, speed: 1552.5, long: 0.924, density: 19250, charge: 4.184e15,
+  bounce: 0.05, friction: 0.5, lead: 0, deep: 0.027,
+  size: [0.924, 0.027], hull: [[-0.462, -0.0135], [0.4, -0.0135], [0.462, 0], [0.4, 0.0135], [-0.462, 0.0135]], middle: [0, 0],
+  hullArea: 0.0245, air: Math.PI * 0.0135 ** 2, volume: 10 / 19250,
 });
-/**
- * The push a blast of `energy` joules gives every square metre that faces it, `r` metres off, in pascal
- * seconds. It is the rule the fireball of a light-speed shot goes by (pushOf in light.js, where it is
- * explained; a test holds the two together): a quarter of the root of the air's density times the
- * energy over the distance, and less far out than the blast's own reach, where it is only a bang.
- */
-export const blastPush = (energy, r) => (0.25 * Math.sqrt((AIR * energy) / r)) / Math.sqrt(1 + r / Math.cbrt(energy / 101325));
-
+/** How deep the tank's rod goes into a material before it has stopped, in metres: its length times how many times denser it is (Newton's rule of thumb). */
+export const depthIn = (material, rod = SHELL) => (rod.long * rod.density) / material.density;
 export const TOYS = [
   { id: "mosquito", mass: 0.001, bounce: 0.3, friction: 0.4, lead: 0, deep: 0.16, air: 1e-4, volume: 1e-6 },
   { id: "alien", mass: 40, bounce: 0.55, friction: 0.6, lead: null, deep: 0.24 },
@@ -449,11 +460,13 @@ export class Smash {
   constructor({ toy = "blue", material = "wood", count = COUNT.start, distance = DISTANCE.start, held = true } = {}) {
     this.held = held;
     this.kind = toyOf(toy); // what was chosen,
-    this.toyKind = this.kind.shell ?? this.kind; // and what flies: a tank stays where it is and fires its shell
+    this.toyKind = this.kind.shell ?? this.kind; // and what flies: a tank stays where it is and fires its rod
     this.armed = !!this.kind.weapons;
     this.shots = 0; // how often a tank has fired,
-    this.sung = 0; // how many blocks its lasers have taken apart,
-    this.fuse = null; // and when the shell that has just hit goes off
+    this.sung = 0; // how many blocks its lasers have turned into sound,
+    this.bored = 0; // how many its rod has gone through,
+    this.rod = null; // the rod while it is on its way: where its nose is, which way and how fast it goes, how much of the wall it has behind it
+    this.burst = null; // and where and when its charge went off
     this.material = materialOf(material);
     this.wall = wallOf(count);
     this.wallX = wallStart(distance);
@@ -562,12 +575,9 @@ export class Smash {
     this.toyCollider = world.createCollider(shape.setMass(t.mass).setFriction(t.friction).setRestitution(t.bounce).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), this.toyBody);
     this.toyBody.setGravityScale(lift(toyDensity(t)), false);
     if (this.armed) {
-      // There is no shell until the tank fires one. And as it may fire at any time, the engine counts its time
-      // from the start in the unit a shell needs (ENGINE): nothing has to be changed over while blocks are on the move.
+      // A tank throws nothing. What it fires is not the engine's (SHELL), and what its lasers leave only falls.
       this.toyBody.setEnabled(false);
       this.toyOut = true;
-      this.clock = clockFor(t.speed);
-      world.gravity = { x: 0, y: -GRAVITY / (this.clock * this.clock) };
     }
   }
 
@@ -606,10 +616,11 @@ export class Smash {
    * False when the sling has let go before.
    */
   blast({ fate, kick, speed, energy, x, y, power = 1, angle = 0 }) {
-    if (this.phase !== "aim") return false;
+    if (this.phase !== "aim" && !(this.burst && !this.burst.spent)) return false; // (a tank's charge may go off while blocks are still falling: once)
+    if (this.burst) this.burst.spent = true;
     const n = this.count, k = this.blockDrag;
     let fastest = 0;
-    for (let i = 0; i < n; i++) if (!fate[i]) fastest = Math.max(fastest, Math.hypot(kick[i * 2], kick[i * 2 + 1]));
+    for (let i = 0; i < n; i++) if (!fate[i] && !this.out[i]) fastest = Math.max(fastest, Math.hypot(kick[i * 2], kick[i * 2 + 1]));
     const clock = (this.clock = clockFor(fastest));
     this.world.gravity = { x: 0, y: -GRAVITY / (clock * clock) };
     this.toyBody.setEnabled(false);
@@ -617,7 +628,7 @@ export class Smash {
     this.toyVelocity = this.toyWas = { x: 0, y: 0 };
     for (let i = 0; i < n; i++) {
       const vx = kick[i * 2], vy = kick[i * 2 + 1], v = Math.hypot(vx, vy);
-      if (!fate[i] && v <= LOOSE.speed) continue;
+      if (this.out[i] || (!fate[i] && v <= LOOSE.speed)) continue; // (what a tank's lasers or its rod took before is not there)
       this.#loosen(i);
       const body = this.bodies[i];
       if (fate[i]) {
@@ -657,27 +668,30 @@ export class Smash {
     this.thrownAt ??= this.time;
   }
   /**
-   * The tank fires: a shell leaves the muzzle at (x, y) with this elevation. False for anything that is not
-   * a tank, and while the last shell is still on its way: it fires one at a time.
+   * The tank fires: its rod leaves the muzzle at (x, y) with this elevation. False for anything that is not a
+   * tank, while a rod is on its way, and once one has gone off: after a megaton there is nothing to fire at.
    */
   fire(x, y, angle) {
-    if (!this.armed || this.phase === "stroke" || !this.toyOut) return false;
-    const t = this.toyKind, clock = this.clock, dir = heading(angle);
+    if (!this.armed || this.rod || this.burst) return false;
+    const t = this.toyKind, dir = heading(angle);
     this.#rouse();
-    const body = this.toyBody;
-    body.setEnabled(true);
-    body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
-    body.setTranslation({ x, y }, true);
-    body.setRotation(angle, true);
-    body.setLinvel({ x: (dir.x * t.speed) / clock, y: (dir.y * t.speed) / clock }, true);
-    body.setAngvel(0, true);
-    body.setAngularDamping(0.15 / clock);
+    // Its fuse is set to the middle of its way through the wall as the wall was built: for a level shot the middle of the
+    // wall's width, for a steep one that leaves by the top, half of what it has of the wall. (A shot that would miss the
+    // wall goes off over the middle of its width.)
+    const near = this.wallX, wide = this.wall.width, high = this.wall.height;
+    let enter = dir.x > 1e-9 ? (near - x) / dir.x : 0, leave = dir.x > 1e-9 ? (near + wide - x) / dir.x : Infinity;
+    if (dir.y > 1e-9) leave = Math.min(leave, (high - y) / dir.y);
+    else if (dir.y < -1e-9) {
+      enter = Math.max(enter, (high - y) / dir.y);
+      leave = Math.min(leave, -y / dir.y);
+    } else if (y > high) leave = -1;
+    const fuse = leave > enter && Number.isFinite(leave) ? (Math.max(enter, 0) + leave) / 2 : dir.x > 1e-9 ? (near + wide / 2 - x) / dir.x : Infinity;
+    this.rod = { x, y, dx: dir.x, dy: dir.y, angle, speed: t.speed, gone: 0, deep: 0, left: 0, depth: depthIn(this.material, t), fuse };
     this.toy.set([x, y, angle]);
     this.toyBefore.set(this.toy);
     this.toyVelocity = this.toyWas = { x: dir.x * t.speed, y: dir.y * t.speed };
     this.toyOut = false;
     this.impact = null;
-    this.fuse = null;
     this.thrownAt = this.time;
     this.thrown = { speed: t.speed, angle, power: 1, energy: 0.5 * t.mass * t.speed * t.speed + t.charge };
     this.busiest = Math.max(this.busiest, t.speed);
@@ -685,57 +699,103 @@ export class Smash {
     this.events.push({ type: "throw", speed: t.speed, x, y });
     return true;
   }
-  /** The shell's charge goes off where the shell is, and the shell is no more. */
-  #burst() {
-    const x = this.toy[0], y = Math.max(this.toy[1], 0.02), energy = this.toyKind.charge;
-    this.fuse = null;
-    this.toyBody.setEnabled(false);
+  /** The block a place lies in, or -1. */
+  #blockAt(x, y) {
+    const { place, out } = this, half = BLOCK / 2, round = half * Math.SQRT2;
+    for (let i = 0; i < this.count; i++) {
+      if (out[i]) continue;
+      const rx = x - place[i * 3], ry = y - place[i * 3 + 1];
+      if (Math.abs(rx) > round || Math.abs(ry) > round) continue;
+      const c = Math.cos(place[i * 3 + 2]), s = Math.sin(place[i * 3 + 2]);
+      if (Math.abs(c * rx + s * ry) <= half && Math.abs(c * ry - s * rx) <= half) return i;
+    }
+    return -1;
+  }
+  /**
+   * The rod goes on for one step: its nose a little further along its line (no further than a quarter of a
+   * block: the steps are as short as that needs), in moves of a sixteenth of a block, so that no corner of a
+   * block is passed unnoticed. A block the nose gets into is bored through and gone. What the rod has of a
+   * block before it, it goes through: that much more of the wall is behind it, and it is that much slower. It can
+   * go as deep as Newton's rule lets it, and there it stops: in the middle of a block, if that is where. It ends,
+   * and its charge goes off, where its fuse is set to (the middle of its way through the wall), where it has
+   * stopped, or on the floor; a rod that leaves the stage without any of that is gone for nothing.
+   */
+  #bores(dt) {
+    const rod = this.rod, t = this.toyKind, whole = rod.speed * dt, moves = Math.max(1, Math.ceil(whole / (BLOCK / 16)));
+    let x = rod.x, y = rod.y, ends = false;
+    for (let move = 0; move < moves && !ends; move++) {
+      let far = whole / moves;
+      if (rod.gone + far >= rod.fuse) {
+        far = Math.max(0, rod.fuse - rod.gone);
+        ends = true;
+      }
+      let through = Math.min(far, rod.left);
+      if (through > 0 && rod.deep + through >= rod.depth) {
+        far = through = Math.max(0, rod.depth - rod.deep); // as deep as it can go: here it stops
+        ends = true;
+      }
+      rod.deep += through;
+      rod.left = Math.max(0, rod.left - through);
+      rod.gone += far;
+      x += rod.dx * far;
+      y += rod.dy * far;
+      if (y <= 0.02) {
+        if (rod.dy < -1e-9) x -= (rod.dx * (y - 0.02)) / rod.dy;
+        y = 0.02;
+        ends = true;
+      }
+      const i = this.#blockAt(x, y);
+      if (i >= 0) {
+        if (!this.impact) {
+          this.impact = { time: this.time - this.thrownAt, speed: rod.speed, energy: 0.5 * t.mass * rod.speed * rod.speed, x, y };
+          this.events.push({ type: "impact", ...this.impact });
+        } else if (through > 0 && through < far) rod.deep = Math.min(rod.depth, rod.deep + far - through); // it came straight out of the block before: the rest of this move was in this one
+        const bx = this.place[i * 3], by = this.place[i * 3 + 1];
+        this.#gone(i);
+        this.bored++;
+        // a block's width of the wall is before it now (more, for a rod that goes through it at a slant)
+        rod.left = BLOCK / Math.max(Math.abs(rod.dx), 0.5);
+        this.events.push({ type: "bore", block: i, x: bx, y: by, speed: rod.speed });
+      }
+      rod.speed = t.speed * Math.sqrt(Math.max(0, 1 - rod.deep / rod.depth));
+      if (rod.speed < 1) ends = true; // (stopped, or as good as)
+    }
+    rod.x = x;
+    rod.y = y;
+    this.toy[0] = x;
+    this.toy[1] = y;
+    this.toyVelocity = { x: rod.dx * rod.speed, y: rod.dy * rod.speed };
+    if (ends) {
+      // The charge goes off where the rod is, and the rod is no more. What that does to the blocks is not the engine's to say (blast).
+      const from = this.impact ? Math.hypot(x - this.impact.x, y - this.impact.y) : 0;
+      this.burst = { x, y, time: this.time - this.thrownAt, energy: t.charge, deep: from, depth: rod.depth, stopped: rod.speed < 1, bored: this.bored };
+      this.events.push({ type: "burst", ...this.burst });
+    } else if (x <= this.wallX + this.wall.width + STAGE.beyond && y <= roofOf(this.wall) && rod.dx > 1e-9) return;
+    this.rod = null;
     this.toyOut = true;
     this.toyVelocity = this.toyWas = { x: 0, y: 0 };
-    this.shock(x, y, energy);
-    this.events.push({ type: "burst", x, y, energy });
   }
-  /**
-   * A blast of `energy` joules at (x, y): every block is pushed away from it, as hard as blastPush says for
-   * its distance and its weight, and whatever that moves is let loose. A block right on it has no way of its
-   * own to go, and goes up. Like a throw, it leaves a block turning this way or that.
-   */
-  shock(x, y, energy) {
-    const { place, bodies, clock } = this, perKilo = (BLOCK * BLOCK) / this.material.mass;
-    this.#rouse();
-    let fastest = 0;
-    for (let i = 0; i < this.count; i++) {
-      if (this.out[i]) continue;
-      const ox = place[i * 3] - x, oy = place[i * 3 + 1] - y, far = Math.hypot(ox, oy);
-      const push = blastPush(energy, Math.max(far, BLOCK / 2)) * perKilo;
-      if (push <= LOOSE.speed) continue;
-      if (this.stands[i]) this.#loosen(i);
-      const body = bodies[i], v = body.linvel(), ux = far > 1e-3 ? ox / far : 0, uy = far > 1e-3 ? oy / far : 1;
-      body.setLinvel({ x: v.x + (ux * push) / clock, y: v.y + (uy * push) / clock }, true);
-      body.setAngvel(body.angvel() + (clamp((push / BLOCK) * 0.5, 0, 40) * (((Math.imul(i + 1, 2654435761) >>> 0) / 4294967296) * 2 - 1)) / clock, true);
-      fastest = Math.max(fastest, push + Math.hypot(v.x, v.y) * clock);
-    }
-    this.busiest = Math.max(this.busiest, fastest);
-  }
-  /**
-   * A block is no more: the tank's sound laser has taken it apart. It is the engine's no longer, and whatever
-   * stood on it or leaned on it is let loose, to fall or to stay. False for a block that was gone already.
-   */
-  vanish(i) {
+  /** A block is taken out of the engine's hands: what stood on it or leaned on it is let loose, to fall or to stay. False for one that was gone already. */
+  #gone(i) {
     if (!(i >= 0 && i < this.count) || this.out[i]) return false;
     if (this.stands[i]) this.#loosen(i);
     const x = this.place[i * 3], y = this.place[i * 3 + 1];
     this.bodies[i].setEnabled(false);
     this.out[i] = 1;
     this.left++;
-    this.sung++;
-    // it is counted apart from the smashed (`sung`), so for those it lies where it began
+    // it is counted apart from the smashed, so for those it lies where it began
     this.lies[i * 2] = this.home[i * 2];
     this.lies[i * 2 + 1] = this.home[i * 2 + 1];
     this.place[i * 3 + 1] = this.before[i * 3 + 1] = 1e6;
     this.velocity[i * 2] = this.velocity[i * 2 + 1] = 0;
     this.#rouse();
     this.#stirs(x, y, 2 * LOOSE.brisk, 1);
+    return true;
+  }
+  /** A block is no more: the tank's sound lasers have turned it into sound (`sung` counts them). False for one that was gone already. */
+  vanish(i) {
+    if (!this.#gone(i)) return false;
+    this.sung++;
     return true;
   }
 
@@ -766,12 +826,15 @@ export class Smash {
     const passes = passesFor(dt);
     ip.numSolverIterations = passes;
     ip.contact_natural_frequency = (STIFF * STEP * passes) / (PASSES.most * dt * clock);
-    if (this.phase === "fly" && !this.toyOut) this.toyBody.setLinearDamping((this.toyDrag * Math.hypot(this.toyVelocity.x, this.toyVelocity.y)) / clock);
+    if (this.phase === "fly" && !this.toyOut && !this.armed) this.toyBody.setLinearDamping((this.toyDrag * Math.hypot(this.toyVelocity.x, this.toyVelocity.y)) / clock);
     // The engine's step alone, without the housekeeping its wrapper does after every one: that asks about each body, and here none comes or goes during a step.
     world.physicsPipeline.step(world.gravity, ip, world.islands, world.broadPhase, world.narrowPhase, world.bodies, world.colliders, world.softBodies, world.impulseJoints, world.multibodyJoints, world.ccdSolver, this.queue, undefined);
     this.#read();
     this.queue.drainCollisionEvents((a, b, started) => started && this.#met(a === this.toyCollider.handle ? b : a));
-    if (this.fuse !== null && this.time >= this.fuse) this.#burst();
+    if (this.rod) {
+      this.#bores(dt);
+      if (this.rod) this.busiest = Math.max(this.busiest, this.rod.speed);
+    }
     if (this.phase === "fly") this.#rest();
   }
   /**
@@ -1128,7 +1191,6 @@ export class Smash {
     if (this.phase !== "fly") return;
     const speed = Math.hypot(this.toyWas.x, this.toyWas.y);
     const floor = other === this.ground.handle;
-    if (this.armed && this.fuse === null && !this.toyOut) this.fuse = this.time + this.toyKind.fuse; // a shell goes off a moment after it first touches anything
     if (!floor && !this.impact) {
       this.impact = { time: this.time - this.thrownAt, speed, energy: 0.5 * this.toyKind.mass * speed * speed, x: this.toy[0], y: this.toy[1] };
       this.events.push({ type: "impact", ...this.impact });
