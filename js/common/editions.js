@@ -46,4 +46,5 @@ export const EDITIONS = {
   "leo_fire_evolution/ember": "gpt",
   "glue_it_wrong/claude_fable_5_2": "claude",
   "smasher/claude_fable_5_2": "claude",
+  "ari_the_boxer/claude_fable_5_2": "claude",
 };

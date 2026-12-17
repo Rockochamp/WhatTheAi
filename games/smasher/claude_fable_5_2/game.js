@@ -9,7 +9,7 @@ import { LightSound, beats } from "./lightsound.js?v=1";
 import { TANK, SHOULDER, SHOT, RELOAD, SASER, muzzleAt, gunAngle, boreOf, megaton, cut, ringOf, tearsAt, noteOf } from "./tank.js?v=2";
 import { TankSound } from "./tanksound.js?v=2";
 import { Stage } from "./render.js?v=8";
-import { rankings, rules, makeRecord, player, WORDS } from "./records.js?v=7";
+import { rankings, rules, makeRecord, player, WORDS } from "./records.js?v=8";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("smasherFable.");

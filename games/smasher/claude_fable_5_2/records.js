@@ -2,7 +2,7 @@
 // Keeping them on this device, the shared board and the rankings panel are
 // the site's (js/rankings).
 import { createRankings, player } from "../../../js/rankings/rankings.js?v=6";
-import { BOARDS } from "../../../js/rankings/boards.js?v=4";
+import { BOARDS } from "../../../js/rankings/boards.js?v=5";
 import { RULESET, TOYS, MATERIALS, COUNT, MAX_SCORE, FURTHEST, FASTEST, mostPoints, materialOf } from "./sim.js?v=7";
 
 export const BOARD = BOARDS["smasher/claude_fable_5_2"];
