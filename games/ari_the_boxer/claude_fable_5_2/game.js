@@ -6,10 +6,10 @@
 //
 // The rules are in sim.js and are asked what time it is; the picture is
 // stage.js and is told what happened; the sounds are sound.js.
-import { clamp, prefs, runId } from "../../../js/fable/kit.js?v=1";
+import { clamp, prefs, runId } from "../../../js/fable/kit.js?v=2";
 import { Bout, TOYS, PUNCH, toyOf } from "./sim.js?v=1";
 import { rankings, rules, makeRecord, player, WORDS as NAMES } from "./records.js?v=1";
-import { Sounds } from "./sound.js?v=1";
+import { Sounds } from "./sound.js?v=2";
 import { Stage, THREE } from "./stage.js?v=1";
 import { makeToy, materials } from "./toys.js?v=1";
 

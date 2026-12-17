@@ -1,7 +1,7 @@
 // Draws a place at night: the ground and everything on it, then the dark
 // laid over it with a hole wherever something is burning.
-import { clamp, TAU } from "../../../js/fable/kit.js?v=1";
-import { FORMS } from "./world.js?v=1";
+import { clamp, TAU } from "../../../js/fable/kit.js?v=2";
+import { FORMS } from "./world.js?v=2";
 
 const hash = (a, b) => {
   let h = (a * 374761393 + b * 668265263) | 0;

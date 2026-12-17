@@ -158,7 +158,10 @@ export class Sound {
         const data = this.noiseBuffer.getChannelData(0);
         for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       }
-      if (this.ctx?.state === "suspended") this.ctx.resume().catch(() => {});
+      // "suspended" is not the only way of not running: an iPhone calls a context "interrupted" after the page was
+      // left for another app, and it stays that way until it is resumed (see /js/common/sound.js).
+      const state = this.ctx?.state;
+      if (state && state !== "running" && state !== "closed") this.ctx.resume().catch(() => {});
     } catch {
       /* Audio is optional. */
     }

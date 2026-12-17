@@ -3,7 +3,7 @@
 // site's (js/rankings).
 import { createRankings, player } from "../../../js/rankings/rankings.js?v=6";
 import { BOARDS } from "../../../js/rankings/boards.js?v=5";
-import { RULESET, PLACES, buildWorld, maxScore } from "./world.js?v=1";
+import { RULESET, PLACES, buildWorld, maxScore } from "./world.js?v=2";
 
 export const BOARD = BOARDS["leo_fire_evolution/claude_fable_5_2"];
 // A journey is made under the one name the player has on the whole site. This

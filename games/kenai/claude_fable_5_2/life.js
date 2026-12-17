@@ -1,7 +1,7 @@
 // Ken.AI — Claude Fable 5.2 edition. One life, played as a few dozen choices.
 // Deterministic: a seed and the list of picks rebuild the whole life, which
 // is also how a life in progress is saved.
-import { rng, clamp } from "../../../js/fable/kit.js?v=1";
+import { rng, clamp } from "../../../js/fable/kit.js?v=2";
 import { STAGES, CARDS, EVENTS, AMBITIONS } from "./story.js?v=1";
 
 export const VERSION = "claude_fable_5_2";

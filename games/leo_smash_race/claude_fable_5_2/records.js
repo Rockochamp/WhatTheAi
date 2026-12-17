@@ -3,7 +3,7 @@
 // (js/rankings).
 import { createRankings, player } from "../../../js/rankings/rankings.js?v=6";
 import { BOARDS } from "../../../js/rankings/boards.js?v=5";
-import { RULESET, CARS, TRACKS } from "./sim.js?v=1";
+import { RULESET, CARS, TRACKS } from "./sim.js?v=2";
 
 export const BOARD = BOARDS["leo_smash_race/claude_fable_5_2"];
 // A racer plays under the one name they have on the whole site. This game's

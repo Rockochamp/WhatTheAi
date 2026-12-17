@@ -1,7 +1,7 @@
 // Everything on screen is drawn by code: nebulae from layered noise, rocks
 // from seeded polygons, light from additive sprites. No image downloads.
-import { clamp, lerp, rng, TAU } from "../../../js/fable/kit.js?v=1";
-import { H, GRAZE, PLAYER_R } from "./engine.js?v=1";
+import { clamp, lerp, rng, TAU } from "../../../js/fable/kit.js?v=2";
+import { H, GRAZE, PLAYER_R } from "./engine.js?v=2";
 
 const DANGER = "#ff6a4d"; // warm things hurt
 const SELF = "#b9a8ff"; // cool things are you

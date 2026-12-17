@@ -20,6 +20,9 @@ MINE = '<script type="module" src="/js/mine.js?v=7"></script>'
 # The site's sign in every edition: the way home, the other versions of the same game, and the next one when a game ends (js/sign/sign.js).
 # Bump the number when that file, or anything it imports, changes.
 SIGN = '<script type="module" src="/js/sign/sign.js?v=7"></script>'
+# Sound that comes back in every edition: an iPhone takes a page's sound away when the page is left, and not every
+# edition gets it back by itself (js/common/sound.js). An ordinary script, so that it is there before the edition's own.
+SOUND = '<script src="/js/common/sound.js?v=1"></script>'
 # What all visitors did and picked: last week's champions, the best version of a game, the versions asked for.
 CROWD = '<script type="module" src="/js/crowd.js?v=6"></script>'
 # The site's list of words no name may contain. A page that shows names loads it before the script that shows them.
@@ -489,6 +492,7 @@ def editions():
         # What this script wrote last time: the note for the sign, the sign itself and the visit counter.
         head = re.sub(r'<script\b[^>]*id=[\'\"]whattheai-edition[\'\"][^>]*>[\s\S]*?</script>\s*', '', head)
         head = re.sub(r'<script\b[^>]*src=[\'\"]/js/sign/sign\.js[^\'\"]*[\'\"][^>]*></script>\s*', '', head)
+        head = re.sub(r'<script\b[^>]*src=[\'\"]/js/common/sound\.js[^\'\"]*[\'\"][^>]*></script>\s*', '', head)
         head = re.sub(r'<!-- Cloudflare Web Analytics -->\s*<script\b[^>]*cloudflareinsights[^>]*></script>\s*', '', head)
         head = re.sub(r'<link\b(?=[^>]*rel\s*=\s*[\'\"](?:manifest|apple-touch-icon)[\'\"])[^>]*>\s*', '', head, flags=re.I)
         head = re.sub(r'<meta\b(?=[^>]*name\s*=\s*[\'\"]apple-mobile-web-app-title[\'\"])[^>]*>\s*', '', head, flags=re.I)
@@ -501,7 +505,7 @@ def editions():
         # A game made for small children loads nothing from another site, the visit counter included.
         # An edition that already counts its visits in its own page is not counted twice.
         counter = '' if g.get('audience') == 'children' or 'cloudflareinsights' in head + body else ANALYTICS
-        head = head.rstrip()+'\n'+meta(title, v['description'], v['path'], image, schema, lang, share=shared(Path(v['thumb'].split('?')[0]).stem))+'\n'+APP+'\n'+edition_note(g, v)+'\n'+SIGN+'\n'+counter
+        head = head.rstrip()+'\n'+meta(title, v['description'], v['path'], image, schema, lang, share=shared(Path(v['thumb'].split('?')[0]).stem))+'\n'+APP+'\n'+SOUND+'\n'+edition_note(g, v)+'\n'+SIGN+'\n'+counter
         path.write_text(head+'</head>'+body)
 
 def models():

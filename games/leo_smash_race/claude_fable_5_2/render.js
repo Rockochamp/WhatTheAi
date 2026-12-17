@@ -1,7 +1,7 @@
 // Draws the race: a road running into the screen, built from flat slices,
 // with toys, scenery and cars drawn as simple shapes that grow as they near.
-import { clamp, TAU } from "../../../js/fable/kit.js?v=1";
-import { SEG } from "./sim.js?v=1";
+import { clamp, TAU } from "../../../js/fable/kit.js?v=2";
+import { SEG } from "./sim.js?v=2";
 
 const ROAD = 2000, // half the road's width in world units
   CAM_H = 1000,

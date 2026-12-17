@@ -1,9 +1,9 @@
 // Page logic for Steve Jobs – Hammurabi (Claude Fable 5.2).
-import { clamp, prefs, dayKey, formatInt, runId, share } from "../../../js/fable/kit.js?v=1";
-import { RULES, fate, dailySeed, initialState, forecast, limits, resolve, advise, reign, mood, epithet, chronicle } from "./engine.js?v=1";
+import { clamp, prefs, dayKey, formatInt, runId, share } from "../../../js/fable/kit.js?v=2";
+import { RULES, fate, dailySeed, initialState, forecast, limits, resolve, advise, reign, mood, epithet, chronicle } from "./engine.js?v=2";
 import { Frieze } from "./frieze.js?v=1";
-import { Lyre } from "./audio.js?v=1";
-import { rankings, makeRecord, player, bindNameField } from "./records.js?v=10";
+import { Lyre } from "./audio.js?v=2";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=11";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("hm_fable_"),

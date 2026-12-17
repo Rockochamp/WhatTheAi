@@ -1,7 +1,7 @@
 // Leos Smash Racer — Claude Fable 5.2 edition. The race, without drawing.
 // A road that runs into the screen, toys to smash on it, seven rivals to
 // pass. Nothing can go wrong: crashing into things is the point.
-import { rng, clamp } from "../../../js/fable/kit.js?v=1";
+import { rng, clamp } from "../../../js/fable/kit.js?v=2";
 
 export const VERSION = "claude_fable_5_2";
 export const RULESET = 1;

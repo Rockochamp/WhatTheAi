@@ -2,7 +2,7 @@
 // plan (which toy, how many blocks, made of what), the wall going up block by
 // block, the pull on the sling, and what the smash was worth. And the film
 // of a shot with the light-speed sling, which is over before a block can move.
-import { prefs, runId, clamp, Sound } from "../../../js/fable/kit.js?v=1";
+import { prefs, runId, clamp, Sound } from "../../../js/fable/kit.js?v=2";
 import { Smash, loadPhysics, CHOICES, MATERIALS, COUNT, SLING, STAGE, DISTANCE, SOUND, HYPERSONIC, BLOCK, SHELL, MOVED, wallOf, wallStart, launchSpeed, pullFor, energyOf, flightPath, aimAt, toyOf, materialOf, clampAngle, poseOf } from "./sim.js?v=7";
 import { C, FATE, lightShot, lightSpeed, lightPull, lightEnergy, whereAt, filmOf, reachOf, reachTime } from "./light.js?v=3";
 import { LightSound, beats } from "./lightsound.js?v=1";

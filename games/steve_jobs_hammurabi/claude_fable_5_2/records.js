@@ -3,7 +3,7 @@
 // (js/rankings).
 import { createRankings, player, bindNameField } from "../../../js/rankings/rankings.js?v=6";
 import { BOARDS } from "../../../js/rankings/boards.js?v=5";
-import { RULESET, RULES } from "./engine.js?v=1";
+import { RULESET, RULES } from "./engine.js?v=2";
 
 export const BOARD = BOARDS["steve_jobs_hammurabi/claude_fable_5_2"];
 const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
