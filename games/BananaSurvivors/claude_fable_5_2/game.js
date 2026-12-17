@@ -1,9 +1,9 @@
 // Banana Survivors: Peel Out (Claude Fable 5.2). Page, input and HUD.
-import { clamp, prefs, formatInt, formatTime, runId, share } from "../../../js/fable/kit.js?v=1";
-import { Game, autopilot, STEP, UPGRADES, xpForLevel } from "./engine.js?v=1";
-import { Renderer } from "./renderer.js?v=1";
-import { Jukebox } from "./audio.js?v=1";
-import { rankings, makeRecord, player, bindNameField } from "./records.js?v=10";
+import { clamp, prefs, formatInt, formatTime, runId, share } from "../../../js/fable/kit.js?v=2";
+import { Game, autopilot, STEP, UPGRADES, xpForLevel } from "./engine.js?v=2";
+import { Renderer } from "./renderer.js?v=2";
+import { Jukebox } from "./audio.js?v=2";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=11";
 
 const $ = (id) => document.getElementById(id);
 const root = $("game"),

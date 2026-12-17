@@ -1,7 +1,7 @@
 // Banana Survivors — Claude Fable 5.2 edition: "Peel Out".
 // Nobody gets shot. You throw peels, monkeys slip, and a slipping monkey
 // bowls over the monkeys behind it. Deterministic: one seed, fixed steps.
-import { rng, clamp } from "../../../js/fable/kit.js?v=1";
+import { rng, clamp } from "../../../js/fable/kit.js?v=2";
 
 export const VERSION = "claude_fable_5_2";
 export const RULESET = 1;

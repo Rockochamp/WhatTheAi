@@ -1,7 +1,7 @@
 // "Slipstream": an original, fully synthesised score in F-sharp minor at
 // 116 BPM. Layers join as the run climbs, grazes play notes from the scale,
 // and warping pulls the whole mix under water.
-import { Sound, Sequencer, midi, clamp } from "../../../js/fable/kit.js?v=1";
+import { Sound, Sequencer, midi, clamp } from "../../../js/fable/kit.js?v=2";
 
 // Bass note and chord tones for each one-bar chord: F#m9, C#m7/E, Dmaj9, Bm11.
 const CHORDS = [

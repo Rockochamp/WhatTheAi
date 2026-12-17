@@ -13,7 +13,7 @@
 // Weighted towards what a phone's small loudspeaker can give, which is next
 // to nothing below 200 Hz: every thump has something above that to be heard
 // by.
-import { Sound, Sequencer, midi } from "../../../js/fable/kit.js?v=1";
+import { Sound, Sequencer, midi } from "../../../js/fable/kit.js?v=2";
 
 const rand = (lo, hi) => lo + Math.random() * (hi - lo);
 

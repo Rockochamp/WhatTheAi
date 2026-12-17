@@ -1,5 +1,5 @@
 // AGI Probability Barometer (Claude Fable 5.2): the dial and the readings.
-import { prefs } from "../../../js/fable/kit.js?v=1";
+import { prefs } from "../../../js/fable/kit.js?v=2";
 import { SNAPSHOT, TIMEOUT_MS, ZONES, countListings, readLabs, combined, zoneFor, needleAngle, percent, addReading, isFresh, sparkPoints, dropIndex } from "./core.js?v=1";
 
 const $ = (id) => document.getElementById(id);

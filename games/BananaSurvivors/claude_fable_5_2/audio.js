@@ -1,5 +1,5 @@
 // A bouncy marimba tune and a box of cartoon noises, all synthesised.
-import { Sound, Sequencer, midi } from "../../../js/fable/kit.js?v=1";
+import { Sound, Sequencer, midi } from "../../../js/fable/kit.js?v=2";
 
 const CHORDS = [[48, 60, 64, 67], [53, 60, 65, 69], [55, 59, 62, 67], [48, 60, 64, 67], [45, 60, 64, 69], [53, 60, 65, 69], [55, 62, 65, 71], [48, 60, 64, 72]];
 const TUNE = [0, 2, 1, 3, 2, 1, 3, 2, 0, 1, 3, 1, 2, 3, 1, 0];

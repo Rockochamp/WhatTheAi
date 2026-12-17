@@ -2,7 +2,7 @@
 // Ten dark places. A lion cub with a small flame walks through each one,
 // gathers fireflies, lights every lantern and leaves through a gate. His
 // fire has changed by the time he arrives at the next. Nothing can hurt him.
-import { rng, clamp } from "../../../js/fable/kit.js?v=1";
+import { rng, clamp } from "../../../js/fable/kit.js?v=2";
 
 export const VERSION = "claude_fable_5_2";
 export const RULESET = 1;

@@ -1,5 +1,5 @@
 // Crazy Clicker (Claude Fable 5.2): stage, sound and the tricks.
-import { clamp, prefs, formatInt, runId, share, Sound, TAU } from "../../../js/fable/kit.js?v=1";
+import { clamp, prefs, formatInt, runId, share, Sound, TAU } from "../../../js/fable/kit.js?v=2";
 import { Session, TOLERANCE_MS, GRACE_MAX, verdict } from "./engine.js?v=1";
 import { rankings, makeRecord, player, bindNameField } from "./records.js?v=10";
 

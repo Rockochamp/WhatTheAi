@@ -34,6 +34,17 @@ A game is better without a browser's bars around it. How it gets rid of them dep
 
 The app's pictures are drawn by `node scripts/app-icons.cjs` from the wizard's vector original in `images/app/` (Twemoji, CC BY 4.0). An app on an iPhone's Home Screen keeps a storage of its own, so the name and the results in the browser stay in the browser; the About page says so. No page pushes the offer to install: a browser that would show a bar for it is asked not to (`beforeinstallprompt`), and the offer stays in its menu.
 
+## Sound that comes back
+
+An iPhone takes a page's sound away when the page is left for another app, the lock screen or a call, and does not reliably give it back: Web Audio there has a state of its own, "interrupted", that an edition asking "is it suspended?" never resumes; a context can say it is running while its clock stands still; and a resume asked for at the moment of coming back may never be answered. Which of these happens differs from one version of iOS to the next. So every edition has `js/common/sound.js` in its head, an ordinary script that is there before the edition's own and looks after every AudioContext the page makes, whoever wrote the page:
+
+- **What the page wants is kept.** A context the page suspends while it is in front is a sound switch and is left alone. One that was running, or that the page suspended only because it was being left, should run again.
+- **Coming back** resumes it, whatever its state is called, and asks a few more times.
+- **The next tap** starts what still does not run: suspended as the finger goes down, resumed as it is lifted, because some versions of iOS do not resume what was not suspended first, and only a finger being lifted counts as the visitor's wish there. On an iPhone or iPad a context that says it is running after coming back, without a finger having started it, is stopped and started the same way, once.
+- **Once a second** while the page is in front: what should run and does not is asked again, and a context whose clock stands still is suspended and resumed.
+
+`?soundcheck` at the end of an edition's address shows what the script sees: the state of each context, whether its clock moves, and the last things done about it. The editions built on the shared kit (`js/fable/kit.js`) also resume a context whatever its state is called. Tests: `node --test tests/sound_keeper.test.mjs`, with a page and a context that do what an iPhone does.
+
 ## What the pages show of a game
 
 - **Pictures that move.** A tile, a card of the pile and a picture in a guide's list of versions show three seconds of that edition being played (`js/moving.js`, recordings in `images/clips/`): while pointed at or reached with the keyboard, on the card in front of the pile when the page opens, and on a touch screen on the picture nearest the middle once scrolling stops. Never more than one at a time, and not at all for a visitor who asked for less movement or less data.

@@ -1,9 +1,9 @@
 // Page lifecycle, input and instruments for Cosmic Dodge (Claude Fable 5.2).
-import { clamp, prefs, dayKey, formatInt, formatTime, runId, share } from "../../../js/fable/kit.js?v=1";
-import { Run, autopilot, STEP, fieldWidth, dailySeed } from "./engine.js?v=1";
-import { Renderer } from "./renderer.js?v=1";
-import { Score } from "./audio.js?v=1";
-import { rankings, makeRecord, player, bindNameField } from "./records.js?v=10";
+import { clamp, prefs, dayKey, formatInt, formatTime, runId, share } from "../../../js/fable/kit.js?v=2";
+import { Run, autopilot, STEP, fieldWidth, dailySeed } from "./engine.js?v=2";
+import { Renderer } from "./renderer.js?v=2";
+import { Score } from "./audio.js?v=2";
+import { rankings, makeRecord, player, bindNameField } from "./records.js?v=11";
 
 const $ = (id) => document.getElementById(id);
 const game = $("game"),

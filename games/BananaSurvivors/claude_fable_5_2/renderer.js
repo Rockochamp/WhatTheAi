@@ -1,7 +1,7 @@
 // Canvas drawing for Peel Out. Everything is a few arcs and curves: a
 // cartoon, not a painting, so two hundred tumbling monkeys stay cheap.
-import { clamp, rng, TAU } from "../../../js/fable/kit.js?v=1";
-import { ARENA } from "./engine.js?v=1";
+import { clamp, rng, TAU } from "../../../js/fable/kit.js?v=2";
+import { ARENA } from "./engine.js?v=2";
 
 const COAT = {
   monkey: ["#8a5a33", "#ecc8a0"],

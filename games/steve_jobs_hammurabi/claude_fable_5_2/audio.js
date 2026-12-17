@@ -1,6 +1,6 @@
 // A small lyre, synthesised: plucked notes in a D mode with a flattened
 // second, a slow wandering melody and a drone underneath.
-import { Sound, Sequencer, midi } from "../../../js/fable/kit.js?v=1";
+import { Sound, Sequencer, midi } from "../../../js/fable/kit.js?v=2";
 
 const SCALE = [62, 63, 66, 67, 69, 70, 72, 74, 75, 78];
 const MELODY = [0, -1, 4, -1, 3, 2, 1, -1, 0, -1, 2, 3, 4, -1, 6, 5, 4, -1, 3, -1, 2, 1, 0, -1, 4, -1, 5, 7, 6, 4, 3, -1];

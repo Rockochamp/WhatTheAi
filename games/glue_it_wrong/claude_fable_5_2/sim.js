@@ -4,7 +4,7 @@
 // helicopter, under the belly a pogo bike, and on the front, last, a real
 // motorcycle. Nothing can go wrong: every ride ends by itself, and so does a
 // run nobody touches.
-import { clamp } from "../../../js/fable/kit.js?v=1";
+import { clamp } from "../../../js/fable/kit.js?v=2";
 
 export const VERSION = "claude_fable_5_2";
 export const RULESET = 1;

@@ -1,7 +1,7 @@
 // Cosmic Dodge — Claude Fable 5.2 edition.
 // Deterministic simulation: same seed + same inputs = same run. The page
 // advances it in fixed 1/120 s steps, so it plays the same on any display.
-import { clamp, rng, hashString } from "../../../js/fable/kit.js?v=1";
+import { clamp, rng, hashString } from "../../../js/fable/kit.js?v=2";
 
 export const VERSION = "claude_fable_5_2";
 export const RULESET = 1;

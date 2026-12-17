@@ -2,7 +2,7 @@
 // The economy matches the site's earlier editions number for number. What is
 // new: a reign's luck is drawn up front as a "fate", so the same fate can be
 // ruled twice (by you and by the scribe) and shared by every player in a day.
-import { rng, hashString, clamp } from "../../../js/fable/kit.js?v=1";
+import { rng, hashString, clamp } from "../../../js/fable/kit.js?v=2";
 
 export const VERSION = "claude_fable_5_2";
 export const RULESET = 1;

@@ -1,8 +1,8 @@
 // Glue It Wrong — Claude Fable 5.2 edition. Everything that is drawn: the toy
 // motorcycle in its four shapes, the workbench and Leo's playroom. All of it
 // is canvas paths; there are no picture files.
-import { clamp, lerp, TAU, rng } from "../../../js/fable/kit.js?v=1";
-import { SPOTS, BUILDS, GLUE, PHASE, IMPATIENT, glueToys } from "./sim.js?v=3";
+import { clamp, lerp, TAU, rng } from "../../../js/fable/kit.js?v=2";
+import { SPOTS, BUILDS, GLUE, PHASE, IMPATIENT, glueToys } from "./sim.js?v=4";
 
 const INK = "#1c2340",
   BLOCKS = ["#ff5a4d", "#ffd23b", "#3d7bff", "#4fd06a", "#ff9a3d", "#b46bff"],

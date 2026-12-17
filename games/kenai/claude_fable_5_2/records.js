@@ -3,7 +3,7 @@
 // (js/rankings).
 import { createRankings, player, bindNameField } from "../../../js/rankings/rankings.js?v=6";
 import { BOARDS } from "../../../js/rankings/boards.js?v=5";
-import { RULESET, MAX_AGE } from "./life.js?v=1";
+import { RULESET, MAX_AGE } from "./life.js?v=2";
 import { AMBITIONS } from "./story.js?v=1";
 
 export const BOARD = BOARDS["kenai/claude_fable_5_2"];

@@ -1,10 +1,10 @@
 // Leos Smash Racer — Claude Fable 5.2 edition. The page around the race:
 // garage, colour cube, big buttons, sounds, and the board at the end.
-import { prefs, formatInt, runId, clamp, rng, TAU, Sound } from "../../../js/fable/kit.js?v=1";
-import { Race, CARS, TRACKS, STEP, driver } from "./sim.js?v=1";
-import { Renderer } from "./render.js?v=1";
+import { prefs, formatInt, runId, clamp, rng, TAU, Sound } from "../../../js/fable/kit.js?v=2";
+import { Race, CARS, TRACKS, STEP, driver } from "./sim.js?v=2";
+import { Renderer } from "./render.js?v=2";
 import { scramble, turn, isSolved, solve } from "./cube.js?v=1";
-import { rankings, rules, makeRecord, player, pickedName } from "./records.js?v=10";
+import { rankings, rules, makeRecord, player, pickedName } from "./records.js?v=11";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("leoRacerFable.");
