@@ -1,0 +1,795 @@
+/* Ari the Boxer — Claude Fable 5.2 edition.
+   The picture is the ring. What is written over it is set the way a fight bill
+   is: one tall poster face (Anton) in bill yellow with a black shadow knocked a
+   little out of register, and for everything that is a sentence a plain one
+   (Hanken Grotesk). Yellow, black, the red of a glove; the blue is the ring's. */
+@font-face {
+  font-family: "Anton";
+  src: url("/fonts/anton-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("/fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  --night: #060818;
+  --bill: #ffd21f;
+  --glove: #e8262d;
+  --ink: #000;
+  --chalk: #fff;
+  --poster: "Anton", "Haettenschweiler", "Arial Narrow Bold", "Arial Narrow", sans-serif;
+  --plain: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* the shadow a second colour leaves when the sheet went through the press a little off */
+  --off: 0.045em 0.05em 0 var(--ink);
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--night);
+  color: var(--chalk);
+  font: 16px/1.45 var(--plain);
+  -webkit-text-size-adjust: 100%;
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+[hidden] {
+  display: none !important;
+}
+:focus-visible {
+  outline: 3px solid var(--chalk);
+  outline-offset: 3px;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.game {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+/* while he boxes, a tap is a punch and nothing else: no scrolling, no zooming, no menu */
+.game[data-state="bout"] {
+  touch-action: none;
+  cursor: crosshair;
+}
+#stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+/* the flash of something blowing up */
+.glare {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 38%, #fff 0, #ffe9b0 38%, rgba(255, 190, 90, 0) 78%);
+  opacity: 0;
+  pointer-events: none;
+}
+.glare.go {
+  animation: glare 0.42s ease-out;
+}
+@keyframes glare {
+  0% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------------- the top bar */
+.bar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.bar > * {
+  pointer-events: auto;
+}
+.bar nav {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+.chip {
+  min-height: 40px;
+  padding: 0 13px;
+  border: 2px solid var(--chalk);
+  border-radius: 0;
+  background: rgba(6, 8, 24, 0.72);
+  font-weight: 650;
+  font-size: 14px;
+}
+.chip.icon {
+  width: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.chip svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.chip svg path:first-child {
+  fill: currentColor;
+}
+#btn-quit svg path:first-child {
+  fill: none;
+}
+#btn-sound[aria-pressed="true"] .off,
+#btn-sound[aria-pressed="false"] .on {
+  display: none;
+}
+@media (hover: hover) {
+  .chip:hover {
+    background: var(--chalk);
+    color: var(--ink);
+  }
+}
+/* a narrow phone has no room for all of it beside the site's sign: the rankings are also on the start screen and under a result */
+@media (max-width: 379px) {
+  #btn-ranks {
+    display: none;
+  }
+}
+/* in a bout only the way out stays, and the sound; the sheet with a result has its own way to the rankings */
+.game[data-state="bout"] #btn-ranks,
+.game[data-state="bout"] #btn-lang,
+.game[data-state="result"] #btn-ranks {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- the start */
+.start,
+.result {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  padding: calc(max(10px, env(safe-area-inset-top)) + 60px) 0 0;
+  pointer-events: none;
+}
+.start > *,
+.result > * {
+  pointer-events: auto;
+}
+.title {
+  margin: 0 0 0 max(16px, env(safe-area-inset-left));
+  font: 400 clamp(46px, 15.2vw, 92px) / 0.9 var(--poster);
+  text-transform: uppercase;
+  color: var(--bill);
+  text-shadow: var(--off);
+  rotate: -4deg;
+  transform-origin: 0 100%;
+  pointer-events: none;
+  /* two lines, as a bill sets a name: the first as large as the sheet allows */
+  display: grid;
+  justify-items: start;
+}
+.title span:first-child {
+  font-size: 2.05em;
+  line-height: 0.82;
+  letter-spacing: 0.01em;
+}
+/* the ring shows between the name and the bill */
+.start::after {
+  content: "";
+  order: 1;
+  flex: 1 0 clamp(150px, 29vh, 420px);
+}
+.bill {
+  order: 2;
+  flex: none;
+  width: 100%;
+  padding: 0 0 max(14px, env(safe-area-inset-bottom));
+}
+.bill > :not(.shortlist):not(.credit) {
+  margin-left: max(16px, env(safe-area-inset-left));
+  margin-right: max(16px, env(safe-area-inset-right));
+}
+.lede {
+  margin-top: 0;
+  margin-bottom: 8px;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.25;
+  text-shadow: 0 1px 0 var(--ink), 0 0 12px rgba(0, 0, 0, 0.8);
+  text-wrap: balance;
+}
+/* tonight's five: the rounds are a real one-to-five, so they are numbered */
+.card {
+  list-style: none;
+  padding: 0;
+  margin-top: 0;
+  margin-bottom: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.card button {
+  display: flex;
+  align-items: stretch;
+  min-height: 38px;
+  padding: 0;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--bill);
+  color: var(--ink);
+  font: 400 17px/1 var(--poster);
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+.card button b {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  background: var(--ink);
+  color: var(--bill);
+  font-weight: 400;
+}
+.card button span {
+  align-self: center;
+  padding: 0 9px 0 8px;
+}
+.card button[aria-pressed="true"] {
+  background: var(--chalk);
+  box-shadow: 3px 3px 0 var(--glove);
+}
+.go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.primary {
+  min-height: 58px;
+  padding: 2px 28px 0;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: var(--bill);
+  color: var(--ink);
+  font: 400 30px/1 var(--poster);
+  text-transform: uppercase;
+  letter-spacing: 0.015em;
+  box-shadow: 5px 5px 0 var(--ink);
+}
+.primary:active {
+  translate: 3px 3px;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+@media (hover: hover) {
+  .primary:hover {
+    background: var(--chalk);
+  }
+}
+.plain {
+  min-height: 44px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font-weight: 650;
+  font-size: 15px;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  text-shadow: 0 1px 0 var(--ink), 0 0 10px rgba(0, 0, 0, 0.9);
+}
+.bill > .primary {
+  display: block;
+  margin-bottom: 4px;
+}
+.fine {
+  max-width: 46ch;
+  margin-top: 4px;
+  margin-bottom: 14px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.86);
+  text-shadow: 0 1px 0 var(--ink), 0 0 10px rgba(0, 0, 0, 0.9);
+  text-wrap: pretty;
+}
+.shortlist {
+  width: min(420px, calc(100% - 2 * max(12px, env(safe-area-inset-left))));
+  margin: 0 max(12px, env(safe-area-inset-left));
+  --rows: 3;
+}
+.shortlist:not(:defined) {
+  display: none;
+}
+.credit {
+  margin: 12px max(16px, env(safe-area-inset-left)) 0;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.7);
+}
+/* under the bill the hall is dark, so that what is written there can be read */
+.start::before {
+  content: "";
+  position: fixed;
+  inset: auto 0 0;
+  height: 62%;
+  background: linear-gradient(to top, rgba(4, 6, 20, 0.96) 0, rgba(4, 6, 20, 0.9) 48%, rgba(4, 6, 20, 0) 100%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* ------------------------------------------------------------------ a bout */
+.hud {
+  position: absolute;
+  z-index: 4;
+  inset: calc(max(10px, env(safe-area-inset-top)) + 52px) max(12px, env(safe-area-inset-right)) auto max(12px, env(safe-area-inset-left));
+  pointer-events: none;
+  text-shadow: 0 2px 0 var(--ink), 0 0 14px rgba(0, 0, 0, 0.75);
+}
+.toyline {
+  margin: 0 0 3px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.toyline b {
+  font: 400 clamp(24px, 6.6vw, 34px) / 1 var(--poster);
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+.toyline span {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* what is left of the toy: a bar that empties from the right, with a mark for each time it gets worse */
+.health {
+  position: relative;
+  height: 18px;
+  border: 3px solid var(--chalk);
+  background: rgba(6, 8, 24, 0.7);
+  transform: skewX(-14deg);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.health > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  background: var(--bill);
+  transform-origin: 0 50%;
+}
+.health.low > i {
+  background: var(--glove);
+}
+.marks {
+  position: absolute;
+  inset: 0;
+}
+.marks i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(0, 0, 0, 0.5);
+}
+.marks i:nth-child(1) { left: 13%; }
+.marks i:nth-child(2) { left: 28%; }
+.marks i:nth-child(3) { left: 43%; }
+.marks i:nth-child(4) { left: 58%; }
+.marks i:nth-child(5) { left: 72%; }
+.marks i:nth-child(6) { left: 86%; }
+.numbers {
+  margin-top: 8px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.numbers p {
+  margin: 0;
+  display: grid;
+}
+.numbers span {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.numbers strong {
+  font: 400 clamp(30px, 8.4vw, 44px) / 1 var(--poster);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+.numbers .bonus {
+  text-align: right;
+  color: var(--bill);
+}
+
+/* down in his corner: how many in a row, and how near his fists are to catching fire */
+.corner {
+  position: absolute;
+  z-index: 4;
+  inset: auto max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  pointer-events: none;
+  text-shadow: 0 2px 0 var(--ink), 0 0 14px rgba(0, 0, 0, 0.75);
+}
+.combo {
+  margin: 0 0 6px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--bill);
+  transform-origin: 0 100%;
+  rotate: -4deg;
+}
+.combo strong {
+  font: 400 clamp(54px, 15vw, 84px) / 0.85 var(--poster);
+  text-shadow: var(--off);
+}
+.combo span {
+  font: 400 24px/1 var(--poster);
+  text-transform: uppercase;
+  text-shadow: var(--off);
+}
+.combo.pop {
+  animation: pop 0.14s ease-out;
+}
+@keyframes pop {
+  0% {
+    scale: 1.22;
+  }
+  100% {
+    scale: 1;
+  }
+}
+.heat {
+  position: relative;
+  height: 12px;
+  border: 2px solid var(--chalk);
+  background: rgba(6, 8, 24, 0.7);
+}
+.heat > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  background: linear-gradient(90deg, var(--glove), var(--bill));
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+}
+.heat-word {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+.corner.burning .heat {
+  border-color: var(--bill);
+  box-shadow: 0 0 18px 2px rgba(255, 120, 20, 0.85);
+}
+.corner.burning .heat-word {
+  color: var(--bill);
+}
+
+/* the words that are stamped across the ring: Round 1, Fight!, K.O. */
+.banner {
+  position: absolute;
+  z-index: 4;
+  inset: 31% 0 auto;
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+  pointer-events: none;
+  rotate: -5deg;
+}
+.banner b {
+  font: 400 clamp(72px, 24vw, 190px) / 0.9 var(--poster);
+  text-transform: uppercase;
+  color: var(--bill);
+  text-shadow: var(--off);
+  letter-spacing: 0.01em;
+}
+.banner.red b {
+  color: var(--glove);
+  text-shadow: 0.045em 0.05em 0 var(--chalk);
+}
+.banner span {
+  font: 400 clamp(26px, 7.6vw, 54px) / 1 var(--poster);
+  text-transform: uppercase;
+  text-shadow: 0.05em 0.06em 0 var(--ink);
+}
+.banner.stamp {
+  animation: stamp 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+@keyframes stamp {
+  0% {
+    scale: 1.9;
+    opacity: 0;
+  }
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+.hint {
+  position: absolute;
+  z-index: 4;
+  inset: auto 12px calc(max(12px, env(safe-area-inset-bottom)) + 72px);
+  margin: 0;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 700;
+  text-shadow: 0 2px 0 var(--ink), 0 0 14px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+.wait {
+  position: absolute;
+  inset: 46% 0 auto;
+  margin: 0;
+  text-align: center;
+  font-weight: 650;
+}
+
+/* -------------------------------------------------------------- the result */
+.result::after {
+  content: "";
+  order: -1;
+  flex: 1 0 clamp(84px, 18vh, 320px);
+}
+/* a yellow sheet, as the bill for the next fight would be printed on */
+.result {
+  --pad: max(18px, env(safe-area-inset-left));
+}
+.result > * {
+  margin: 0;
+  padding-left: var(--pad);
+  padding-right: var(--pad);
+  background: var(--bill);
+  color: var(--ink);
+}
+.result h2 {
+  padding-top: 16px;
+  border-top: 6px double var(--ink);
+  font: 400 clamp(26px, 7.4vw, 40px) / 1 var(--poster);
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+.total {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-top: 2px;
+}
+.total strong {
+  font: 400 clamp(68px, 21vw, 120px) / 0.95 var(--poster);
+  font-variant-numeric: tabular-nums;
+}
+.total span {
+  font: 400 clamp(22px, 6vw, 32px) / 1 var(--poster);
+  text-transform: uppercase;
+}
+.rounds {
+  display: block;
+  padding-top: 4px;
+  padding-bottom: 8px;
+}
+.rounds tbody {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 0 12px;
+  max-width: 430px;
+  border-top: 2px solid var(--ink);
+}
+.rounds tr {
+  display: contents;
+}
+.rounds th,
+.rounds td {
+  padding: 5px 0 4px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.28);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rounds th {
+  font-weight: 800;
+  padding-right: 2px;
+}
+.rounds td:nth-child(3),
+.rounds td:nth-child(4) {
+  text-align: right;
+}
+.rounds td:nth-child(4) {
+  font-weight: 800;
+}
+.facts,
+.status {
+  /* lines of a length to read, on a sheet of any width */
+  padding-right: max(var(--pad), calc(100% - 50ch - var(--pad)));
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.status {
+  padding-top: 6px;
+  min-height: 2.9em;
+  font-weight: 800;
+}
+.result .go {
+  padding-top: 8px;
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+}
+.result .primary {
+  background: var(--ink);
+  color: var(--bill);
+  box-shadow: 5px 5px 0 var(--glove);
+}
+.result .plain {
+  text-shadow: none;
+}
+.result :focus-visible {
+  outline-color: var(--ink);
+}
+@media (hover: hover) {
+  .result .primary:hover {
+    background: var(--glove);
+    color: var(--chalk);
+  }
+}
+
+/* -------------------------------------------------- a screen that lies flat */
+@media (min-aspect-ratio: 1/1) and (min-width: 700px) {
+  /* the name and the bill stand in a column on the left, the ring has the rest */
+  .start,
+  .result {
+    inset: 0 auto 0 0;
+    width: min(46vw, 500px);
+    padding-left: max(8px, env(safe-area-inset-left));
+  }
+  .title {
+    font-size: clamp(40px, 5.6vw, 84px);
+    margin-top: 6px;
+  }
+  .start::after {
+    flex-basis: 12px;
+  }
+  .start::before {
+    inset: 0 auto 0 0;
+    width: min(60vw, 660px);
+    height: auto;
+    background: linear-gradient(to right, rgba(4, 6, 20, 0.94) 0, rgba(4, 6, 20, 0.86) 55%, rgba(4, 6, 20, 0) 100%);
+  }
+  .shortlist {
+    --rows: 5;
+  }
+  .result::after {
+    flex-basis: 8px;
+  }
+  .result > :not(.go) {
+    margin-right: 0;
+  }
+  /* in the row of the bar, between the site's sign and the buttons: in the middle where that leaves room */
+  .hud {
+    left: max(232px, 50% - 280px);
+    right: max(118px, 50% - 280px);
+    top: max(12px, env(safe-area-inset-top));
+  }
+  .corner {
+    right: auto;
+    width: min(360px, 34vw);
+  }
+  .banner {
+    inset-block-start: 24%;
+  }
+  .banner b {
+    font-size: clamp(90px, 17vh, 200px);
+  }
+  .hint {
+    inset-inline: 30%;
+  }
+}
+/* from this width the sign also names the model, and is that much longer */
+@media (min-aspect-ratio: 1/1) and (min-width: 1101px) {
+  .hud {
+    left: max(332px, 50% - 280px);
+    right: max(332px, 50% - 280px);
+  }
+}
+/* a phone held sideways: little height, so everything is smaller */
+@media (max-height: 480px) {
+  .title {
+    font-size: 30px;
+  }
+  .lede,
+  .fine {
+    display: none;
+  }
+  .primary {
+    min-height: 46px;
+    font-size: 24px;
+  }
+  .numbers strong {
+    font-size: 26px;
+  }
+  .combo strong {
+    font-size: 44px;
+  }
+  /* the sheet with the result has to fit under the bar */
+  .result {
+    padding-top: calc(max(8px, env(safe-area-inset-top)) + 50px);
+  }
+  .result h2 {
+    padding-top: 8px;
+    font-size: 22px;
+  }
+  .total strong {
+    font-size: 44px;
+  }
+  .total span {
+    font-size: 20px;
+  }
+  .rounds {
+    padding-bottom: 4px;
+  }
+  .rounds th,
+  .rounds td {
+    padding: 2px 0 1px;
+    font-size: 14px;
+  }
+  .facts {
+    display: none;
+  }
+  .status {
+    min-height: 1.4em;
+    padding-top: 2px;
+  }
+  .result .go {
+    padding-top: 4px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner.stamp,
+  .combo.pop,
+  .glare.go {
+    animation: none;
+  }
+}

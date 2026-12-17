@@ -21,6 +21,11 @@
 // and when the three seconds begin), record it, and look at the result. A
 // game can end badly in three seconds; record it again or move `from`.
 //
+// An edition that is too heavy to draw at speed without a graphics card can
+// be filmed picture by picture instead (`film` in its recipe): the page's
+// clock is held and moved on by a 24th of a second for each picture, so the
+// clip shows the page as a machine that keeps up with it shows it.
+//
 // Needs Playwright with Chromium and ffmpeg. The pages are served from this
 // folder. An edition that loads a font or a library from another site gets
 // it from there, so that it looks the way visitors see it; nothing else is
@@ -44,6 +49,7 @@ const mirrored = (url) => path.join(MIRROR, url.hostname, decodeURIComponent(url
 const VIEW = 720;
 const SIZE = 360;
 const SECONDS = 3;
+const FPS = 24;
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".ico": "image/x-icon", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".wav": "audio/wav", ".m4a": "audio/mp4" }; // prettier-ignore
 
 const baseName = (file) => path.basename(file.split("?")[0]).replace(/\.\w+$/, "");
@@ -157,6 +163,17 @@ const sling = ({ hurry = " ", aim = "ArrowLeft", fire = " ", shown = 350, harder
     await wait(Math.max(0, ms + tail - (Date.now() - began)));
   };
 
+/** For a film: a key pressed in a steady beat. Called before each picture with the time since the start, in milliseconds. */
+const beat = ({ key = " ", every = 90 } = {}) => {
+  let next = 0;
+  return async (page, ms) => {
+    if (ms < next - every) next = 0; // a new film
+    if (ms < next) return;
+    next = Math.max(next + every, ms);
+    await page.keyboard.press(key);
+  };
+};
+
 /** Presses whichever of these buttons is there. */
 const any = (...names) => async (page) => {
   for (const name of names) {
@@ -170,6 +187,7 @@ const any = (...names) => async (page) => {
  *   start  what is pressed to get from the page as it opens into the game
  *   play   what happens then (see above)
  *   from   how many seconds of play pass before the three seconds begin
+ *   film   in place of `play`, for a page filmed picture by picture: what is done before each picture (see `beat`)
  */
 const RECIPES = {
   /* Cosmic Dodge */
@@ -209,6 +227,12 @@ const RECIPES = {
   // go. The three seconds are the pull, the throw, the moment it meets the wall (which the game shows slowly) and the
   // wall flying apart.
   "smasher-fable": { start: [press("#btn-build")], play: sling({ harder: 10, shown: 800, tail: 1200 }), from: 7, density: 0.5 },
+  /* Ari the Boxer */
+  // The racer drops onto the lift, the bell rings a good two seconds after the start, and from then on every press
+  // of the space bar is a punch with the next fist. The three seconds are the racer's last ones: wheels come off,
+  // it burns and it blows up. A ring with shadows and glow is too much to draw at speed without a graphics card,
+  // so it is filmed picture by picture.
+  "ari-the-boxer-fable": { start: [press("#btn-start")], film: beat({ key: " ", every: 85 }), from: 3.3 },
   /* The apps: looked over, as a reader would */
   // Yes! I Said It. by Claude has a room of sample statements for a visitor who is not on whatthe.ai. The other
   // two boards are empty off the site, so they keep their still pictures.
@@ -221,12 +245,9 @@ const RECIPES = {
 
 /* --------------------------------------------------------------- the work */
 
-async function record(browser, version, recipe, work) {
-  const name = baseName(version.thumb);
-  // `density` below 1 draws the page with fewer pixels on the same layout, for an edition that is heavy to draw.
-  const side = Math.round(VIEW * (recipe.density ?? 1));
-  const context = await browser.newContext({ viewport: { width: VIEW, height: VIEW }, deviceScaleFactor: recipe.density ?? 1, recordVideo: { dir: work, size: { width: side, height: side } } });
-  await context.route("**/*", async (route) => {
+/** The pages come from this folder; what an edition fetches from another site comes from there, or from the mirror. */
+function serve(context) {
+  return context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.hostname.endsWith("cloudflareinsights.com")) return route.abort(); // a recording is not a visit
     if (url.origin !== ORIGIN) {
@@ -239,6 +260,17 @@ async function record(browser, version, recipe, work) {
     if (!file.startsWith(ROOT) || !existsSync(file)) return route.fulfill({ status: 404, body: "" });
     return route.fulfill({ body: readFileSync(file), contentType: TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream" });
   });
+}
+
+const ENCODE = ["-an", "-c:v", "libx264", "-profile:v", "main", "-pix_fmt", "yuv420p", "-crf", "31", "-preset", "veryslow", "-movflags", "+faststart"];
+
+async function record(browser, version, recipe, work) {
+  if (recipe.film) return film(browser, version, recipe, work);
+  const name = baseName(version.thumb);
+  // `density` below 1 draws the page with fewer pixels on the same layout, for an edition that is heavy to draw.
+  const side = Math.round(VIEW * (recipe.density ?? 1));
+  const context = await browser.newContext({ viewport: { width: VIEW, height: VIEW }, deviceScaleFactor: recipe.density ?? 1, recordVideo: { dir: work, size: { width: side, height: side } } });
+  await serve(context);
   const page = await context.newPage();
   const opened = Date.now();
   await page.goto(ORIGIN + version.path, { waitUntil: "load" });
@@ -255,8 +287,40 @@ async function record(browser, version, recipe, work) {
   const from = (playing - opened) / 1000 + recipe.from;
   mkdirSync(OUT, { recursive: true });
   const target = path.join(OUT, `${name}.mp4`);
-  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", source, "-ss", from.toFixed(2), "-t", String(SECONDS), "-an",
-    "-vf", `fps=24,scale=${SIZE}:${SIZE}:flags=lanczos`, "-c:v", "libx264", "-profile:v", "main", "-pix_fmt", "yuv420p", "-crf", "31", "-preset", "veryslow", "-movflags", "+faststart", target]); // prettier-ignore
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", source, "-ss", from.toFixed(2), "-t", String(SECONDS), "-vf", `fps=${FPS},scale=${SIZE}:${SIZE}:flags=lanczos`, ...ENCODE, target]);
+  return target;
+}
+
+/**
+ * Films an edition picture by picture. The page's clock is in our hands (Playwright's): nothing in the page moves
+ * until it is moved on, by a 24th of a second for each picture, and what the recipe's `film` does before a picture
+ * (a key, a click) happens at that moment of the page's time. However long a picture takes to draw, the clip runs
+ * at the page's own speed.
+ */
+async function film(browser, version, recipe, work) {
+  const name = baseName(version.thumb), frames = path.join(work, name);
+  mkdirSync(frames, { recursive: true });
+  const context = await browser.newContext({ viewport: { width: VIEW, height: VIEW }, deviceScaleFactor: recipe.density ?? 1 });
+  await serve(context);
+  const page = await context.newPage();
+  await page.clock.install();
+  await page.goto(ORIGIN + version.path, { waitUntil: "load" });
+  await page.clock.pauseAt(new Date(Date.now() + 10 * 60_000)); // until here the clock ran by itself; now it is held
+  await page.clock.runFor(1500);
+  for (const step of recipe.start) {
+    await step(page);
+    await page.clock.runFor(500);
+  }
+  const before = Math.round(recipe.from * FPS), kept = SECONDS * FPS;
+  for (let i = 0; i < before + kept; i++) {
+    await recipe.film(page, (i * 1000) / FPS);
+    await page.clock.runFor(Math.round(((i + 1) * 1000) / FPS) - Math.round((i * 1000) / FPS));
+    if (i >= before) await page.screenshot({ path: path.join(frames, `${String(i - before).padStart(3, "0")}.png`) });
+  }
+  await context.close();
+  mkdirSync(OUT, { recursive: true });
+  const target = path.join(OUT, `${name}.mp4`);
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(FPS), "-i", path.join(frames, "%03d.png"), "-vf", `scale=${SIZE}:${SIZE}:flags=lanczos`, ...ENCODE, target]);
   return target;
 }
 

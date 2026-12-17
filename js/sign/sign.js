@@ -34,7 +34,7 @@ import { createDevice, dayKey, nextVersion, pathOf, readsVersion } from "../comm
 import { count, screenOf, visitOf } from "../common/count.js?v=2";
 import { TOLD_SHEET, fill, filling, namesIPhone, unfill, watchFilling, wayToFill } from "../common/screen.js?v=1";
 import { dareLink, dareOf, dareable, readDare, standing, targetOf } from "../common/dare.js?v=1";
-import { BOARDS } from "../rankings/boards.js?v=4";
+import { BOARDS } from "../rankings/boards.js?v=5";
 import { orderOf, resultOf } from "../rankings/result.js?v=1";
 import { BODY, DISPLAY, KEPT_INSIDE, inkOn, theme, wantFonts } from "../rankings/panel.js?v=4";
 

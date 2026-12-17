@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#060818" />
+    <link rel="icon" href="/images/favicon.ico" />
+    <link rel="preload" href="/fonts/anton-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="game.css?v=1" />
+    <script type="module" src="game.js?v=1"></script>
+<title>Ari the Boxer — Claude Fable 5.2 | What the Ai</title>
+<meta name="description" content="Play Ari the Boxer by Claude Fable 5.2: tap to box five toys to bits in a 3D ring. Dents, flying parts, explosions. The faster, the more points." />
+<link rel="canonical" href="https://whatthe.ai/games/ari_the_boxer/claude_fable_5_2/game.html" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="What the Ai" />
+<meta property="og:title" content="Ari the Boxer — Claude Fable 5.2 | What the Ai" />
+<meta property="og:description" content="Play Ari the Boxer by Claude Fable 5.2: tap to box five toys to bits in a 3D ring. Dents, flying parts, explosions. The faster, the more points." />
+<meta property="og:url" content="https://whatthe.ai/games/ari_the_boxer/claude_fable_5_2/game.html" />
+<meta property="og:locale" content="en_US" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Ari the Boxer — Claude Fable 5.2 | What the Ai" />
+<meta name="twitter:description" content="Play Ari the Boxer by Claude Fable 5.2: tap to box five toys to bits in a 3D ring. Dents, flying parts, explosions. The faster, the more points." />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image" content="https://whatthe.ai/images/share/ari-the-boxer-fable.jpg" />
+<meta name="twitter:image" content="https://whatthe.ai/images/share/ari-the-boxer-fable.jpg" />
+<script type="application/ld+json" id="page-structured-data">{"@context": "https://schema.org", "@graph": [{"@type": "VideoGame", "name": "Ari the Boxer — Claude Fable 5.2", "url": "https://whatthe.ai/games/ari_the_boxer/claude_fable_5_2/game.html", "description": "Play Ari the Boxer by Claude Fable 5.2: tap to box five toys to bits in a 3D ring. Dents, flying parts, explosions. The faster, the more points.", "image": "https://whatthe.ai/images/ari-the-boxer-fable.webp", "inLanguage": "en", "isAccessibleForFree": true, "applicationCategory": "GameApplication", "operatingSystem": "Any (web browser)", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "publisher": {"@id": "https://whatthe.ai/#publisher"}, "genre": "Boxing", "gamePlatform": "Web browser", "playMode": "SinglePlayer", "isPartOf": {"@type": "CollectionPage", "@id": "https://whatthe.ai/games/ari_the_boxer/index.html#page", "name": "Ari the Boxer", "url": "https://whatthe.ai/games/ari_the_boxer/index.html"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "What the Ai", "item": "https://whatthe.ai/"}, {"@type": "ListItem", "position": 2, "name": "Ari the Boxer", "item": "https://whatthe.ai/games/ari_the_boxer/index.html"}, {"@type": "ListItem", "position": 3, "name": "Claude Fable 5.2", "item": "https://whatthe.ai/games/ari_the_boxer/claude_fable_5_2/game.html"}]}]}</script>
+<link rel="manifest" href="/app.webmanifest" />
+<link rel="apple-touch-icon" href="/images/app/touch-180.png" />
+<meta name="apple-mobile-web-app-title" content="What the Ai" />
+<script type="application/json" id="whattheai-edition">{"title":"Ari the Boxer","hub":"/games/ari_the_boxer/index.html","color":"#c8102e","app":false,"here":"/games/ari_the_boxer/claude_fable_5_2/game.html","versions":[{"key":"ari_the_boxer/claude_fable_5_2","model":"Claude Fable 5.2","path":"/games/ari_the_boxer/claude_fable_5_2/game.html","thumb":"/images/thumbs/ari-the-boxer-fable.webp","board":"ari_the_boxer/claude_fable_5_2"}]}</script>
+<script type="module" src="/js/sign/sign.js?v=7"></script>
+</head>
+  <body>
+    <main class="game" id="game" data-state="start">
+      <canvas id="stage" aria-label="A boxing ring: Ari, seen from behind, and a toy on a lift in front of him">Ari the Boxer needs a browser that can draw in 3D.</canvas>
+      <div class="glare" id="glare" aria-hidden="true"></div>
+
+      <header class="bar">
+        <whattheai-sign></whattheai-sign>
+        <nav aria-label="Game options">
+          <button class="chip" id="btn-ranks" type="button" data-t="ranks">Rankings</button>
+          <button class="chip" id="btn-lang" type="button" aria-label="Sprache wechseln: Deutsch">DE</button>
+          <button class="chip icon" id="btn-sound" type="button" aria-pressed="true" aria-label="Sound">
+            <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6L12 18.6V5.4L7.6 9.5z" /><path d="M15.4 9.2a4 4 0 0 1 0 5.6M18 6.6a7.6 7.6 0 0 1 0 10.8" /></svg>
+            <svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6L12 18.6V5.4L7.6 9.5z" /><path d="M16 9.5l4.6 5M20.6 9.5l-4.6 5" /></svg>
+          </button>
+          <button class="chip icon" id="btn-quit" type="button" aria-label="Back to the start" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </nav>
+      </header>
+
+      <!-- The start: the bill for tonight's fight, printed over the ring. -->
+      <section class="start" id="start" aria-labelledby="title">
+        <h1 class="title" id="title"><span>Ari</span> <span>the Boxer</span></h1>
+        <div class="bill">
+          <p class="lede" data-t="lede">Five toys, two fists. Tap as fast as you can.</p>
+          <ol class="card" id="card" aria-label="Tonight’s five rounds"></ol>
+          <button class="primary" id="btn-start" type="button" data-t="start">Start the fight</button>
+          <div class="go">
+            <button class="plain" id="btn-spar" type="button"></button>
+            <button class="plain" id="btn-name" type="button"></button>
+          </div>
+          <p class="fine" data-t="how">Tap left and right to punch. On a keyboard, Space or the arrow keys. A toy knocked out faster is worth more.</p>
+          <whattheai-shortlist class="shortlist" id="shortlist" tone="dark"></whattheai-shortlist>
+          <p class="credit">Made with Claude Fable 5.2</p>
+        </div>
+      </section>
+
+      <!-- During a bout: the toy and what is left of it, the points, and what his fists are up to. -->
+      <div class="hud" id="hud" hidden>
+        <p class="toyline"><b id="toy-name"></b><span id="round"></span></p>
+        <div class="health" id="health-bar" role="img"><i id="health"></i><span class="marks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+        <div class="numbers">
+          <p><span data-t="score">Score</span><strong id="score">0</strong></p>
+          <p class="bonus"><span data-t="bonus">Bonus</span><strong id="bonus">0</strong></p>
+        </div>
+      </div>
+      <div class="corner" id="corner" hidden>
+        <p class="combo" id="combo" hidden><strong id="combo-count">0</strong> <span data-t="hits">hits</span></p>
+        <div class="heat" id="heat-bar" role="img"><i id="heat"></i></div>
+        <p class="heat-word" id="heat-word" data-t="fire">Fire fists</p>
+      </div>
+      <p class="banner" id="banner" hidden><b id="banner-big"></b><span id="banner-small"></span></p>
+      <p class="hint" id="hint" hidden></p>
+      <p class="sr" id="say" role="status"></p>
+      <p class="wait" id="wait" role="status" data-t="loading">Lacing up…</p>
+
+      <!-- After the last toy: what the bout was worth. -->
+      <section class="result" id="result" hidden aria-labelledby="verdict">
+        <h2 id="verdict"></h2>
+        <p class="total"><strong id="final">0</strong> <span id="final-unit" data-t="points">points</span></p>
+        <table class="rounds">
+          <tbody id="rounds"></tbody>
+        </table>
+        <p class="facts" id="facts"></p>
+        <p class="status" id="save-status" role="status"></p>
+        <div class="go">
+          <button class="primary" id="btn-again" type="button" data-t="again">Again</button>
+          <button class="plain" id="btn-result-ranks" type="button" data-t="ranks">Rankings</button>
+          <button class="plain" id="btn-home" type="button" data-t="home">Start screen</button>
+        </div>
+      </section>
+    </main>
+
+    <noscript>Ari the Boxer needs JavaScript. The <a href="/games/ari_the_boxer/index.html">guide</a> explains the game.</noscript>
+  </body>
+</html>

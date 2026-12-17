@@ -38,6 +38,7 @@ const RACER = { game: "Leos Smash Racer", color: "#ef4444", noun: { en: ["race",
 const FIRE = { game: "Leo’s Fire Evolution", color: "#f08c1a" };
 const GLUE = { game: "Glue It Wrong", color: "#7aa5c9", noun: { en: ["run", "runs"], de: ["Runde", "Runden"] } };
 const SMASHER = { game: "Project Smasher", color: "#2440b3", noun: { en: ["smash", "smashes"], de: ["Smash", "Smashes"] } };
+const BOXER = { game: "Ari the Boxer", color: "#c8102e", noun: { en: ["bout", "bouts"], de: ["Kampf", "Kämpfe"] } };
 
 /** The Claude editions all kept their device records under the same kind of key. */
 const claude = (slug) => ({
@@ -115,6 +116,10 @@ const boards = {
   /* Project Smasher */
   // A smash is one throw at one wall; a point is a kilogram of block moved a metre.
   "smasher/claude_fable_5_2": { ...SMASHER, edition: "Claude Fable 5.2" },
+
+  /* Ari the Boxer */
+  // A bout is five toys, one after the other; the faster each is knocked out, the more points.
+  "ari_the_boxer/claude_fable_5_2": { ...BOXER, edition: "Claude Fable 5.2" },
 };
 
 /** @type {Record<string, object>} */

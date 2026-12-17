@@ -368,7 +368,7 @@ test("every page of the site says it belongs to the app, once: the site's own pa
     // Under the status bar of a phone an edition would have to keep clear of it by itself, and not every one does.
     assert.ok(!/apple-mobile-web-app-status-bar-style/.test(head), `${name} leaves the status bar its own strip`);
   }
-  assert.equal(editions.length, 32);
+  assert.equal(editions.length, 33);
 });
 
 test("an edition next to another one may still be given the screen, and the sign loads what it needs under one address", () => {

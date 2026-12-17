@@ -19,7 +19,7 @@ import {
   rankings,
   player as identity,
   bindNameField,
-} from "./records.js?v=9";
+} from "./records.js?v=10";
 
 const $ = (id) => document.getElementById(id);
 const all = (sel) => [...document.querySelectorAll(sel)];

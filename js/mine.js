@@ -15,7 +15,7 @@ import { ask, isLiveSite } from "./common/api.js?v=1";
 import { createDevice, dayKey } from "./common/device.js?v=4";
 import { count, screenOf, visitOf } from "./common/count.js?v=2";
 import { TOLD_SHEET, TOLD_TIP, namesIPhone, wayToFill } from "./common/screen.js?v=1";
-import { BOARDS } from "./rankings/boards.js?v=4";
+import { BOARDS } from "./rankings/boards.js?v=5";
 import { hasOneBest, orderOf, resultOf } from "./rankings/result.js?v=1";
 
 const figure = new Intl.NumberFormat("en-US");
