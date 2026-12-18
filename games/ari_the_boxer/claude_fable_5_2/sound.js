@@ -254,33 +254,117 @@ export class Sounds {
 
   /* --------------------------------------------------------------- boxing */
 
-  /** A fist through the air. */
-  swish(side, strong = false) {
+  /** A fist through the air. `wound` is how much strength it had gathered while it was held back (0 to 1). */
+  swish(side = 0, strong = false, wound = 0) {
     const s = this.sound;
-    s.noise({ dur: strong ? 0.13 : 0.085, gain: strong ? 0.16 : 0.1, freq: rand(700, 1000), to: rand(2600, 3600), q: 1.1, attack: 0.012 });
-    void side;
+    if (!wound) return s.noise({ dur: strong ? 0.13 : 0.085, gain: strong ? 0.16 : 0.1, freq: rand(700, 1000), to: rand(2600, 3600), q: 1.1, attack: 0.012 });
+    // all of him behind it: more air, from lower down, and the fist itself is heard coming
+    s.noise({ dur: 0.14 + 0.1 * wound, gain: 0.16 + 0.16 * wound, freq: rand(380, 520), to: rand(2400, 3200), q: 0.9, attack: 0.02 });
+    s.tone({ freq: 620 + 380 * wound, to: 150, dur: 0.12 + 0.06 * wound, type: "sine", gain: 0.05 + 0.07 * wound, pan: side * 0.3 });
+  }
+
+  /**
+   * A fist is held back and gathers strength: a hum that climbs, the air around it, and a flutter that gets
+   * faster. It lasts until `unwind`; `windTo` says how much the fist has gathered (0 to 1).
+   */
+  wind() {
+    const s = this.sound, ctx = s.ctx;
+    this.unwind();
+    if (!s.ready) return;
+    const t = ctx.currentTime, out = ctx.createGain(), flutter = ctx.createGain();
+    const hum = ctx.createOscillator(), fifth = ctx.createOscillator(), low = ctx.createBiquadFilter(), air = ctx.createBufferSource(), band = ctx.createBiquadFilter(), thin = ctx.createGain(), wob = ctx.createOscillator(), depth = ctx.createGain();
+    out.gain.value = 0.0001;
+    hum.type = "sawtooth";
+    fifth.type = "square";
+    low.type = "lowpass";
+    low.Q.value = 4;
+    air.buffer = s.noiseBuffer;
+    air.loop = true;
+    band.type = "bandpass";
+    band.Q.value = 2.4;
+    thin.gain.value = 0.7;
+    // the flutter: the whole of it louder and softer, many times a second
+    flutter.gain.value = 0.7;
+    depth.gain.value = 0.3;
+    wob.connect(depth).connect(flutter.gain);
+    hum.connect(low);
+    fifth.connect(low);
+    low.connect(out);
+    air.connect(band).connect(thin).connect(out);
+    out.connect(flutter).connect(s.fx);
+    const sources = [hum, fifth, air, wob], nodes = [...sources, low, band, thin, depth, out, flutter];
+    this.winding = { out, hum, fifth, low, band, wob, sources, nodes, at: -1 };
+    this.windTo(0, true);
+    for (const source of sources) source.start(t);
+  }
+  windTo(gathered, now = false) {
+    const w = this.winding, t = this.sound.now;
+    if (!w || (!now && Math.abs(gathered - w.at) < 0.012)) return;
+    w.at = gathered;
+    const set = (param, value) => (now ? param.setValueAtTime(value, t) : param.setTargetAtTime(value, t, 0.03));
+    const climb = 2 ** (gathered * 1.5); // an octave and a half, from an A two below the middle one
+    set(w.hum.frequency, 110 * climb);
+    set(w.fifth.frequency, 165.4 * climb);
+    set(w.low.frequency, 520 + 2700 * gathered * gathered);
+    set(w.band.frequency, 900 + 4300 * gathered);
+    set(w.wob.frequency, 13 + 24 * gathered);
+    w.out.gain.setTargetAtTime(0.05 + 0.17 * gathered, t, now ? 0.05 : 0.03);
+  }
+  unwind() {
+    const w = this.winding;
+    if (!w) return;
+    this.winding = null;
+    const t = this.sound.now;
+    w.out.gain.cancelScheduledValues(t);
+    w.out.gain.setTargetAtTime(0.0001, t, 0.02);
+    for (const source of w.sources) source.stop(t + 0.15);
+    w.sources[0].onended = () => w.nodes.forEach((node) => node.disconnect());
+  }
+
+  /** The fist that is held back is full: it rings. */
+  full() {
+    const s = this.sound;
+    s.tone({ freq: midi(88), dur: 0.16, type: "triangle", gain: 0.11 });
+    s.tone({ freq: midi(95), dur: 0.2, type: "triangle", gain: 0.11, at: s.now + 0.05 });
+    s.tone({ freq: midi(100), dur: 0.32, type: "sine", gain: 0.08, at: s.now + 0.1 });
+    s.noise({ dur: 0.12, gain: 0.13, freq: 6500, q: 3 });
+    s.tone({ freq: 95, to: 190, dur: 0.18, type: "sawtooth", gain: 0.1 });
+  }
+
+  /** A power punch that lands on nothing: what the fist had gathered goes off in the air. */
+  whiff(wound = 1) {
+    const s = this.sound;
+    s.noise({ dur: 0.16 + 0.12 * wound, gain: 0.14 + 0.12 * wound, freq: 3200, to: 700, q: 0.7 });
+    s.tone({ freq: 210, to: 70, dur: 0.16, type: "sine", gain: 0.2 * wound, attack: 0.004 });
+    for (let i = 0; i < 3 + 3 * wound; i++) s.noise({ dur: 0.018, gain: 0.08, freq: rand(4200, 9000), q: 4, at: s.now + rand(0.01, 0.2) });
   }
 
   /**
    * A punch lands. What it lands on decides the sound: "metal" (a car's
    * bodywork), "plastic" (the monster truck) or "rubber" (the astronaut).
-   * The more battered the toy (`stage`, 0 to 6), the looser it sounds.
+   * The more battered the toy (`stage`, 0 to 6), the looser it sounds. A
+   * plain punch is a plain sound: a thump, the knock of a fist, and what the
+   * toy is made of. `wound` is how much strength a power punch had gathered
+   * (0 to 1), and everything that makes that one heavy comes on top.
    */
-  hit({ sound: kind, side = 0, stage = 0, strong = false, combo = 0 }) {
+  hit({ sound: kind, side = 0, stage = 0, strong = false, combo = 0, wound = 0 }) {
     const s = this.sound, pan = side * 0.3, loose = stage / 6, lift = 1 + Math.min(combo, 30) * 0.004;
+    // the knock of the fist itself, which is what a small loudspeaker gives of a thump
+    s.tone({ freq: rand(300, 340), to: 150, dur: 0.055, type: "triangle", gain: 0.17, attack: 0.002, pan });
+    s.noise({ dur: 0.014, gain: 0.13, freq: 3000, q: 0.4, type: "highpass" });
     if (kind === "rubber") {
-      s.tone({ freq: rand(190, 220), to: 90, dur: 0.13, type: "sine", gain: 0.4, attack: 0.002, pan });
+      s.tone({ freq: rand(190, 220), to: 90, dur: 0.13, type: "sine", gain: 0.46, attack: 0.002, pan });
       s.tone({ freq: rand(430, 500) * lift, to: 250, dur: 0.16, type: "triangle", gain: 0.2, attack: 0.004, pan });
       s.tone({ freq: 280, to: 560, dur: 0.09, type: "sine", gain: 0.1, at: s.now + 0.05, pan });
       s.noise({ dur: 0.05, gain: 0.14, freq: 900, q: 0.7, pan });
     } else if (kind === "plastic") {
-      s.tone({ freq: rand(230, 260), to: 110, dur: 0.08, type: "sine", gain: 0.4, attack: 0.002, pan });
+      s.tone({ freq: rand(230, 260), to: 110, dur: 0.08, type: "sine", gain: 0.46, attack: 0.002, pan });
       s.tone({ freq: rand(640, 760) * lift, to: 330, dur: 0.07, type: "triangle", gain: 0.24, attack: 0.002, pan });
       s.noise({ dur: 0.045, gain: 0.22, freq: 2600, q: 0.6, pan });
       if (loose > 0.4) s.noise({ dur: 0.07, gain: 0.1 * loose, freq: 4200, q: 2, at: s.now + 0.03 });
     } else {
       // sheet metal: a thump, a crunch, and the panel ringing after it
-      s.tone({ freq: rand(150, 175), to: 70, dur: 0.1, type: "sine", gain: 0.42, attack: 0.002, pan });
+      s.tone({ freq: rand(150, 175), to: 70, dur: 0.1, type: "sine", gain: 0.5, attack: 0.002, pan });
       s.noise({ dur: 0.06, gain: 0.24, freq: 1500, to: 500, q: 0.6, type: "lowpass", pan });
       const ring = rand(480, 560) * (1 - loose * 0.25) * lift;
       s.tone({ freq: ring, dur: 0.16, type: "square", gain: 0.05, pan });
@@ -293,6 +377,27 @@ export class Sounds {
       s.tone({ freq: 110, to: 42, dur: 0.24, type: "sine", gain: 0.36, attack: 0.002 });
       s.tone({ freq: 240, to: 90, dur: 0.14, type: "sawtooth", gain: 0.12, attack: 0.002 });
       s.noise({ dur: 0.16, gain: 0.16, freq: 3800, to: 900, q: 0.5 });
+    }
+    if (!wound) return;
+    // ---- a power punch: the weight of it. A boom that falls a long way, the same an octave up for a loudspeaker
+    // that cannot give the first, a crack on top, and the hall answering.
+    const w = wound;
+    s.tone({ freq: 150, to: 34, dur: 0.3 + 0.4 * w, type: "sine", gain: 0.42 + 0.4 * w, attack: 0.002, pan });
+    s.tone({ freq: 310, to: 62, dur: 0.18 + 0.18 * w, type: "sawtooth", gain: 0.12 + 0.16 * w, attack: 0.002, pan });
+    s.tone({ freq: 220, to: 105, dur: 0.12 + 0.1 * w, type: "square", gain: 0.05 + 0.08 * w, attack: 0.002 });
+    s.noise({ dur: 0.035, gain: 0.28 + 0.3 * w, freq: 2400, q: 0.3, type: "highpass" });
+    s.noise({ dur: 0.22 + 0.25 * w, gain: 0.18 + 0.2 * w, freq: 2200, to: 260, q: 0.5, type: "lowpass", bus: this.echo });
+    // what the fist had gathered goes off: sharp cracks after it, more the fuller it was
+    for (let i = 0; i < Math.round(3 + 6 * w); i++) s.noise({ dur: 0.018, gain: 0.07 + 0.06 * w, freq: rand(4200, 9000), q: 4, at: s.now + rand(0.02, 0.12 + 0.2 * w) });
+    if (w >= 1) {
+      // a full one: thunder off the walls, and a note that falls away
+      s.noise({ dur: 0.9, gain: 0.26, freq: 1100, to: 110, q: 0.4, type: "lowpass", bus: this.echo, attack: 0.01 });
+      s.tone({ freq: 880, to: 150, dur: 0.22, type: "triangle", gain: 0.1 });
+    }
+    if (w >= 0.4) {
+      // the music makes room for it
+      s.music?.gain.setTargetAtTime(s.musicVolume * 0.5, s.now, 0.008);
+      s.music?.gain.setTargetAtTime(s.musicVolume, s.now + 0.12 + 0.2 * w, 0.12);
     }
   }
 

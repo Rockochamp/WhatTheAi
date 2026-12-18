@@ -7,6 +7,14 @@
 // It knows nothing about the game.
 
 export const TAU = Math.PI * 2;
+
+/**
+ * Nothing in the picture is brighter than this (white is 1). The picture is drawn into a buffer that holds 65504 at
+ * most. A lamp close to chrome gives a glint brighter than that, which a graphics card writes down as infinite; the
+ * glow that is added afterwards spreads it over half the screen, and what is infinite comes out black. A software
+ * renderer writes 65504 instead, so it only shows on a real device. Everything is cut off here, where it is made.
+ */
+export const BRIGHTEST = 64;
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, v) => {

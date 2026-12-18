@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { Bout, autoplay, TOYS, STAGES, PUNCH, PAUSE, KNOCKOUT, MAX_SCORE, HARDEST, RULESET, bonusAt, pointsFor, mostPoints, leastTime, toyOf } from "../games/ari_the_boxer/claude_fable_5_2/sim.js";
+import { Bout, autoplay, TOYS, STAGES, PUNCH, PAUSE, KNOCKOUT, MAX_SCORE, HARDEST, MIGHTIEST, RULESET, bonusAt, pointsFor, mostPoints, leastTime, toyOf, worthOf } from "../games/ari_the_boxer/claude_fable_5_2/sim.js";
 import { validRecord, compareRecords, makeRecord, rules, BOARD, NAMES, WORDS } from "../games/ari_the_boxer/claude_fable_5_2/records.js";
 
 const at = (file) => new URL(`../games/ari_the_boxer/claude_fable_5_2/${file}`, import.meta.url);
@@ -275,6 +275,216 @@ test("one toy alone can be boxed as well", () => {
   }
 });
 
+// ---------- a power punch ----------
+
+const near = (a, b, why) => assert.ok(Math.abs(a - b) < 1e-9, `${why ?? ""} ${a} is not ${b}`);
+
+test("a fist that is held back gathers strength for half a second, and no more than it is pulled back for", () => {
+  const bout = ringing(), t = 10;
+  assert.equal(bout.wound(t), 0, "nothing is held back");
+  const begun = bout.wind(t, 1);
+  assert.deepEqual({ winding: begun.winding, side: begun.side }, { winding: true, side: 1 });
+  assert.equal(bout.wound(t), 0);
+  near(bout.wound(t + PUNCH.wind / 2), 0.5);
+  assert.equal(bout.wound(t + PUNCH.wind), 1);
+  assert.equal(bout.wound(t + 5), 1, "and no more, however long it is held");
+  near(bout.wound(t + 5, 0.3), 0.3, "pulled a third of the way, it gathers a third:");
+  near(bout.wound(t + PUNCH.wind * 0.2, 1), 0.2, "pulled all the way but only just, it has not gathered much yet:");
+  assert.equal(bout.wound(t + 5, -1), 0);
+  assert.equal(bout.wind(t + 0.1, -1).winding, false, "one fist at a time");
+  bout.unwind();
+  assert.equal(bout.wound(t + 1), 0, "lowered again, it holds nothing");
+  assert.equal(bout.punches, 0, "and none of that was a punch");
+  // a fist that is not named is the one that did not throw the last, as with a tap
+  bout.punch(t + 2, 1);
+  assert.equal(bout.wind(t + 3).side, -1);
+  // there is nothing to hold a fist back for before a bout and after it
+  assert.equal(new Bout().wind(0, 1).winding, false);
+  const done = autoplay(12, { lineup: [toyOf("racer")] });
+  assert.equal(done.phase, "over");
+  assert.equal(done.wind(1e6, 1).winding, false);
+});
+
+test("let go, it lands as a power punch: pulled a little it is light, pulled far it is hard, and a full fist is worth six", () => {
+  assert.equal(worthOf(0), 0);
+  near(worthOf(0.5), PUNCH.power / 2);
+  near(worthOf(0.999), PUNCH.power * 0.999);
+  assert.equal(worthOf(1), PUNCH.whole);
+  assert.ok(PUNCH.whole > PUNCH.power && PUNCH.power > 1, "a full fist is worth more than one that is nearly full");
+  const hitOf = (pull, held) => {
+    const bout = ringing();
+    bout.wind(10, 1);
+    return [bout.release(10 + held, pull), bout];
+  };
+  const [light] = hitOf(0.3, 2), [hard] = hitOf(0.9, 2), [full, bout] = hitOf(1, 2), [quick] = hitOf(1, PUNCH.wind * 0.4);
+  near(light.hit, PUNCH.power * 0.3);
+  near(hard.hit, PUNCH.power * 0.9);
+  assert.equal(full.hit, PUNCH.whole);
+  near(quick.hit, PUNCH.power * 0.4, "pulled far but let go at once, it had no time to gather more:");
+  assert.deepEqual({ thrown: full.thrown, counted: full.counted, side: full.side, wound: full.wound, worth: full.worth, combo: full.combo }, { thrown: true, counted: true, side: 1, wound: 1, worth: PUNCH.whole, combo: 1 });
+  assert.equal(bout.winding, null);
+  assert.deepEqual([bout.punches, bout.mighty], [1, 1]);
+  near(bout.left, 1 - PUNCH.whole / DUMMY[0].hits);
+  assert.equal(bout.result().mighty, 1);
+  // a plain punch says it is one
+  const plain = ringing().punch(10, 1);
+  assert.deepEqual([plain.wound, plain.worth, plain.hit], [0, 1, 1]);
+  // with next to nothing gathered it is no punch at all, and the fist is free again
+  const weak = ringing();
+  weak.wind(10, 1);
+  const nothing = weak.release(10 + PUNCH.wind * (PUNCH.least - 0.02));
+  assert.deepEqual([nothing.thrown, nothing.counted, nothing.hit], [false, false, 0]);
+  assert.deepEqual([weak.punches, weak.mighty, weak.winding], [0, 0, null]);
+  assert.equal(weak.punch(10.2, 1).counted, true);
+  // and letting go of nothing is nothing
+  assert.equal(ringing().release(10).thrown, false);
+});
+
+test("while one fist is held back the other waits, and a fist that has just punched has to come back before it is let go again", () => {
+  const bout = ringing(), t = 10;
+  bout.punch(t, 1);
+  bout.wind(t + 0.05, 1);
+  const waiting = bout.punch(t + 0.2, -1);
+  assert.deepEqual([waiting.thrown, waiting.counted], [false, false], "the other fist waits");
+  assert.equal(bout.punch(t + 0.25, 0).thrown, false);
+  assert.equal(bout.punches, 1);
+  assert.equal(bout.release(t + 0.4).counted, true);
+  assert.equal(bout.punch(t + 0.4 + PUNCH.gap + 0.01, -1).counted, true, "and boxes on once it is let go");
+  assert.deepEqual([bout.punches, bout.mighty], [3, 1]);
+  // the fist that threw the tap is held back at once and let go before it could be back: no punch
+  const hasty = ringing();
+  hasty.punch(t, 1);
+  hasty.wind(t + 0.01, 1);
+  assert.equal(hasty.release(t + PUNCH.same - 0.02).thrown, false);
+  assert.deepEqual([hasty.punches, hasty.winding], [1, null]);
+  // holding a fist back takes longer than the plain punches it is then worth: nothing is as fast as fast taps
+  assert.ok(PUNCH.whole / PUNCH.wind < 1 / PUNCH.gap && PUNCH.power * PUNCH.least >= PUNCH.least * PUNCH.wind / PUNCH.gap * 0.5);
+});
+
+test("a power punch is part of a combination however long it was held, and fills his fists as the plain punches it is worth", () => {
+  const bout = ringing();
+  let t = 10;
+  for (let n = 1; n <= 5; n++) assert.equal(bout.punch((t += 0.2), 0).combo, n);
+  bout.wind((t += 0.1), 1);
+  const held = bout.release((t += PUNCH.keep * 3)); // held far longer than a pause between punches may be
+  assert.equal(held.combo, 6, "holding a fist back is boxing too");
+  near(held.hit, PUNCH.whole * (1 + 5 * PUNCH.build), "and it is as much harder as any sixth punch:");
+  assert.equal(bout.punch((t += PUNCH.keep + 0.1), 0).combo, 1, "a pause after it ends the combination as after any punch");
+  // forty punches' worth sets his fists on fire: six full ones are thirty-six
+  const fresh = ringing();
+  let at = 10, fired = 0;
+  for (let n = 0; n < 6; n++) {
+    fresh.wind(at, 0);
+    fired += fresh.release((at += PUNCH.wind + 0.01)).events.filter((event) => event.type === "fire").length;
+    at += 0.1;
+  }
+  assert.equal(fired, 0);
+  near(fresh.heat, (6 * PUNCH.whole) / PUNCH.full);
+  for (let n = 0; n < 3; n++) assert.equal(fresh.punch((at += 0.2), 0).events.some((event) => event.type === "fire"), false);
+  assert.equal(fresh.punch((at += 0.2), 0).events.some((event) => event.type === "fire"), true, "and four plain ones make forty");
+  // a burning fist that was held back hits twice as hard as well
+  fresh.wind((at += 0.1), 0);
+  const burning = fresh.release((at += PUNCH.wind + 0.01));
+  assert.equal(burning.burning, true);
+  near(burning.hit, PUNCH.whole * (1 + Math.min(fresh.combo - 1, PUNCH.most) * PUNCH.build) * PUNCH.fire);
+  assert.ok(burning.hit <= MIGHTIEST + 1e-9, "and that is at most the mightiest there is");
+  near(MIGHTIEST, HARDEST * PUNCH.whole);
+});
+
+test("a fist can be held back while the toy arrives, and one let go before the bell hits the air", () => {
+  const bout = new Bout();
+  bout.start(0);
+  assert.equal(bout.wind(0.5, 1).winding, true);
+  const early = bout.release(1.5);
+  assert.deepEqual([early.thrown, early.counted, early.wound, early.hit], [true, false, 1, 0], "it is thrown, with all it had, at nothing");
+  assert.equal(bout.left, 1);
+  assert.equal(bout.wind(1.7, -1).winding, true);
+  assert.deepEqual(bout.tick(PAUSE.arrive), [{ type: "bell", round: 0 }]);
+  const first = bout.release(PAUSE.arrive + 0.01);
+  assert.deepEqual([first.counted, first.hit, first.combo], [true, PUNCH.whole, 1], "held through the bell, it is the first punch of the round");
+  near(bout.results.length, 0);
+  // a power punch can take a toy through more than one of its stages, and can be the one that knocks it out
+  const small = new Bout([{ id: "racer", hits: 8, bonus: 2000, par: 100 }]);
+  small.start(0);
+  small.wind(1, 1);
+  small.tick(PAUSE.arrive);
+  const big = small.release(PAUSE.arrive + 0.2);
+  assert.deepEqual(big.events.map((event) => event.type === "stage" ? event.stage : event.type), [1, 2, 3, 4, 5], `six of eight: ${6 / 8} is past ${STAGES[4]}`);
+  small.wind(PAUSE.arrive + 0.3, -1);
+  const last = small.release(PAUSE.arrive + 1);
+  assert.deepEqual(last.events.map((event) => event.type), ["ko"]);
+  assert.equal(small.phase, "down");
+  assert.deepEqual(small.results[0].punches, 2);
+});
+
+test("power punches alone box about as well as nine or ten taps a second, and no bout is quicker than the least time", () => {
+  const taps = (rate) => autoplay(rate).score, power = (wound) => autoplay(0, { power: wound });
+  for (const wound of [0.2, 0.5, 0.8, 1]) {
+    const bout = power(wound);
+    assert.equal(bout.phase, "over");
+    assert.equal(bout.mighty, bout.punches, "nothing but power punches");
+    assert.ok(bout.score > taps(8) && bout.score < taps(12), `held back to ${wound}: ${bout.score} points`);
+    assert.equal(validRecord(makeRecord(bout.result(), "Ari", `power-${wound}`)), true);
+  }
+  assert.ok(power(1).score > power(0.8).score, "a full fist is worth the wait");
+  assert.ok(power(1).punches < 70, "and it takes few of them");
+  // whoever cannot tap fast gains most
+  assert.ok(power(1).score > taps(4) * 1.5);
+  // the quickest there could be: a full fist held back before every bell, then taps as fast as they count
+  const bout = new Bout();
+  let now = 0, side = 1;
+  bout.start(0);
+  while (bout.phase !== "over" && now < 600) {
+    now += 1 / 240;
+    bout.tick(now);
+    if (bout.phase === "arrive" && !bout.winding) bout.wind(now, 1);
+    else if (bout.phase === "fight") bout.winding ? bout.release(now) : bout.punch(now, (side = -side));
+  }
+  assert.equal(bout.phase, "over");
+  assert.equal(bout.mighty, TOYS.length);
+  for (const [i, toy] of bout.result().toys.entries()) assert.ok(toy.time >= leastTime(TOYS[i]), `${toy.id}: ${toy.time} s is not under ${leastTime(TOYS[i])} s`);
+  assert.ok(bout.time < autoplay(16.6).time, "and it is quicker than taps alone");
+  assert.equal(validRecord(makeRecord(bout.result(), "Ari", "quickest")), true);
+  for (const toy of TOYS) assert.ok(leastTime(toy) > 0.5 && leastTime(toy) < toy.par / 5, toy.id);
+});
+
+test("the same fingers at the same moments give the same bout with power punches too, however often the rules are asked the time", () => {
+  // what a hand does, by the clock: taps, and every so often a fist pulled back some way and held for a while
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const moves = [];
+  for (let t = 0.3, n = 0; t < 260; n++) {
+    const side = n % 2 ? 1 : -1;
+    moves.push([t, "tap", side]);
+    if (rnd() < 0.22) {
+      moves.push([(t += 0.04 + rnd() * 0.05), "wind", side]);
+      moves.push([(t += 0.08 + rnd() * 0.75), "let", 0.25 + rnd()]);
+    }
+    t += rnd() < 0.04 ? 0.9 + rnd() : 0.06 + rnd() * 0.16;
+  }
+  const play = (step) => {
+    const bout = new Bout(), events = [...bout.start(0)], hits = [];
+    let now = 0;
+    for (const [t, what, how] of moves) {
+      if (step) for (; now + step < t; now += step) events.push(...bout.tick(now + step));
+      const r = what === "tap" ? bout.punch(t, how) : what === "wind" ? bout.wind(t, how) : bout.release(t, how);
+      events.push(...r.events);
+      if (r.hit) hits.push(r.hit);
+      now = t;
+      if (bout.phase === "over") break;
+    }
+    events.push(...bout.tick(1e6));
+    return { result: bout.result(), events, hits };
+  };
+  const often = play(1 / 120);
+  assert.equal(often.result.toys.length, 5, "it is enough for all five");
+  assert.ok(often.result.mighty > 10 && often.result.mighty < often.result.punches / 2, `${often.result.mighty} power punches of ${often.result.punches}`);
+  assert.deepEqual(play(1 / 120), often);
+  assert.deepEqual(play(1 / 7), often, "seven frames a second");
+  assert.deepEqual(play(0), often, "asked only when a finger does something");
+  assert.equal(JSON.stringify(autoplay(0, { power: 0.7 }).result()), JSON.stringify(autoplay(0, { power: 0.7 }).result()));
+});
+
 // ---------- records ----------
 
 test("a bout becomes a record that says how long each toy lasted, and only a bout that could have been boxed is kept", () => {
@@ -419,6 +629,98 @@ test("Ari is a small boy with his fists up, and a punch gets to where it was thr
   for (const side of [-1, 1]) assert.ok(ari.knuckles(side).y > 0.8, "both fists over his head at the end");
 });
 
+test("Ari holds a fist back behind his shoulder with his body turned away, and a power punch from there still gets where it was thrown", async () => {
+  const { THREE, Ari, ARM, BODY } = await build();
+  for (const side of [-1, 1]) {
+    const ari = new Ari(THREE);
+    ari.bounce = 0;
+    for (let i = 0; i < 60; i++) ari.update(1 / 60);
+    const guard = ari.knuckles(side).clone(), other = ari.knuckles(-side).clone(), turned = ari.chest.rotation.y;
+    for (let i = 0; i < 40; i++) (ari.hold(side, i / 40), ari.update(1 / 60));
+    const fist = ari.knuckles(side);
+    assert.ok(fist.z > guard.z + 0.1, `fist ${side} is ${fist.z - guard.z} m further back than in his guard`);
+    assert.ok(fist.x * side > 0.08, `still on its own side of him: ${fist.x}`);
+    assert.ok(fist.y > BODY.hip + 0.2 && fist.y < BODY.hip + 0.55, `at shoulder height: ${fist.y}`);
+    assert.ok((ari.chest.rotation.y - turned) * side < -0.2, "his shoulders are turned away behind it");
+    assert.ok(ari.knuckles(-side).distanceTo(other) < 0.2, "and the other fist stays up");
+    // lowered again, it is back where it was
+    ari.lower();
+    for (let i = 0; i < 60; i++) ari.update(1 / 60);
+    assert.ok(ari.knuckles(side).distanceTo(guard) < 0.02);
+    // thrown from there with all it had, it gets to what it was thrown at, a little later than a tap does
+    for (let i = 0; i < 40; i++) (ari.hold(side, 1), ari.update(1 / 60));
+    const to = new THREE.Vector3(side * 0.12, 0.7, -0.34), wait = ari.punch(side, to, 1, 1);
+    assert.ok(wait > ARM.out && wait < 0.12, `it takes ${wait} s`);
+    let nearest = Infinity, when = 0;
+    for (let t = 1 / 240; t < 0.5; t += 1 / 240) {
+      ari.update(1 / 240);
+      const far = ari.knuckles(side).distanceTo(to);
+      if (far < nearest) (nearest = far), (when = t);
+    }
+    assert.ok(nearest < 0.03, `fist ${side} gets within ${nearest} m`);
+    assert.ok(Math.abs(when - wait) < 0.11, `after ${when} s`);
+    for (let i = 0; i < 120; i++) ari.update(1 / 60);
+    assert.ok(ari.knuckles(side).distanceTo(guard) < 0.03, "and comes back to his guard, not to where it was held");
+    const box = new THREE.Box3().setFromObject(ari.group);
+    for (const v of [...box.min.toArray(), ...box.max.toArray()]) assert.ok(Number.isFinite(v));
+  }
+});
+
+test("what a held fist has gathered shows on it, more the more there is, goes with it when it is let go, and is gone when it has landed", async () => {
+  const { THREE } = await build();
+  const { Energy, TINT } = await import("../games/ari_the_boxer/claude_fable_5_2/energy.js");
+  const { BRIGHTEST } = await import("../games/ari_the_boxer/claude_fable_5_2/make.js");
+  const scene = new THREE.Scene(), motes = [], fx = { light: { add: (...mote) => motes.push(mote) } };
+  const energy = new Energy(THREE, scene, fx), camera = new THREE.PerspectiveCamera(46, 0.5, 0.1, 60);
+  camera.position.set(0.27, 1.8, 1.25);
+  camera.lookAt(0, 0.64, -0.5);
+  const fist = new THREE.Vector3(0.26, 0.74, 0.05), body = new THREE.Vector3(0, 0.5, 0);
+  const run = (seconds, amount) => {
+    let filled = 0;
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      if (amount !== undefined) energy.hold(amount);
+      filled += energy.update(1 / 60, fist, body, camera) ? 1 : 0;
+    }
+    return filled;
+  };
+  assert.equal(run(0.2), 0);
+  assert.equal(energy.group.visible, false, "nothing shows on a fist that is not held back");
+  assert.equal(run(0.4, 0.3), 0);
+  assert.ok(energy.group.visible && energy.shown > 0.25 && energy.shown < 0.35);
+  const small = energy.halo.scale.x, part = energy.gauge.geometry.drawRange.count;
+  assert.equal(energy.aura.visible, false, "the flame round all of him is for a fist more than half full");
+  assert.equal(run(0.5, 1), 1, "the moment it is full is told once");
+  assert.equal(run(0.5, 1), 0);
+  assert.ok(energy.halo.scale.x > small * 1.3, "it has grown");
+  assert.ok(energy.gauge.geometry.drawRange.count > part * 2.5 && energy.gauge.geometry.drawRange.count === 64 * 6, "and the ring round it has closed");
+  assert.ok(energy.aura.visible && energy.pool.visible);
+  assert.ok(energy.group.position.distanceTo(fist) < 1e-9 && energy.aura.position.distanceTo(body) < 1e-9);
+  assert.ok(motes.length > 20, "motes of light are drawn to it");
+  for (const p of energy.arcs.geometry.attributes.position.array) assert.ok(Number.isFinite(p) && Math.abs(p) < 0.5, "its lightning stays near the fist");
+  // let go, it goes with the fist; landed, it dies away
+  energy.let();
+  fist.set(0.1, 0.7, -0.4);
+  run(0.05);
+  assert.ok(energy.flying && energy.shown > 0.9 && energy.group.position.distanceTo(fist) < 1e-9);
+  assert.equal(energy.gauge.visible, false);
+  energy.spent();
+  run(0.6);
+  assert.deepEqual([energy.shown, energy.group.visible, energy.aura.visible, energy.pool.visible], [0, false, false, false]);
+  // it is gold, and nothing of it is brighter than the picture can hold
+  assert.ok(TINT.rim[0] > TINT.rim[2] * 3 && BRIGHTEST >= 16 && BRIGHTEST < 65504 / 8);
+  for (const mesh of [energy.flame, energy.aura]) assert.ok(mesh.material.fragmentShader.includes(`vec3(${BRIGHTEST.toFixed(1)})`));
+});
+
+test("nothing that is drawn can be brighter than the picture's buffer holds", async () => {
+  const { BRIGHTEST } = await import("../games/ari_the_boxer/claude_fable_5_2/make.js");
+  // a half-float buffer holds 65504: with glowing points added on top of each other there is still room
+  assert.ok(BRIGHTEST * 200 < 65504);
+  assert.match(read("stage.js"), /THREE\.ShaderChunk\.opaque_fragment \+= `\s*gl_FragColor\.rgb = min\( vec3\( \$\{BRIGHTEST\.toFixed\(1\)\} \)/, "every surface is cut off where it is made");
+  assert.match(read("fx.js"), /min\(vColor\.rgb, vec3\(\$\{BRIGHTEST\.toFixed\(1\)\}\)\)/, "and every point of light");
+  // a fire's light stands over what burns, not in it
+  assert.match(read("stage.js"), /this\.fire\.position\.copy\(where\)\.y \+= 0\.1/);
+});
+
 test("each of the five toys can be hit from both sides, dents no deeper than its bodywork gives, and loses its parts in order", async () => {
   const { THREE, makeToy, TOY_IDS, kit } = await build();
   assert.deepEqual(TOY_IDS, TOYS.map((toy) => toy.id), "the toys that are built are the toys of the rules, in their order");
@@ -496,7 +798,7 @@ test("the page has everything its script asks for, in both languages", () => {
 });
 
 test("nothing is fetched from another site, and what is not the game's own comes with its licence", () => {
-  const own = ["make.js", "ari.js", "toykit.js", "toys.js", "fx.js", "stage.js", "sim.js", "records.js", "sound.js", "game.js", "game.css"];
+  const own = ["make.js", "ari.js", "toykit.js", "toys.js", "fx.js", "energy.js", "stage.js", "sim.js", "records.js", "sound.js", "game.js", "game.css"];
   for (const file of own) {
     assert.ok(existsSync(at(file)), file);
     assert.ok(!/https?:\/\//.test(read(file)), `${file} names no other site`);

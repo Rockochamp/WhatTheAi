@@ -163,12 +163,21 @@ const sling = ({ hurry = " ", aim = "ArrowLeft", fire = " ", shown = 350, harder
     await wait(Math.max(0, ms + tail - (Date.now() - began)));
   };
 
-/** For a film: a key pressed in a steady beat. Called before each picture with the time since the start, in milliseconds. */
-const beat = ({ key = " ", every = 90 } = {}) => {
-  let next = 0;
+/**
+ * For a film: a key pressed in a steady beat. Called before each picture with the time since the start, in
+ * milliseconds. Between the two moments of each pair in `held` the key stays down instead.
+ */
+const beat = ({ key = " ", every = 90, held = [] } = {}) => {
+  let next = 0, down = false;
   return async (page, ms) => {
-    if (ms < next - every) next = 0; // a new film
-    if (ms < next) return;
+    if (!down && ms < next - every) next = 0; // a new film
+    const holding = held.some(([from, to]) => ms >= from && ms < to);
+    if (holding !== down) {
+      down = holding;
+      next = ms + every;
+      return holding ? page.keyboard.down(key) : page.keyboard.up(key);
+    }
+    if (down || ms < next) return;
     next = Math.max(next + every, ms);
     await page.keyboard.press(key);
   };
@@ -229,10 +238,11 @@ const RECIPES = {
   "smasher-fable": { start: [press("#btn-build")], play: sling({ harder: 10, shown: 800, tail: 1200 }), from: 7, density: 0.5 },
   /* Ari the Boxer */
   // The racer drops onto the lift, the bell rings a good two seconds after the start, and from then on every press
-  // of the space bar is a punch with the next fist. The three seconds are the racer's last ones: wheels come off,
-  // it burns and it blows up. A ring with shadows and glow is too much to draw at speed without a graphics card,
-  // so it is filmed picture by picture.
-  "ari-the-boxer-fable": { start: [press("#btn-start")], film: beat({ key: " ", every: 85 }), from: 3.3 },
+  // of the space bar is a punch with the next fist. The three seconds are the racer's last ones: a second of
+  // punches, then the space bar is held down for seven tenths of a second and a fist is held back until it is full,
+  // the power punch lands, his fists catch fire, and the racer blows up. A ring with shadows and glow is too much
+  // to draw at speed without a graphics card, so it is filmed picture by picture.
+  "ari-the-boxer-fable": { start: [press("#btn-start")], film: beat({ key: " ", every: 85, held: [[4250, 4960]] }), from: 3.3 },
   /* The apps: looked over, as a reader would */
   // Yes! I Said It. by Claude has a room of sample statements for a visitor who is not on whatthe.ai. The other
   // two boards are empty off the site, so they keep their still pictures.

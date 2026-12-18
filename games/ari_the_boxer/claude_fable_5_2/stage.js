@@ -10,12 +10,18 @@
 // Drawn with three.js (lib/three.bundle.js). Nothing here decides anything:
 // the rules are in sim.js, and this file shows what the game tells it to.
 import * as THREE from "./lib/three.bundle.js?v=1";
-import { TAU, clamp, lerp, smooth, dice, painted, grain, glow, Spring } from "./make.js?v=1";
-import { Ari } from "./ari.js?v=1";
-import { Fx, Cloud } from "./fx.js?v=1";
-import { scrap } from "./toykit.js?v=1";
+import { TAU, BRIGHTEST, clamp, lerp, smooth, dice, painted, grain, glow, Spring } from "./make.js?v=2";
+import { Ari } from "./ari.js?v=2";
+import { Fx, Cloud } from "./fx.js?v=2";
+import { Energy, TINT } from "./energy.js?v=1";
+import { scrap } from "./toykit.js?v=2";
 
 export { THREE };
+
+// What any surface gives off is cut off at BRIGHTEST (see make.js), and what is not a number at all is black.
+THREE.ShaderChunk.opaque_fragment += `
+gl_FragColor.rgb = min( vec3( ${BRIGHTEST.toFixed(1)} ), mix( vec3( 0.0 ), gl_FragColor.rgb, greaterThanEqual( gl_FragColor.rgb, vec3( 0.0 ) ) ) );
+`;
 
 /** Where things are, in metres. Ari stands at the origin and faces -z. */
 export const PLACE = {
@@ -28,6 +34,8 @@ export const PLACE = {
 };
 
 const NIGHT = 0x060818;
+/** The colour of what a blow lights up. */
+const WARM = 0xffc27a;
 const CANVAS_BLUE = "#1c47a6";
 
 /* ------------------------------------------------------------------ the ring */
@@ -160,6 +168,9 @@ export class Stage {
     this.#lift();
     this.fx = new Fx(THREE, scene);
     this.fx.floor = { cx: PLACE.centre[0], cz: PLACE.centre[2], half: PLACE.ring + 0.3 };
+    /** The strength a fist gathers while it is held back, where it can be seen; and which fist that is. */
+    this.energy = new Energy(THREE, scene, this.fx);
+    this.held = 0;
 
     this.ari = new Ari(THREE);
     scene.add(this.ari.group);
@@ -198,11 +209,16 @@ export class Stage {
     blue.position.set(2.6, 2.3, -2.9);
     blue.target.position.set(0, 0.7, 0);
     scene.add(red, red.target, blue, blue.target);
-    // what a blow lights up for a moment, and what a fire flickers on
-    const flash = (this.flash = new THREE.PointLight(0xffc27a, 0, 4.5, 1.8));
+    // what a blow lights up for a moment (and a fist that is held back, while it is), and what a fire flickers on
+    const flash = (this.flash = new THREE.PointLight(WARM, 0, 4.5, 1.8));
     flash.position.set(0, 0.7, -0.6);
     const fire = (this.fire = new THREE.PointLight(0xff7a22, 0, 3.2, 1.8));
     scene.add(flash, fire);
+    // a fire's own glow, which is seen where its light is not: soft, and never still
+    this.ember = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(THREE, { size: 128, stops: [[0, 0.9], [0.25, 0.42], [0.6, 0.1], [1, 0]] }), color: 0xff8a2a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    this.ember.renderOrder = 5;
+    this.ember.visible = false;
+    scene.add(this.ember);
 
     // the beams of the lamps, in the dust of the hall
     const beam = painted(THREE, 8, 128, (ctx, w, h) => {
@@ -387,6 +403,7 @@ export class Stage {
   /** What is bright glows: the picture is drawn into a buffer first, and the glow added from there. Left out where the device cannot. */
   #post() {
     this.composer = null;
+    this.energy.plain(true);
     if (this.quality < 2) return;
     try {
       const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
@@ -396,6 +413,7 @@ export class Stage {
       composer.addPass(this.bloom);
       composer.addPass(new THREE.OutputPass());
       this.composer = composer;
+      this.energy.plain(false);
     } catch {
       this.composer = null;
     }
@@ -405,7 +423,7 @@ export class Stage {
   simpler() {
     if (this.quality <= 0) return false;
     this.quality--;
-    if (this.quality < 2) this.composer = null;
+    if (this.quality < 2) (this.composer = null), this.energy.plain(true);
     if (this.quality < 1) {
       this.renderer.shadowMap.enabled = false;
       this.key.castShadow = false;
@@ -440,6 +458,7 @@ export class Stage {
   enter(toy) {
     this.fx.sweep();
     this.pending.length = 0; // a fist on its way to what stood here has nothing to land on
+    if (this.energy.flying) this.energy.spent();
     this.place(toy);
     this.burnFade = true;
     toy.falling = { y: 2.6, v: -1 };
@@ -449,38 +468,81 @@ export class Stage {
   /* ----------------------------------------------------------- the boxing */
 
   /**
+   * A fist is held back for a power punch and has gathered this much strength (0 to 1): it glows with it. Said
+   * again with every picture while it is held.
+   */
+  hold(side, gathered) {
+    this.held = side < 0 ? -1 : 1;
+    this.ari.hold(this.held, gathered);
+    this.energy.hold(gathered);
+  }
+
+  /** The fist that was held back is lowered again, without a punch. */
+  lower() {
+    if (!this.energy.holding) return;
+    this.ari.lower();
+    this.energy.spent();
+  }
+
+  /**
    * Ari throws a punch at the toy: `side` is -1 for his left fist, 1 for his
    * right. It lands a moment later, and the toy shows it. `power` is 1 for a
    * punch like any other. With `air` he boxes the air in front of the toy
-   * (the bell has not rung). `then` is called when the punch has landed.
+   * (the bell has not rung). `wound` is how much strength the fist had
+   * gathered while it was held back (0 for a plain punch). `then` is called
+   * when the punch has landed.
    */
-  strike(side, power = 1, { air = false, then = null } = {}) {
+  strike(side, power = 1, { air = false, then = null, wound = 0 } = {}) {
     const toy = this.toy, point = new THREE.Vector3(), there = !air && toy && !toy.gone && !toy.falling;
     if (there) toy.aim(side, point);
     else point.set(side * 0.17, 0.62 + this.rnd() * 0.06, -0.3); // nothing to hit: he boxes the air
-    const wait = this.ari.punch(side, point, power);
-    this.pending.push({ side, power, point, wait, toy: there ? toy : null, then });
+    if (wound) {
+      // what the fist has gathered goes with it
+      this.held = side < 0 ? -1 : 1;
+      this.energy.hold(wound);
+      this.energy.let();
+    }
+    const wait = this.ari.punch(side, point, power, wound);
+    this.pending.push({ side, power, point, wait, toy: there ? toy : null, then, wound });
   }
 
   #land(punch) {
-    const toy = punch.toy, fx = this.fx, p = punch.point;
-    if (!toy || toy !== this.toy || toy.gone || toy.falling) return punch.then?.();
+    const toy = punch.toy, fx = this.fx, p = punch.point, w = punch.wound ?? 0, gold = [TINT.rim[0] * 1.15, TINT.rim[1] * 1.15, TINT.rim[2] * 1.15];
+    if (w) this.energy.spent();
+    if (!toy || toy !== this.toy || toy.gone || toy.falling) {
+      // nothing there: what the fist had gathered goes off in the air
+      if (w) {
+        fx.ring(p, 0.08, 0.5 + 0.5 * w, 0.24, gold, false);
+        fx.sparks(p, [0, 0.4, -1], Math.round(6 + 14 * w), 1 + 0.5 * w, gold, TINT.out);
+        this.rattle(0.1 + 0.15 * w);
+        this.on.whiff?.({ side: punch.side, wound: w });
+      }
+      return punch.then?.();
+    }
     const wrist = this.ari.arms[punch.side < 0 ? 0 : 1].wrist, dir = this.d.copy(p).sub(wrist).normalize();
     if (!(dir.lengthSq() > 0.5)) dir.set(0, 0, -1);
-    toy.hit(p, dir, punch.power, punch.side);
+    toy.hit(p, dir, punch.power * (1 + 1.5 * w), punch.side);
     const strong = punch.power > 1.2, back = [-dir.x * 0.6, 0.7, -dir.z * 0.6];
-    fx.pow(p, strong ? 0.52 : 0.34, strong ? [1, 0.62, 0.22] : [1, 0.92, 0.6]);
-    if (toy.sound === "rubber") fx.flakes(p, 0xf3f1ea, 2, 0.8);
+    fx.pow(p, (strong ? 0.52 : 0.34) + 0.18 * w, strong ? [1, 0.62, 0.22] : [1, 0.92, 0.6]);
+    if (toy.sound === "rubber") fx.flakes(p, 0xf3f1ea, Math.round(2 + 8 * w), 0.8 + 0.5 * w);
     else {
-      fx.sparks(p, back, 4 + toy.stage * 2 + (strong ? 8 : 0), 0.8 + 0.25 * punch.power);
-      fx.flakes(p, toy.colours[Math.floor(this.rnd() * toy.colours.length)], 2 + (strong ? 3 : 0));
+      fx.sparks(p, back, Math.round(4 + toy.stage * 2 + (strong ? 8 : 0) + 14 * w), 0.8 + 0.25 * punch.power + 0.6 * w);
+      fx.flakes(p, toy.colours[Math.floor(this.rnd() * toy.colours.length)], Math.round(2 + (strong ? 3 : 0) + 12 * w), 1 + 0.5 * w);
     }
     if (strong) fx.ring(p, 0.1, 0.9, 0.22, [1, 0.6, 0.2], false);
+    if (w) {
+      // a power punch: what the fist had gathered goes off where it lands
+      fx.sparks(p, back, Math.round(8 + 22 * w), 1.2 + 0.9 * w, gold, TINT.out);
+      fx.ring(p, 0.1, 0.5 + 0.5 * w, 0.24, [gold[0] * 0.7, gold[1] * 0.7, gold[2] * 0.7], false);
+      if (w > 0.45) fx.ring(this.v.set(p.x, 0.02, p.z + 0.25), 0.3, 1.3 + 1.1 * w, 0.42, [gold[0] * 0.4, gold[1] * 0.4, gold[2] * 0.4], true);
+      this.cheer = Math.max(this.cheer, 0.2 + 0.5 * w);
+    }
+    this.flash.color.set(w ? 0xffe2a0 : WARM);
     this.flash.position.copy(p).addScaledVector(dir, -0.15);
-    this.flash.intensity = this.calm ? 2.5 : 4.2 * punch.power;
-    this.rattle(0.13 * punch.power);
-    this.push.kick(0.5);
-    this.on.land?.({ sound: toy.sound, side: punch.side, power: punch.power, stage: toy.stage, strong });
+    this.flash.intensity = this.calm ? 2.5 : 4.2 * punch.power + 3.5 * w;
+    this.rattle(0.13 * punch.power + 0.5 * w);
+    this.push.kick(0.5 + 2.4 * w);
+    this.on.land?.({ sound: toy.sound, side: punch.side, power: punch.power, stage: toy.stage, strong, wound: w });
     punch.then?.();
   }
 
@@ -533,6 +595,7 @@ export class Stage {
     if (!toy || toy.gone) return;
     toy.gone = true;
     this.pending.length = 0;
+    if (this.energy.flying) this.energy.spent();
     this.cheer = 1;
     if (toy.ending === "launch") {
       this.launch = { toy, age: 0, speed: 0, fired: false };
@@ -548,6 +611,7 @@ export class Stage {
   }
 
   #boom(centre, size) {
+    this.flash.color.set(WARM);
     this.flash.position.copy(centre);
     this.flash.intensity = this.calm ? 20 : 44 * size;
     this.rattle(this.calm ? 0.4 : 1.15 * size);
@@ -556,6 +620,21 @@ export class Stage {
     this.burn.material.opacity = 0.9;
     this.burnFade = false;
     this.on.boom?.(size);
+  }
+
+  /** The glow of a fire at a place, from 0 to 1 (and with nothing, it dies away). */
+  #glow(where, strength, dt) {
+    const ember = this.ember, m = ember.material;
+    if (where) {
+      this.burningNow = true;
+      ember.position.copy(where).y += 0.1;
+      ember.visible = true;
+    }
+    const goal = where ? strength * (0.75 + 0.25 * this.rnd()) : 0;
+    m.opacity += (goal - m.opacity) * Math.min(1, dt * (where ? 18 : 6));
+    if (!where && m.opacity < 0.01) ember.visible = false;
+    const size = 0.55 + 0.5 * m.opacity;
+    ember.scale.set(size, size * 1.15, 1);
   }
 
   /** Gloves of fire, or his bare fists again. */
@@ -671,14 +750,18 @@ export class Stage {
             this.burning--;
             fx.flame(where, toy.stage >= 6 ? 1.25 : 0.9);
           }
-          this.fire.position.copy(where);
+          // its light comes from the flames, a hand above where they start, not from inside the bodywork
+          this.fire.position.copy(where).y += 0.13;
           this.fire.intensity = 3 + r() * 3;
+          this.#glow(where, toy.stage >= 6 ? 1 : 0.72, dt);
         }
       }
       // lamps that are still on flicker once it burns
       if (toy.stage >= 5) for (const lamp of toy.lamps) if (lamp.material) lamp.material.emissiveIntensity = Math.sin(this.clock * 31) > 0 ? 2.4 : 0.15;
     }
     if (!toy || toy.gone || toy.stage < 5) this.fire.intensity = Math.max(0, this.fire.intensity - dt * 30);
+    if (!this.burningNow) this.#glow(null, 0, dt);
+    this.burningNow = false;
 
     // ---- the astronaut takes off
     if (this.launch) {
@@ -717,6 +800,7 @@ export class Stage {
         while (launch.more.length && launch.since >= launch.more[0][0]) {
           const [, dx, dy] = launch.more.shift();
           fx.firework(this.v.copy(launch.centre).add(this.d.set(dx, dy, -0.2)), [[0x7ee02a, 0xffffff], [0xff3f9a, 0xffd23a], [0x3aa0ff, 0xffffff]][launch.more.length % 3], 0.75);
+          this.flash.color.set(WARM);
           this.flash.intensity = this.calm ? 10 : 40;
           this.on.crackle?.();
         }
@@ -748,6 +832,21 @@ export class Stage {
 
     if (this.burnFade) this.burn.material.opacity = Math.max(0, this.burn.material.opacity - dt * 1.6);
     this.flash.intensity = Math.max(0, this.flash.intensity - dt * (this.flash.intensity > 20 ? 260 : 120));
+    // ---- a fist that is held back: its light, and what it lights
+    const energy = this.energy, fist = this.ari.knuckles(this.held || 1);
+    if (energy.update(dt, fist, this.v.copy(this.ari.hips.position).setY(this.ari.hips.position.y + 0.17), this.camera, this.calm)) {
+      // it is full: a ring goes out from it
+      fx.ring(fist, 0.08, 0.4, 0.26, [TINT.rim[0] * 0.8, TINT.rim[1] * 0.8, TINT.rim[2] * 0.8], false);
+      fx.sparks(fist, [0, 0.6, 0.4], 10, 0.8, [TINT.rim[0] * 1.1, TINT.rim[1] * 1.1, TINT.rim[2] * 1.1], TINT.out);
+      this.on.full?.(this.held);
+    }
+    const lit = (this.calm ? 0.45 : 0.7) * energy.shown * (0.85 + 0.15 * Math.sin(this.clock * 43));
+    if ((energy.holding || energy.flying) && lit > this.flash.intensity) {
+      this.flash.color.set(0xffd470);
+      // from a little outside and above the fist, so that it lights him and the toy and does not sit on his hood
+      this.flash.position.set(fist.x + this.held * 0.14, fist.y + 0.1, fist.z - 0.02);
+      this.flash.intensity = lit;
+    }
     fx.update(dt, this.camera, this.view.height * this.view.density);
     this.#frame(dt);
   }

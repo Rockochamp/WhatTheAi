@@ -3,7 +3,7 @@
 // the site's (js/rankings).
 import { createRankings, player } from "../../../js/rankings/rankings.js?v=6";
 import { BOARDS } from "../../../js/rankings/boards.js?v=5";
-import { RULESET, TOYS, KNOCKOUT, MAX_SCORE, PUNCH, HARDEST, leastTime, pointsFor } from "./sim.js?v=1";
+import { RULESET, TOYS, KNOCKOUT, MAX_SCORE, PUNCH, MIGHTIEST, leastTime, pointsFor } from "./sim.js?v=2";
 
 export const BOARD = BOARDS["ari_the_boxer/claude_fable_5_2"];
 // A bout is boxed under the one name the player has on the whole site. These
@@ -12,8 +12,8 @@ export const NAMES = ["Knockout Kid", "Iron Mitten", "Sir Jab", "Hoodie Champ", 
 /** The longest a toy can be boxed for in a result that is kept: an hour. */
 const LONGEST = 3_600_000;
 const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
-/** The fewest punches the five can be knocked out with: every one the hardest there is, at toys that have tired. */
-const FEWEST = TOYS.reduce((sum, toy) => sum + Math.ceil(toy.hits / (HARDEST * PUNCH.worn)), 0);
+/** The fewest punches the five can be knocked out with: every one the hardest power punch there is, at toys that have tired. */
+const FEWEST = TOYS.reduce((sum, toy) => sum + Math.ceil(toy.hits / (MIGHTIEST * PUNCH.worn)), 0);
 
 export const validRecord = (r) =>
   !!r &&
@@ -48,12 +48,12 @@ export const WORDS = {
   en: {
     toys: { racer: "Racer No. 8", offroader: "Off-roader", hotrod: "Hot rod", monster: "Monster truck", astronaut: "Astronaut" },
     row: (r) => `${seconds(total(r), "en")} s of boxing, ${r.punches} punches`,
-    about: `A bout is five toys, one after the other: the racer, the off-roader, the hot rod, the monster truck and the astronaut. Every tap is a punch. Knocking a toy out is worth ${KNOCKOUT} points, and on top of that comes what is left of its bonus, which runs down from the bell: 2,000 for the racer, 6,000 for the astronaut. So the faster a toy is done for, the more it is worth. Punches that follow each other within ${PUNCH.keep} seconds are a combination, and each one in it is a little harder than the one before. After ${PUNCH.full} punches his fists catch fire and hit twice as hard for a few seconds.`,
+    about: `A bout is five toys, one after the other: the racer, the off-roader, the hot rod, the monster truck and the astronaut. Every tap is a punch. Knocking a toy out is worth ${KNOCKOUT} points, and on top of that comes what is left of its bonus, which runs down from the bell: 2,000 for the racer, 6,000 for the astronaut. So the faster a toy is done for, the more it is worth. Punches that follow each other within ${PUNCH.keep} seconds are a combination, and each one in it is a little harder than the one before. After ${PUNCH.full} punches his fists catch fire and hit twice as hard for a few seconds. A fist can also be held back first, by pulling down before letting go: it gathers strength for up to ${PUNCH.wind} seconds, the further it is pulled the more, and lands as a power punch worth up to ${PUNCH.whole} plain ones.`,
   },
   de: {
     toys: { racer: "Renner Nr. 8", offroader: "Geländewagen", hotrod: "Hot Rod", monster: "Monstertruck", astronaut: "Astronaut" },
     row: (r) => `${seconds(total(r), "de")} s geboxt, ${r.punches} Schläge`,
-    about: `Ein Kampf sind fünf Spielsachen, eines nach dem anderen: der Renner, der Geländewagen, der Hot Rod, der Monstertruck und der Astronaut. Jedes Tippen ist ein Schlag. Ein K.o. gibt ${KNOCKOUT} Punkte, und dazu kommt, was vom Bonus des Spielzeugs noch übrig ist; der läuft ab dem Gong herunter: 2000 beim Renner, 6000 beim Astronauten. Je schneller ein Spielzeug erledigt ist, desto mehr zählt es also. Schläge, die innert ${String(PUNCH.keep).replace(".", ",")} Sekunden aufeinander folgen, sind eine Kombination, und jeder darin ist ein wenig härter als der davor. Nach ${PUNCH.full} Schlägen fangen seine Fäuste Feuer und schlagen ein paar Sekunden lang doppelt so hart.`,
+    about: `Ein Kampf sind fünf Spielsachen, eines nach dem anderen: der Renner, der Geländewagen, der Hot Rod, der Monstertruck und der Astronaut. Jedes Tippen ist ein Schlag. Ein K.o. gibt ${KNOCKOUT} Punkte, und dazu kommt, was vom Bonus des Spielzeugs noch übrig ist; der läuft ab dem Gong herunter: 2000 beim Renner, 6000 beim Astronauten. Je schneller ein Spielzeug erledigt ist, desto mehr zählt es also. Schläge, die innert ${String(PUNCH.keep).replace(".", ",")} Sekunden aufeinander folgen, sind eine Kombination, und jeder darin ist ein wenig härter als der davor. Nach ${PUNCH.full} Schlägen fangen seine Fäuste Feuer und schlagen ein paar Sekunden lang doppelt so hart. Eine Faust lässt sich auch erst aufziehen, indem man vor dem Loslassen nach unten zieht: Sie sammelt bis zu ${String(PUNCH.wind).replace(".", ",")} Sekunden lang Kraft, je weiter gezogen, desto mehr, und trifft dann als Powerschlag, der bis zu ${PUNCH.whole} gewöhnliche Schläge wert ist.`,
   },
 };
 const words = (lang) => WORDS[lang] ?? WORDS.en;
