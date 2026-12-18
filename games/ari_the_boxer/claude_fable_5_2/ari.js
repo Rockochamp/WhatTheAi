@@ -14,7 +14,7 @@
 //
 // He stands on the floor at his group's origin and faces -z; +x is his right.
 // Lengths are metres: he is 91 cm tall with his hood up.
-import { TAU, clamp, lerp, smooth, bump, dice, along, painted, grain, loft, ball, squircle, Hose, elbow, Spring, wrapped } from "./make.js?v=1";
+import { TAU, clamp, lerp, smooth, bump, dice, along, painted, grain, loft, ball, squircle, Hose, elbow, Spring, wrapped } from "./make.js?v=2";
 
 /** What he measures. Places are from the middle of his hips, which is `hip` above the floor when he stands straight. */
 export const BODY = {
@@ -32,8 +32,12 @@ export const BODY = {
   stance: 0.092,
 };
 
-/** How long a punch takes to get there, how long the fist stays, and how long it takes to come back, in seconds. */
-export const PUNCH = { out: 0.065, stay: 0.03, back: 0.17 };
+/**
+ * How long a punch takes to get there, how long the fist stays, and how long it takes to come back, in seconds. A
+ * power punch comes from further back and goes through what it hits: `more` is how much longer each of the three
+ * takes for a fist that was full.
+ */
+export const PUNCH = { out: 0.065, stay: 0.03, back: 0.17, more: { out: 0.03, stay: 0.085, back: 0.19 } };
 
 const GREY = "#b6b8bc", NAVY = "#1b1d29", BROWN = "#7a563f", SKIN = 0xf1bea1;
 
@@ -267,6 +271,8 @@ const POSES = {
   cheer: { hand: [0.16, 0.525, -0.015], pole: [1, -0.1, 0.25], lean: 0.07, crouch: 0 },
   brace: { hand: [0.085, 0.405, -0.14], pole: [0.8, -0.6, 0.1], lean: 0.2, crouch: 0.03 },
 };
+/** A fist held back for a power punch: up behind his shoulder, the elbow out and back. */
+const HELD = { hand: [0.208, 0.4, 0.05], pole: [0.85, -0.2, 0.6] };
 
 export class Ari {
   /** @param THREE the drawing library, as the stage has it */
@@ -336,7 +342,8 @@ export class Ari {
       this.chest.add(hand);
       this.#fist(mirror, skin);
       const glove = this.#glove(mirror);
-      return { side, hose, hand, glove, gloved: new Spring(0, 260, 18), at: -1, from: [0, 0, 0], target: new T.Vector3(), reach: [0, 0, 0], swell: new Spring(1, 500, 22), wrist: new T.Vector3(), knuckles: new T.Vector3() };
+      // back: how far the fist is held back (0 to 1, it gets there quickly); gathered: how much strength is in it
+      return { side, hose, hand, glove, gloved: new Spring(0, 260, 18), at: -1, from: [0, 0, 0], target: new T.Vector3(), reach: [0, 0, 0], swell: new Spring(1, 500, 22), wrist: new T.Vector3(), knuckles: new T.Vector3(), holding: false, back: 0, gathered: 0, out: PUNCH.out, stay: PUNCH.stay, home: PUNCH.back };
     });
 
     // ---- legs and bare feet
@@ -360,6 +367,8 @@ export class Ari {
     this.sway = new Spring(0, 90, 11); // from foot to foot
     this.nod = new Spring(0, 130, 9); // the hood, a moment behind the rest
     this.turn = new Spring(0, 110, 9);
+    this.coil = 0; // his shoulders turned away from the toy, behind the fist he holds back
+    this.load = 0; // and his weight on his back foot
     this.#pose(0);
   }
 
@@ -444,26 +453,49 @@ export class Ari {
   }
 
   /**
-   * Throws a punch at a place in the world. `side` is -1 for his left fist
-   * and 1 for his right; `power` is 1 for a punch like any other. Returns
-   * after how many seconds the fist is there.
+   * Holds a fist back for a power punch: up behind his shoulder, his body turned away with it. `gathered` is how
+   * much strength is in it, from 0 to 1: it shakes with it. Said again with every picture while he holds it.
    */
-  punch(side, target, power = 1) {
-    const arm = this.arms[side < 0 ? 0 : 1];
+  hold(side, gathered = 0) {
+    for (const arm of this.arms) {
+      arm.holding = arm.side === (side < 0 ? -1 : 1);
+      arm.gathered = arm.holding ? clamp(gathered, 0, 1) : 0;
+    }
+  }
+
+  /** Lowers a fist he held back, without a punch. */
+  lower() {
+    for (const arm of this.arms) (arm.holding = false), (arm.gathered = 0);
+  }
+
+  /**
+   * Throws a punch at a place in the world. `side` is -1 for his left fist
+   * and 1 for his right; `power` is 1 for a punch like any other. `wound` is
+   * how much strength the fist had gathered while it was held back (0 for a
+   * plain punch): all of him goes into that one. Returns after how many
+   * seconds the fist is there.
+   */
+  punch(side, target, power = 1, wound = 0) {
+    const arm = this.arms[side < 0 ? 0 : 1], big = 1 + 1.5 * wound;
     arm.from = [...arm.reach];
     arm.target.copy(target);
     arm.at = 0;
-    arm.power = power;
+    arm.power = power * (1 + wound);
+    arm.holding = false;
+    arm.gathered = 0;
+    arm.out = PUNCH.out + PUNCH.more.out * wound;
+    arm.stay = PUNCH.stay + PUNCH.more.stay * wound;
+    arm.home = PUNCH.back + PUNCH.more.back * wound;
     // the shoulder goes with it, he leans in and comes off his back foot
-    this.twist.kick(side * 7.5 * power);
-    this.lean.kick(-2.1 * power);
-    this.lunge.kick(-0.85 * power);
-    this.dip.kick(0.22);
-    this.sway.kick(side * 0.25);
+    this.twist.kick(side * 7.5 * power * big);
+    this.lean.kick(-2.1 * power * big);
+    this.lunge.kick(-0.85 * power * big);
+    this.dip.kick(0.22 * big);
+    this.sway.kick(side * 0.25 * big);
     this.turn.kick(-side * 3);
-    this.nod.kick(1.6);
-    this.legs[side < 0 ? 0 : 1].step.kick(0.55);
-    return PUNCH.out;
+    this.nod.kick(1.6 * big);
+    this.legs[side < 0 ? 0 : 1].step.kick(0.55 * big);
+    return arm.out;
   }
 
   /** Something blew up in front of him: he rocks back. */
@@ -489,6 +521,16 @@ export class Ari {
     this.clock += dt;
     for (const mood in this.weights) this.weights[mood] += ((mood === this.mood ? 1 : 0) - this.weights[mood]) * Math.min(1, dt * 9);
     for (const spring of [this.twist, this.lean, this.lunge, this.dip, this.sway, this.nod, this.turn]) spring.step(dt);
+    // a fist is held back in a tenth of a second or so, and with it his shoulders turn away and his weight goes back
+    let coil = 0, load = 0;
+    for (const arm of this.arms) {
+      arm.back += ((arm.holding ? 1 : 0) - arm.back) * Math.min(1, dt * (arm.holding ? 15 : 22));
+      coil -= arm.side * arm.back;
+      load = Math.max(load, arm.back);
+      arm.swell.target = 1 + 0.2 * arm.gathered;
+    }
+    this.coil += (coil - this.coil) * Math.min(1, dt * 14);
+    this.load += (load - this.load) * Math.min(1, dt * 14);
     if (this.jump) {
       this.jump.at += dt;
       const t = this.jump.at / 0.42;
@@ -513,12 +555,14 @@ export class Ari {
     const breath = Math.sin(t * 2.1) * 0.0025;
 
     // ---- hips, chest, head
-    const crouch = mix("crouch") + Math.max(0, this.dip.value) * 0.03;
-    this.hips.position.set(shift, BODY.hip - crouch + hopping + this.lift, this.lunge.value * 0.045);
-    this.hips.rotation.set(this.lean.value * 0.03, this.twist.value * 0.22, -shift * 0.9, "YXZ");
-    this.chest.rotation.set(mix("lean") + this.lean.value * 0.075 + breath, this.twist.value * 0.34, shift * 0.6, "YXZ");
+    const coil = this.coil, load = this.load;
+    const crouch = mix("crouch") + Math.max(0, this.dip.value) * 0.03 + load * 0.02;
+    this.hips.position.set(shift + coil * 0.012, BODY.hip - crouch + hopping * (1 - 0.7 * load) + this.lift, this.lunge.value * 0.045 + load * 0.022);
+    this.hips.rotation.set(this.lean.value * 0.03, this.twist.value * 0.22 + coil * 0.2, -shift * 0.9, "YXZ");
+    this.chest.rotation.set(mix("lean") + this.lean.value * 0.075 + breath + load * 0.07, this.twist.value * 0.34 + coil * 0.36, shift * 0.6, "YXZ");
     this.chest.scale.set(1, 1 + breath * 1.6, 1);
-    this.head.rotation.set(-0.06 + this.nod.value * 0.035 - mix("lean") * 0.6, this.turn.value * 0.05 - this.twist.value * 0.1, this.sway.value * 0.03, "YXZ");
+    // his hood stays on the toy while the rest of him turns away
+    this.head.rotation.set(-0.06 + this.nod.value * 0.035 - mix("lean") * 0.6 - load * 0.05, this.turn.value * 0.05 - this.twist.value * 0.1 - coil * 0.42, this.sway.value * 0.03, "YXZ");
     this.hips.updateMatrix();
     this.chest.updateMatrix();
     this.group.updateWorldMatrix(true, false);
@@ -531,6 +575,13 @@ export class Ari {
     for (const arm of this.arms) {
       const s = arm.side, shoulder = [s * BODY.shoulder[0], BODY.shoulder[1], BODY.shoulder[2]];
       const rest = [s * mix("hand", 0) + Math.sin(beat + s) * 0.004 * lively, mix("hand", 1) + hopping * 0.6 + Math.sin(beat * 0.5 + s * 1.3) * 0.004, mix("hand", 2)];
+      // held back, the fist is beside his shoulder, and the more it has gathered the more it shakes
+      const back = smooth(0, 1, arm.back), shaking = arm.gathered * arm.gathered * 0.0042;
+      if (back > 0.001) {
+        rest[0] = lerp(rest[0], s * HELD.hand[0] + Math.sin(t * 83 + s) * shaking, back);
+        rest[1] = lerp(rest[1], HELD.hand[1] + 0.02 * arm.gathered + Math.sin(t * 97) * shaking, back);
+        rest[2] = lerp(rest[2], HELD.hand[2] + 0.02 * arm.gathered + Math.sin(t * 71 + 2) * shaking, back);
+      }
       let wrist = rest, struck = 0;
       if (arm.at >= 0) {
         arm.at += dt;
@@ -541,11 +592,11 @@ export class Ari {
         // the wrist stops a fist short of what is hit, and no further out than the arm is long
         const stop = Math.min(far - BODY.fist * 0.92, (BODY.upper + BODY.fore) * 0.985);
         const there = [shoulder[0] + (dx / far) * stop, shoulder[1] + (dy / far) * stop, shoulder[2] + (dz / far) * stop];
-        if (arm.at < PUNCH.out) {
-          const k = 1 - (1 - arm.at / PUNCH.out) ** 2.4;
+        if (arm.at < arm.out) {
+          const k = 1 - (1 - arm.at / arm.out) ** 2.4;
           wrist = [lerp(arm.from[0], there[0], k), lerp(arm.from[1], there[1], k), lerp(arm.from[2], there[2], k)];
           struck = k;
-        } else if (arm.at < PUNCH.out + PUNCH.stay) {
+        } else if (arm.at < arm.out + arm.stay) {
           wrist = there;
           struck = 1;
           if (!arm.landed) {
@@ -553,14 +604,15 @@ export class Ari {
             arm.swell.kick(3.2 * (arm.power ?? 1));
           }
         } else {
-          const k = smooth(0, 1, (arm.at - PUNCH.out - PUNCH.stay) / PUNCH.back);
+          const k = smooth(0, 1, (arm.at - arm.out - arm.stay) / arm.home);
           wrist = [lerp(there[0], rest[0], k), lerp(there[1], rest[1], k), lerp(there[2], rest[2], k)];
           struck = 1 - k;
           if (k >= 1) arm.at = -1;
         }
-        if (arm.at < PUNCH.out) arm.landed = false;
+        if (arm.at >= 0 && arm.at < arm.out) arm.landed = false;
       }
-      const pole = [s * mix("pole", 0), mix("pole", 1) - struck * 0.25, mix("pole", 2) + struck * 0.2];
+      const held = back * (1 - struck);
+      const pole = [s * lerp(mix("pole", 0), HELD.pole[0], held), lerp(mix("pole", 1), HELD.pole[1], held) - struck * 0.25, lerp(mix("pole", 2), HELD.pole[2], held) + struck * 0.2];
       const [joint, reach] = elbow(shoulder, wrist, BODY.upper, BODY.fore, pole);
       arm.reach = reach;
       arm.swell.step(dt);

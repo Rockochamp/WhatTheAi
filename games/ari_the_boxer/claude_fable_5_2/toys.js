@@ -10,8 +10,8 @@
 // What a toy is made of, and what happens to it when it is hit, is in
 // toykit.js. This file is the five of them: their shapes, what they are
 // painted with, which of their parts come off and when.
-import { TAU, clamp, lerp, smooth, bump, dice, along, painted, grain, loft, ball, squircle } from "./make.js?v=1";
-import { Toy, materials, pod, livery, wheel, solid } from "./toykit.js?v=1";
+import { TAU, clamp, lerp, smooth, bump, dice, along, painted, grain, loft, ball, squircle } from "./make.js?v=2";
+import { Toy, materials, pod, livery, wheel, solid } from "./toykit.js?v=2";
 
 /** Paints something on a livery at its true size: `draw` works in centimetres, with up being the toy's back, as someone standing in front of it sees it. */
 function mark(ctx, on, u, v, draw) {

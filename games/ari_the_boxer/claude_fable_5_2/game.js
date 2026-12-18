@@ -7,11 +7,11 @@
 // The rules are in sim.js and are asked what time it is; the picture is
 // stage.js and is told what happened; the sounds are sound.js.
 import { clamp, prefs, runId } from "../../../js/fable/kit.js?v=2";
-import { Bout, TOYS, PUNCH, toyOf } from "./sim.js?v=1";
-import { rankings, rules, makeRecord, player, WORDS as NAMES } from "./records.js?v=1";
-import { Sounds } from "./sound.js?v=2";
-import { Stage, THREE } from "./stage.js?v=1";
-import { makeToy, materials } from "./toys.js?v=1";
+import { Bout, TOYS, PUNCH, toyOf } from "./sim.js?v=2";
+import { rankings, rules, makeRecord, player, WORDS as NAMES } from "./records.js?v=2";
+import { Sounds } from "./sound.js?v=3";
+import { Stage, THREE } from "./stage.js?v=2";
+import { makeToy, materials } from "./toys.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const store = prefs("ariBoxerFable.");
@@ -36,7 +36,8 @@ const WORDS = {
     lede: "Five toys, two fists. Tap as fast as you can.",
     start: "Start the fight",
     spar: (toy) => `Box only: ${toy}`,
-    how: "Tap left and right to punch. On a keyboard, Space or the arrow keys. A toy knocked out faster is worth more.",
+    how: "Tap left and right to punch. Pull down and let go for a power punch: the further you pull, the harder it lands. A toy knocked out faster is worth more.",
+    howKeys: "Click, or press Space or the arrow keys, to punch. Hold a key down, or drag down, and let go for a power punch. A toy knocked out faster is worth more.",
     score: "Score",
     bonus: "Bonus",
     hits: "hits",
@@ -50,11 +51,13 @@ const WORDS = {
     launch: "Lift-off!",
     hint: "Tap! Left, right, left, right.",
     hintKeys: "Click, or press Space. Faster!",
+    hintPower: "Pull down, then let go: power punch!",
+    hintPowerKeys: "Hold Space, then let go: power punch!",
     verdict: "All five knocked out",
     verdictOne: (toy) => `${toy} knocked out`,
     points: "points",
     seconds: (s) => `${s} s`,
-    facts: (s, punches, best) => `${s} seconds of boxing, ${punches} punches, the longest combination ${best}.`,
+    facts: (s, punches, best, mighty) => `${s} seconds of boxing, ${punches} punches${mighty ? `, ${mighty} of them power punches` : ""}, the longest combination ${best}.`,
     onlyPractice: "One toy alone is practice. A bout of all five goes to the rankings.",
     itself: "This bout boxed itself, so it is not saved.",
     again: "Again",
@@ -74,7 +77,8 @@ const WORDS = {
     lede: "Fünf Spielsachen, zwei Fäuste. Tippe, so schnell du kannst.",
     start: "Kampf starten",
     spar: (toy) => `Nur boxen: ${toy}`,
-    how: "Tippe links und rechts, um zu boxen. Auf der Tastatur die Leertaste oder die Pfeiltasten. Je schneller ein Spielzeug k. o. geht, desto mehr zählt es.",
+    how: "Tippe links und rechts, um zu boxen. Nach unten ziehen und loslassen gibt einen Powerschlag: je weiter du ziehst, desto härter trifft er. Je schneller ein Spielzeug k. o. geht, desto mehr zählt es.",
+    howKeys: "Klicke oder drücke die Leertaste oder die Pfeiltasten, um zu boxen. Taste gedrückt halten oder nach unten ziehen und loslassen gibt einen Powerschlag. Je schneller ein Spielzeug k. o. geht, desto mehr zählt es.",
     score: "Punkte",
     bonus: "Bonus",
     hits: "Treffer",
@@ -88,11 +92,13 @@ const WORDS = {
     launch: "Abflug!",
     hint: "Tippen! Links, rechts, links, rechts.",
     hintKeys: "Klicken oder Leertaste. Schneller!",
+    hintPower: "Nach unten ziehen, dann loslassen: Powerschlag!",
+    hintPowerKeys: "Leertaste halten, dann loslassen: Powerschlag!",
     verdict: "Alle fünf k. o.",
     verdictOne: (toy) => `${toy} k. o.`,
     points: "Punkte",
     seconds: (s) => `${s} s`,
-    facts: (s, punches, best) => `${s} Sekunden geboxt, ${punches} Schläge, die längste Kombination ${best}.`,
+    facts: (s, punches, best, mighty) => `${s} Sekunden geboxt, ${punches} Schläge${mighty ? `, davon ${mighty} Powerschläge` : ""}, die längste Kombination ${best}.`,
     onlyPractice: "Ein einzelnes Spielzeug ist Training. In die Rangliste kommt ein Kampf gegen alle fünf.",
     itself: "Dieser Kampf hat sich selbst geboxt und wird nicht gespeichert.",
     again: "Nochmal",
@@ -137,11 +143,21 @@ let chosen = 0; // the toy on the lift while the start screen is up
 let untouched = true; // nobody has picked a toy yet, so they take turns
 let shown = 0; // the points on the screen, which run after the real ones
 let lastCounted = -1e9;
-let slow = { until: 0 };
+let slow = { until: 0, pace: 1 };
 let id = "";
 let nameButton = null,
   best = null;
 let itself = null; // the stand-in boxer of a bout that boxes itself
+/**
+ * A fist held back for a power punch. A finger pulls it back by moving down the glass: nothing for the first
+ * `slack` pixels (a tap is never quite still), all the way after `reach()` more. A key does it by being held down
+ * for longer than `key` seconds, and then pulls all the way.
+ */
+const PULL = { slack: 12, reach: () => clamp(innerHeight * 0.17, 90, 150), key: 0.13 };
+/** What is down at the moment, fingers by their number and keys by their name: each threw a punch as it came down. */
+const down = new Map();
+/** Which of them holds a fist back, which fist, and how far it is pulled (0 to 1). */
+let held = null;
 
 const wide = () => innerWidth >= 700 && innerWidth >= innerHeight;
 /** Where the picture sits for what is on the screen. */
@@ -158,6 +174,7 @@ function write() {
   const w = t();
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = w[el.dataset.t];
+  $("how").textContent = touch() ? w.how : w.howKeys;
   $("btn-lang").textContent = w.otherLang[0];
   $("btn-lang").setAttribute("aria-label", w.otherLang[1]);
   $("btn-quit").setAttribute("aria-label", w.quit);
@@ -203,7 +220,8 @@ function choose(i) {
 
 /** Words stamped across the ring. They stay for `stay` seconds. */
 let bannerUntil = 0,
-  hintUntil = 0;
+  hintUntil = 0,
+  hintStays = false; // a hint that is not about tapping is not done with at the first tap
 function banner(big, small = "", { red = false, stay = 1.1 } = {}) {
   const el = $("banner");
   $("banner-big").textContent = big;
@@ -237,6 +255,7 @@ function setState(next) {
 }
 
 function toStart() {
+  letFall();
   bout = null;
   itself = null;
   setState("start");
@@ -255,9 +274,10 @@ function toStart() {
 function begin(toys = TOYS, byItself = false) {
   if (!stage) return;
   sounds.unlock();
+  letFall();
   lineup = toys;
   ranked = toys === TOYS && !byItself;
-  itself = byItself ? { next: 0, side: 1 } : null;
+  itself = byItself ? { next: 0, side: 1, count: 0 } : null;
   bout = new Bout(toys);
   id = runId();
   shown = 0;
@@ -304,11 +324,21 @@ function bell() {
   sounds.bell(1);
   sounds.play("fight", { key: keyOf(bout.round), bpm: 152 + bout.round * 4, level: bout.burn > 0 ? 2 : 1 });
   if (bout.round === 0 && !itself) {
-    const hint = $("hint");
-    hint.textContent = matchMedia("(pointer: coarse)").matches ? t().hint : t().hintKeys;
-    hint.hidden = false;
-    hintUntil = clock() + 3.6;
+    const mine = bout;
+    help(touch() ? t().hint : t().hintKeys, 3.6);
+    // and once the first few have landed, what else a fist can do, for whoever has not found out
+    if (store.get("mighty") !== "yes") later(4.4, () => bout === mine && state === "bout" && bout.phase === "fight" && !bout.mighty && help(touch() ? t().hintPower : t().hintPowerKeys, 5, true));
   }
+}
+
+const touch = () => matchMedia("(pointer: coarse)").matches;
+/** A line of help under the ring, for a few seconds. One that `stays` is not taken away by the next punch. */
+function help(words, stay, stays = false) {
+  const hint = $("hint");
+  hint.textContent = words;
+  hint.hidden = false;
+  hintUntil = clock() + stay;
+  hintStays = stays;
 }
 
 function cool() {
@@ -322,23 +352,33 @@ function cool() {
 /**
  * A tap. `side` is -1 for his left fist, 1 for his right, 0 for whichever
  * did not throw the last. On the start screen and between rounds he boxes
- * the air.
+ * the air. Says which fist it was.
  */
 function punch(side) {
-  if (!stage || state === "result") return;
+  if (!stage || state === "result") return 0;
   sounds.unlock();
   if (state === "start") {
-    stage.strike(side || (Math.random() < 0.5 ? -1 : 1), 1, { air: true });
+    side ||= Math.random() < 0.5 ? -1 : 1;
+    stage.strike(side, 1, { air: true });
     sounds.swish();
-    return;
+    return side;
   }
-  const now = clock(), r = bout.punch(now, side);
+  return thrown(bout.punch(clock(), side));
+}
+
+/** What the rules said of a punch (Bout.punch or Bout.release), shown and made heard. Says which fist it was. */
+function thrown(r) {
+  const now = clock();
   happen(r.events.filter((event) => event.type !== "stage" && event.type !== "ko" && event.type !== "fire"));
-  if (!r.thrown) return;
-  sounds.swish(r.side, r.burning);
-  if (!r.counted) return stage.strike(r.side, 1, { air: true });
+  if (!r.thrown) return r.side;
+  sounds.swish(r.side, r.burning, r.wound);
+  if (!r.counted) {
+    stage.strike(r.side, 1, { air: true, wound: r.wound });
+    return r.side;
+  }
   lastCounted = now;
-  $("hint").hidden = true;
+  if (!hintStays || r.wound) $("hint").hidden = true;
+  if (r.wound && !itself) store.set("mighty", "yes");
   for (const event of r.events) {
     if (event.type !== "fire") continue;
     stage.setPower(true);
@@ -348,16 +388,22 @@ function punch(side) {
     sounds.play("fight", { key: keyOf(bout.round), bpm: 152 + bout.round * 4, level: 2 });
   }
   // what a punch does to the toy shows when the fist gets there, a moment later
-  const after = r.events.filter((event) => event.type === "stage" || event.type === "ko"), combo = r.combo, kind = stage.toy?.sound, mine = bout;
+  const after = r.events.filter((event) => event.type === "stage" || event.type === "ko"), combo = r.combo, kind = stage.toy?.sound, mine = bout, wound = r.wound;
   stage.strike(r.side, r.burning ? 1.6 : 1, {
+    wound,
     then: () => {
       if (bout !== mine || state !== "bout") return; // the bout was left while the fist was on its way
+      // a power punch that lands is seen for a moment longer than it takes
+      if (wound >= 0.5 && !reduced.matches) slow = { until: clock() + 0.05 + 0.09 * wound, pace: 0.16 };
+      if (wound) navigator.vibrate?.(reduced.matches ? 0 : wound >= 1 ? [22, 18, 40] : 18);
+      let worst = 0;
       for (const event of after) {
         if (event.type === "stage") {
           stage.worsen(event.stage);
-          sounds.worse(event.stage, kind);
+          worst = event.stage;
         } else knockOut(event);
       }
+      if (worst) sounds.worse(worst, kind); // a blow that takes it down two steps at once groans once
     },
   });
   if (combo >= 3) {
@@ -369,6 +415,40 @@ function punch(side) {
     el.classList.add("pop");
     if (combo % 10 === 0) sounds.combo(combo);
   }
+  return r.side;
+}
+
+/** Whatever is down (`id`: a finger's number or a key's name) pulls a fist back. Until it is let go he throws nothing else. */
+function holdBack(id) {
+  const from = down.get(id);
+  if (!from || held || state !== "bout" || !bout) return;
+  const r = bout.wind(clock(), from.side);
+  happen(r.events);
+  if (!r.winding || state !== "bout") return;
+  held = { id, side: r.side, pull: from.key ? 1 : 0 };
+  sounds.wind();
+  $("hint").hidden = true;
+}
+
+/** The fist that is held back is let go: a power punch, if it has gathered enough to be one. */
+function letGo() {
+  const mine = held;
+  held = null;
+  sounds.unwind();
+  if (!mine || !bout || state !== "bout") return stage?.lower();
+  const r = bout.release(clock(), mine.pull);
+  if (!r.thrown) stage.lower();
+  thrown(r);
+}
+
+/** Nothing is down any more, and a fist that was held back is lowered without a punch. */
+function letFall() {
+  down.clear();
+  if (!held) return;
+  held = null;
+  bout?.unwind();
+  sounds.unwind();
+  stage?.lower();
 }
 
 let last = null; // what the toy that just went was worth
@@ -385,7 +465,7 @@ function boomed(size) {
   sounds.boom(size);
   sounds.knockout(keyOf(bout?.round ?? 0));
   if (!reduced.matches) {
-    slow = { until: clock() + 0.42 };
+    slow = { until: clock() + 0.42, pace: 0.28 };
     const glare = $("glare");
     glare.classList.remove("go");
     void glare.offsetWidth;
@@ -406,6 +486,7 @@ function boomed(size) {
 }
 
 function over() {
+  letFall();
   const result = bout.result(), mine = id, status = $("save-status");
   setState("result");
   stage.setPower(false);
@@ -445,7 +526,7 @@ function writeResult() {
       return row;
     }),
   );
-  $("facts").textContent = w.facts(tenths(result.time), figure(result.punches), result.best);
+  $("facts").textContent = w.facts(tenths(result.time), figure(result.punches), result.best, result.mighty);
   if (itself) $("save-status").textContent = w.itself;
   else if (!ranked) $("save-status").textContent = w.onlyPractice;
 }
@@ -454,6 +535,11 @@ function writeResult() {
 
 if (stage) {
   stage.on.land = (info) => sounds.hit({ ...info, combo: bout?.combo ?? 0 });
+  stage.on.whiff = (info) => sounds.whiff(info.wound);
+  stage.on.full = () => {
+    sounds.full();
+    navigator.vibrate?.(reduced.matches ? 0 : 14);
+  };
   stage.on.shed = (kind, heavy, blown) => sounds.shed(kind, heavy, blown);
   stage.on.clatter = (kind, hard, heavy) => sounds.clatter(kind, hard, heavy);
   stage.on.thud = (toy) => sounds.thud(toy.sound);
@@ -482,8 +568,28 @@ game.addEventListener("pointerdown", (e) => {
   if (state === "result") return;
   e.preventDefault();
   // a finger says which fist by where it lands; a mouse button is simply the next fist
-  punch(e.pointerType === "mouse" ? 0 : e.clientX < innerWidth / 2 ? -1 : 1);
+  const side = punch(e.pointerType === "mouse" ? 0 : e.clientX < innerWidth / 2 ? -1 : 1);
+  if (state !== "bout" || itself) return;
+  // it has thrown its punch; if it now moves down the glass, it pulls that fist back
+  down.set(e.pointerId, { side, y: e.clientY });
+  if (e.pointerType === "mouse") game.setPointerCapture?.(e.pointerId);
 });
+game.addEventListener("pointermove", (e) => {
+  const finger = down.get(e.pointerId);
+  if (!finger) return;
+  const pull = clamp((e.clientY - finger.y - PULL.slack) / PULL.reach(), 0, 1);
+  // not before it has moved far enough to gather something: a tap that slides a little is still a tap
+  if (!held && pull >= PUNCH.least) holdBack(e.pointerId);
+  if (held?.id === e.pointerId) held.pull = pull;
+});
+const lifted = (e) => {
+  if (!down.delete(e.pointerId) || held?.id !== e.pointerId) return;
+  // a finger that is taken away by the device (a call, a gesture of its own) has not let go of anything
+  if (e.type === "pointerup") letGo();
+  else letFall();
+};
+game.addEventListener("pointerup", lifted);
+game.addEventListener("pointercancel", lifted);
 game.addEventListener("contextmenu", (e) => state === "bout" && e.preventDefault());
 const KEYS = { Space: 0, Enter: 0, ArrowLeft: -1, KeyA: -1, KeyF: -1, ArrowRight: 1, KeyD: 1, KeyJ: 1, ArrowUp: 0, ArrowDown: 0 };
 addEventListener("keydown", (e) => {
@@ -491,8 +597,15 @@ addEventListener("keydown", (e) => {
   if (e.code === "Escape" && state !== "start") return toStart();
   if (state !== "bout" || !(e.code in KEYS) || e.target.closest?.("button, a, input")) return;
   e.preventDefault();
-  punch(KEYS[e.code]);
+  const side = punch(KEYS[e.code]);
+  // a key that stays down pulls that fist back (see the frames)
+  if (!itself) down.set(e.code, { side, key: true, at: clock() });
 });
+addEventListener("keyup", (e) => {
+  if (down.delete(e.code) && held?.id === e.code) letGo();
+});
+// a window that is left does not hear its keys come up
+addEventListener("blur", letFall);
 
 $("btn-start").addEventListener("click", () => {
   sounds.unlock();
@@ -523,6 +636,7 @@ best = rankings.shortlist($("shortlist"));
 document.addEventListener("visibilitychange", () => {
   // a hidden tab cannot keep time: the bout is called off instead of losing its bonus while nobody looks
   if (document.hidden) {
+    letFall();
     sounds.sound.suspend();
     if (state === "bout" && !itself) toStart();
   } else if (!muted) sounds.unlock();
@@ -557,9 +671,24 @@ function frame(ms) {
   sounds.tick();
 
   if (state === "bout" && bout) {
-    if (itself && bout.phase === "fight" && now >= itself.next) {
-      itself.next = now + 1 / demo.rate;
-      punch((itself.side = -itself.side));
+    if (itself && bout.phase === "fight") {
+      // the stand-in boxes with both fists in turn, and every so often holds one back first
+      if (held) held.pull >= 1 && bout.wound(now, 1) >= held.goal && letGo();
+      else if (now >= itself.next) {
+        itself.next = now + 1 / demo.rate;
+        itself.side = -itself.side;
+        if (++itself.count % 11 === 7 && bout.wind(now, itself.side).winding) {
+          held = { id: "itself", side: itself.side, pull: 1, goal: itself.count % 22 === 7 ? 1 : 0.6 };
+          sounds.wind();
+        } else punch(itself.side);
+      }
+    }
+    // a key that has stayed down pulls its fist back
+    if (!held) for (const [id, from] of down) if (from.key && now - from.at >= PULL.key) holdBack(id);
+    if (held && bout) {
+      const gathered = bout.wound(now, held.pull);
+      stage.hold(held.side, gathered);
+      sounds.windTo(gathered);
     }
     happen(bout.tick(now));
     if (state === "bout") {
@@ -591,7 +720,7 @@ function frame(ms) {
   if (!stage) return;
   // The picture keeps the rules' time: where a frame took long, it is moved on in several small steps
   // instead of one long one, so that nothing in it falls behind the clock. The moment a toy goes is shown slowly.
-  const pace = now < slow.until ? 0.28 : 1;
+  const pace = now < slow.until ? slow.pace : 1;
   stage.calm = reduced.matches;
   for (let rest = Math.min(0.25, whole) * pace; rest > 1e-5; rest -= 1 / 30) stage.update(Math.min(rest, 1 / 30));
   stage.render();

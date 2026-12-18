@@ -5,8 +5,8 @@
 // speed and a short life, moved here and drawn in one go. What comes off a
 // toy is the part itself: it is handed over, flies, hits the canvas, bounces
 // and lies there until it is swept away.
-import { TAU, clamp, lerp, dice, painted, glow } from "./make.js?v=1";
-import { scrap } from "./toykit.js?v=1";
+import { TAU, BRIGHTEST, clamp, lerp, dice, painted, glow } from "./make.js?v=2";
+import { scrap } from "./toykit.js?v=2";
 
 const VERTEX = `
 attribute vec4 aColor;
@@ -25,7 +25,7 @@ varying vec4 vColor;
 void main() {
   float a = texture2D(uMap, gl_PointCoord).a * vColor.a;
   if (a < 0.004) discard;
-  gl_FragColor = vec4(vColor.rgb, a);
+  gl_FragColor = vec4(min(vColor.rgb, vec3(${BRIGHTEST.toFixed(1)})), a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -194,14 +194,14 @@ export class Fx {
 
   /* ---------------------------------------------------------------- small */
 
-  /** Sparks off a place, mostly along `dir` (three numbers). */
-  sparks(p, dir, count = 10, power = 1, tint = [1, 0.78, 0.35]) {
+  /** Sparks off a place, mostly along `dir` (three numbers). `tint` is their colour, `last` what they go out as. */
+  sparks(p, dir, count = 10, power = 1, tint = [1, 0.78, 0.35], last = [tint[0] * 1.5, tint[1] * 0.4, 0]) {
     const r = this.rnd;
     for (let i = 0; i < count; i++) {
       const speed = (1.2 + r() * 3.2) * power, spread = 1.1;
       const vx = dir[0] * speed * 0.5 + (r() - 0.5) * speed * spread, vy = dir[1] * speed * 0.5 + (r() - 0.2) * speed * spread, vz = dir[2] * speed * 0.5 + (r() - 0.5) * speed * spread;
       const hot = 2.2 + r() * 2.5;
-      this.light.add(p.x, p.y, p.z, vx, vy, vz, 0.25 + r() * 0.45, 0.03 + r() * 0.03, 0.006, [tint[0] * hot, tint[1] * hot, tint[2] * hot, 1], [tint[0] * 1.5, tint[1] * 0.4, 0, 0], 6.5, 1.2);
+      this.light.add(p.x, p.y, p.z, vx, vy, vz, 0.25 + r() * 0.45, 0.03 + r() * 0.03, 0.006, [tint[0] * hot, tint[1] * hot, tint[2] * hot, 1], [last[0], last[1], last[2], 0], 6.5, 1.2);
     }
   }
 

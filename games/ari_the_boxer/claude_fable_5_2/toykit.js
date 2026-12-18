@@ -11,7 +11,7 @@
 // A toy stands on the lift's plate at its group's origin and faces +z, which
 // is towards Ari. Lengths are metres, at the size the game shows them: a toy
 // car here is as long as Ari is tall.
-import { TAU, clamp, lerp, smooth, dice, painted, grain, loft, squircle, smoothNormals, Spring } from "./make.js?v=1";
+import { TAU, clamp, lerp, smooth, dice, painted, grain, loft, squircle, smoothNormals, Spring } from "./make.js?v=2";
 
 const fn = (v) => (typeof v === "function" ? v : () => v);
 
